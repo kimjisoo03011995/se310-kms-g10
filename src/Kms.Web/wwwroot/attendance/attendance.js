@@ -1,0 +1,275 @@
+const byId = id => document.getElementById(id);
+const csrf = document.querySelector('meta[name="attendance-token"]').content;
+const api = '/api/attendance';
+const labels = {
+    CheckedIn: 'Đã đến lớp', CheckedOut: 'Đã bàn giao', Excused: 'Nghỉ có phép',
+    Unexcused: 'Nghỉ chưa có phép', Pending: 'Chờ duyệt', Approved: 'Đã duyệt', Rejected: 'Đã từ chối'
+};
+let snapshot;
+let cameraStream;
+
+function feedback(message, failed = false) {
+    byId('feedback').textContent = message;
+    byId('feedback').dataset.error = failed;
+}
+
+async function request(path, body) {
+    const headers = { Accept: 'application/json' };
+    const options = { headers, cache: 'no-store' };
+    if (body !== undefined) {
+        options.method = 'POST';
+        headers['X-Kms-Attendance'] = csrf;
+        if (body instanceof FormData) options.body = body;
+        else {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(body);
+        }
+    }
+    const response = await fetch(api + path, options);
+    if (response.redirected || response.status === 401) throw new Error('Hãy đăng nhập lại để tiếp tục.');
+    if (response.status === 204) return;
+    const data = response.headers.get('Content-Type')?.includes('json') ? await response.json() : null;
+    if (!response.ok) throw new Error(data?.message ?? 'Không thể thực hiện thao tác này.');
+    return data;
+}
+
+function optionsFor(select, items) {
+    const previous = select.value;
+    select.replaceChildren(...items.map(item => new Option(item.name, item.key)));
+    if ([...select.options].some(option => option.value === previous)) select.value = previous;
+}
+
+function list(id, items, draw) {
+    byId(id).replaceChildren(...items.map(item => {
+        const row = document.createElement('li');
+        draw(row, item);
+        return row;
+    }));
+}
+
+async function run(action, button) {
+    if (button) button.disabled = true;
+    try { await action(); }
+    catch (error) { feedback(error.message, true); }
+    finally { if (button) button.disabled = false; }
+}
+
+function onSubmit(id, handler) {
+    byId(id).addEventListener('submit', event => {
+        event.preventDefault();
+        run(() => handler(event.currentTarget, event.submitter), event.submitter);
+    });
+}
+
+function action(row, title, handler) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = title;
+    button.addEventListener('click', () => run(handler, button));
+    row.append(button);
+}
+
+const classPath = () => '/classes/' + byId('classroom').value;
+function showTime(utc) {
+    return new Intl.DateTimeFormat('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short'
+    }).format(new Date(utc));
+}
+
+async function classSnapshot() {
+    if (!byId('classroom').value) return;
+    const path = classPath();
+    const state = await request(path);
+    if (classPath() !== path) return;
+    optionsFor(byId('class-students'), state.students.map(child => ({ key: child.id, name: child.fullName })));
+    const names = new Map(state.students.map(child => [child.id, child.fullName]));
+    list('attendance-list', state.attendance, (row, item) => {
+        row.textContent = `${names.get(item.studentId) ?? item.studentId} · ${labels[item.status] ?? item.status}` +
+            (item.temperatureCelsius === null ? '' : ` · ${item.temperatureCelsius}°C`);
+    });
+    list('pickup-list', state.waiting, (row, item) => {
+        row.textContent = `${item.fullName} · Người đón: ${item.recipient}`;
+        if (item.pickupDelegationId !== null) {
+            const image = document.createElement('img');
+            image.alt = 'Chân dung đối chiếu người đón hộ';
+            image.src = api + path + `/pickups/${item.id}/portrait`;
+            row.append(image);
+        }
+        action(row, 'Đã đối chiếu · bàn giao', async () => {
+            if (!confirm('Xác nhận đã đối chiếu đúng người đón và bàn giao trẻ?')) return;
+            await request(path + `/pickups/${item.id}`, { approve: true });
+            feedback('Đã ghi nhận bàn giao.');
+            await classSnapshot();
+        });
+        action(row, 'Từ chối và báo động', async () => {
+            const reason = prompt('Lý do từ chối bàn giao');
+            if (!reason?.trim()) return;
+            await request(path + `/pickups/${item.id}`, { approve: false, reason });
+            feedback('Đã từ chối bàn giao và ghi nhận cảnh báo.');
+            await classSnapshot();
+        });
+    });
+    list('leave-list', state.pending, (row, item) => {
+        row.textContent = `${item.fullName} · ${item.startsOn}–${item.endsOn} · ${item.reason} `;
+        action(row, 'Duyệt', async () => {
+            await request(path + `/leave/${item.id}`, { approve: true });
+            feedback('Đã duyệt đơn nghỉ.');
+            await classSnapshot();
+        });
+        action(row, 'Từ chối', async () => {
+            const reason = prompt('Lý do từ chối đơn nghỉ');
+            if (!reason?.trim()) return;
+            await request(path + `/leave/${item.id}`, { approve: false, reason });
+            feedback('Đã từ chối đơn nghỉ.');
+            await classSnapshot();
+        });
+    });
+}
+
+async function dashboard() {
+    snapshot = await request('/dashboard');
+    byId('teacher').hidden = snapshot.classes.length === 0;
+    byId('guardian').hidden = snapshot.children.length === 0;
+    optionsFor(byId('classroom'), snapshot.classes.map(item => ({ key: item.id, name: item.name })));
+    const children = snapshot.children.map(child => ({ key: child.id, name: child.fullName }));
+    const pickups = [
+        ...snapshot.children.filter(child => child.canPickUp).map(child => ({ key: String(child.id), name: child.fullName })),
+        ...snapshot.delegateChildren.map(child => ({
+            key: `${child.id}:${child.delegationId}`, name: `${child.fullName} · đón hộ`
+        }))
+    ];
+    byId('pickup').hidden = pickups.length === 0;
+    optionsFor(byId('eligible-children'), pickups);
+    const direct = snapshot.children.filter(child => child.canPickUp);
+    byId('delegation').hidden = direct.length === 0;
+    optionsFor(byId('delegation-children'), direct.map(child => ({ key: child.id, name: child.fullName })));
+    optionsFor(byId('leave-children'), children);
+    for (const date of document.querySelectorAll('input[type=date]')) if (!date.value) date.value = snapshot.today;
+    const childNames = new Map(snapshot.children.map(child => [child.id, child.fullName]));
+    list('guardian-leave', snapshot.leave, (row, item) => {
+        row.textContent = `${childNames.get(item.studentId) ?? item.studentId} · ${item.startsOn}–${item.endsOn} · ${labels[item.status] ?? item.status}` +
+            (item.reviewNotes ? ` · ${item.reviewNotes}` : '');
+    });
+    byId('notices').hidden = snapshot.notices.length === 0;
+    list('notices-list', snapshot.notices, (row, item) => {
+        row.textContent = `${showTime(item.createdAtUtc)} · ${item.title} · ${item.body}`;
+    });
+    await classSnapshot();
+}
+
+byId('refresh').addEventListener('click', () => run(dashboard, byId('refresh')));
+byId('classroom').addEventListener('change', () => {
+    byId('qr-box').hidden = true;
+    byId('meal-result').textContent = '';
+    run(classSnapshot);
+});
+byId('open-qr').addEventListener('click', () => run(async () => {
+    const path = classPath();
+    const result = await request(path + '/qr', {});
+    if (classPath() !== path) return;
+    byId('qr-image').src = 'data:image/png;base64,' + result.png;
+    byId('qr-link').href = result.url;
+    byId('qr-expiry').textContent = 'Hết hạn ' + showTime(result.expires);
+    byId('qr-box').hidden = false;
+}, byId('open-qr')));
+
+onSubmit('check-in', async form => {
+    const data = new FormData(form);
+    await request(classPath() + '/check-in', {
+        studentId: Number(data.get('studentId')), temperature: Number(data.get('temperature'))
+    });
+    form.elements.temperature.value = '';
+    feedback('Đã ghi điểm danh.');
+    await classSnapshot();
+});
+
+function tokenFrom(value) {
+    const text = value.trim();
+    if (/^[\w-]{43}$/.test(text)) return text;
+    try {
+        const url = new URL(text);
+        if (url.origin === location.origin) return new URLSearchParams(url.hash.slice(1)).get('qr');
+    } catch { /* Invalid pasted content is handled by the form. */ }
+    return null;
+}
+
+const pageToken = new URLSearchParams(location.hash.slice(1)).get('qr');
+if (pageToken) {
+    byId('scan').elements.token.value = pageToken;
+    history.replaceState(null, '', location.pathname + location.search);
+}
+onSubmit('scan', async form => {
+    const [student, delegation] = byId('eligible-children').value.split(':');
+    const token = tokenFrom(form.elements.token.value);
+    if (!token) throw new Error('Hãy quét hoặc dán đúng mã QR của lớp.');
+    await request('/scan', { studentId: Number(student), delegationId: delegation ? Number(delegation) : null, token });
+    feedback('Đã gửi yêu cầu. Vui lòng chờ giáo viên đối chiếu và xác nhận.');
+});
+
+onSubmit('delegation', async form => {
+    const data = new FormData(form);
+    await request('/delegations', data);
+    form.elements.identityNumber.value = '';
+    form.elements.photo.value = '';
+    feedback('Đã đăng ký người đón hộ.');
+});
+onSubmit('leave', async form => {
+    const data = Object.fromEntries(new FormData(form));
+    await request('/leave', { ...data, studentId: Number(data.studentId) });
+    form.elements.reason.value = '';
+    feedback('Đã gửi đơn nghỉ để giáo viên duyệt.');
+    await dashboard();
+});
+onSubmit('meal', async (form, button) => {
+    const path = classPath() + '/meals/' + form.elements.day.value;
+    if (button?.value === 'close') {
+        if (!confirm('Chốt danh sách suất ăn của ngày đã chọn?')) return;
+        await request(path, {});
+    }
+    const result = await request(path);
+    const entries = result.entries;
+    byId('meal-result').textContent = `${result.closedAtUtc ? 'Đã chốt' : 'Tạm tính'} · ${entries.length} trẻ · ` +
+        `${entries.filter(item => item.mealsServed).length} suất ăn · ${entries.filter(item => item.isRefundable).length} lượt đủ điều kiện hoàn.`;
+    await classSnapshot();
+});
+
+function stopCamera() {
+    cameraStream?.getTracks().forEach(track => track.stop());
+    cameraStream = null;
+    byId('camera').srcObject = null;
+    byId('camera').hidden = true;
+    byId('stop-camera').hidden = true;
+}
+
+if ('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {
+    byId('start-camera').hidden = false;
+    byId('stop-camera').addEventListener('click', stopCamera);
+    window.addEventListener('pagehide', stopCamera);
+    byId('start-camera').addEventListener('click', () => run(async () => {
+        stopCamera();
+        try {
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            cameraStream = stream;
+            const video = byId('camera');
+            video.srcObject = stream;
+            video.hidden = false;
+            byId('stop-camera').hidden = false;
+            await video.play();
+            while (cameraStream === stream) {
+                const codes = await detector.detect(video);
+                const value = codes.map(code => tokenFrom(code.rawValue)).find(Boolean);
+                if (value) {
+                    byId('scan').elements.token.value = value;
+                    feedback('Đã đọc mã QR. Hãy chọn trẻ và gửi yêu cầu.');
+                    break;
+                }
+                await new Promise(resolve => setTimeout(resolve, 250));
+            }
+        } finally { stopCamera(); }
+    }, byId('start-camera')));
+}
+run(dashboard);
+setInterval(() => {
+    if (!document.hidden && snapshot) dashboard().catch(() => {});
+}, 7000);

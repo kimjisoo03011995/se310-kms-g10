@@ -1,0 +1,179 @@
+using Kms.Web.Attendance;
+using Kms.Web.Data;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+
+var connection = Environment.GetEnvironmentVariable("ConnectionStrings__Kms")
+    ?? throw new InvalidOperationException("Configure ConnectionStrings__Kms for a disposable test database.");
+var options = new DbContextOptionsBuilder<KmsDbContext>().UseMySQL(connection).Options;
+await using var db = new KmsDbContext(options);
+if (!db.Database.GetDbConnection().Database.EndsWith("_ci", StringComparison.Ordinal))
+    throw new InvalidOperationException("This smoke test requires a disposable database ending in _ci.");
+
+var day = new DateOnly(2026, 12, 14);
+var clock = new TestClock(AttendanceScope.UtcAt(day, new TimeOnly(7, 59)));
+var config = new ConfigurationBuilder().Build();
+var keys = new EphemeralDataProtectionProvider();
+var folder = Directory.CreateTempSubdirectory("kms-attendance-");
+try
+{
+    var host = new TestEnvironment(folder.FullName);
+    var scope = new AttendanceScope(db, clock, config);
+    var arrival = new ArrivalAndMeals(db, scope);
+    var pickup = new Pickup(db, scope, host, keys, config);
+
+    var (teacher, guardian, delegateUser, outsider, principal) =
+        (User("teacher"), User("guardian"), User("delegate"), User("outsider"), User("principal"));
+    var role = new IdentityRole<long> { Name = "SchoolManagement", NormalizedName = "SCHOOLMANAGEMENT" };
+    var schoolYear = new SchoolYear { Code = "ATT-SMOKE", StartsOn = day.AddDays(-90), EndsOn = day.AddDays(90) };
+    var ageGroup = new AgeGroup { Code = "ATT", Name = "Nhóm thử", MinimumCompletedMonths = 24,
+        MaximumCompletedMonths = 35, CapacityLimit = 25 };
+    db.AddRange(teacher, guardian, delegateUser, outsider, principal, role, schoolYear, ageGroup);
+    await Flush();
+    db.UserRoles.Add(new IdentityUserRole<long> { RoleId = role.Id, UserId = principal.Id });
+    var room = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroup.Id, Code = "ATT-A", Name = "Lớp A", Capacity = 20 };
+    var otherRoom = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroup.Id, Code = "ATT-B", Name = "Lớp B", Capacity = 20 };
+    var present = Child("ATT-1");
+    var delegated = Child("ATT-2");
+    var earlyLeave = Child("ATT-3");
+    var lateLeave = Child("ATT-4");
+    db.AddRange(room, otherRoom, present, delegated, earlyLeave, lateLeave);
+    await Flush();
+    db.ClassAssignments.Add(new ClassAssignment { ClassroomId = room.Id, StaffUserId = teacher.Id,
+        StartsOn = day, Role = ClassStaffRole.LeadTeacher });
+    db.ClassAssignments.Add(new ClassAssignment { ClassroomId = otherRoom.Id, StaffUserId = outsider.Id,
+        StartsOn = day, Role = ClassStaffRole.LeadTeacher });
+    foreach (var student in new[] { present, delegated, earlyLeave, lateLeave })
+    {
+        db.StudentPlacements.Add(new StudentPlacement { StudentId = student.Id, ClassroomId = room.Id,
+            StartsOn = day, ApprovedById = teacher.Id });
+        db.GuardianStudents.Add(new GuardianStudent { StudentId = student.Id, GuardianUserId = guardian.Id,
+            Relationship = "Phụ huynh giả lập", CanPickUp = true });
+    }
+    await Flush();
+
+    var ids = (Teacher: teacher.Id, Guardian: guardian.Id, Delegate: delegateUser.Id, Outsider: outsider.Id,
+        Principal: principal.Id, Room: room.Id, OtherRoom: otherRoom.Id,
+        Present: present.Id, Delegated: delegated.Id, Early: earlyLeave.Id, Late: lateLeave.Id);
+    await Expect(403, () => arrival.CheckIn(ids.Outsider, ids.Room, ids.Present, 36.7m, default));
+    var first = (await arrival.CheckIn(ids.Teacher, ids.Room, ids.Present, 36.7m, default)).Id;
+    Assert((await arrival.CheckIn(ids.Teacher, ids.Room, ids.Present, 36.7m, default)).Id == first, "Check-in is idempotent");
+    await arrival.CheckIn(ids.Teacher, ids.Room, ids.Delegated, 36.8m, default);
+    var early = await arrival.SubmitLeave(ids.Guardian, ids.Early, day, day, "Đơn trước 08h", default);
+    clock.Utc = AttendanceScope.UtcAt(day, new TimeOnly(8, 0));
+    var late = await arrival.SubmitLeave(ids.Guardian, ids.Late, day, day.AddDays(1), "Đơn hai ngày lúc 08h", default);
+    await Expect(403, () => arrival.ReviewLeave(ids.Outsider, ids.Room, early, true, null, default));
+    await arrival.ReviewLeave(ids.Teacher, ids.Room, early, true, null, default);
+    await arrival.ReviewLeave(ids.Teacher, ids.Room, late, true, null, default);
+    var roster = await arrival.CloseMeals(ids.Teacher, ids.Room, day, default);
+    Assert(roster == await arrival.CloseMeals(ids.Teacher, ids.Room, day, default), "Closing the same roster returns the same row");
+    var entries = await arrival.ReadClosedEntries(roster, default);
+    Assert(entries.Count == 4 && entries.Count(x => x.MealsServed) == 2, "Closed roster counts two present children");
+    Assert(entries.Single(x => x.StudentId == ids.Early).IsRefundable, "07:59 is refundable");
+    Assert(!entries.Single(x => x.StudentId == ids.Late).IsRefundable, "08:00 is not refundable that day");
+
+    clock.Utc = AttendanceScope.UtcAt(day, new TimeOnly(15, 30));
+    using var photoStream = new MemoryStream(Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII="));
+    var photo = new FormFile(photoStream, 0, photoStream.Length, "photo", "fixture.png");
+    await Expect(400, () => pickup.AuthorizeDelegate(ids.Guardian, ids.Delegated, day, "delegate",
+        "Người đón mẫu", "0900000000", "000000000000", null, default));
+    var authorization = await pickup.AuthorizeDelegate(ids.Guardian, ids.Delegated, day, "delegate",
+        "Người đón mẫu", "0900000000", "000000000000", photo, default);
+    Assert((await db.PickupDelegations.AsNoTracking().SingleAsync()).IdentityNumberCiphertext != "000000000000",
+        "CCCD is protected before persistence");
+    clock.Utc = AttendanceScope.UtcAt(day, new TimeOnly(16, 0));
+    var oldSession = await pickup.OpenSession(ids.Teacher, ids.Room, default);
+    var wrongRoom = await pickup.OpenSession(ids.Outsider, ids.OtherRoom, default);
+    var qr = await pickup.OpenSession(ids.Teacher, ids.Room, default);
+    await Expect(409, () => pickup.Scan(ids.Guardian, ids.Present, oldSession.Token, null, default));
+    await Expect(409, () => pickup.Scan(ids.Guardian, ids.Present, wrongRoom.Token, null, default));
+    await Expect(403, () => pickup.Scan(ids.Outsider, ids.Delegated, qr.Token, authorization, default));
+    var direct = await pickup.Scan(ids.Guardian, ids.Present, qr.Token, null, default);
+    var portrait = await pickup.Scan(ids.Delegate, ids.Delegated, qr.Token, authorization, default);
+    await Expect(403, () => pickup.ReadPortrait(ids.Outsider, ids.Room, portrait, default));
+    Assert(File.Exists((await pickup.ReadPortrait(ids.Teacher, ids.Room, portrait, default)).Path),
+        "The assigned teacher can see the portrait.");
+    await pickup.Review(ids.Teacher, ids.Room, portrait, false, "Ảnh đối chiếu không trùng", default);
+    Assert(await db.SecurityAlerts.CountAsync() == 1, "Rejected match records an alarm");
+    Assert(await db.Notifications.AnyAsync(x => x.RecipientId == ids.Principal && x.EventKey == $"pickup.rejected:{portrait}"),
+        "Management receives a rejection alert");
+
+    var approvals = await Task.WhenAll(ApproveOnce(), ApproveOnce());
+    Assert(approvals.Count(x => x) == 1, "Exactly one concurrent pickup may succeed");
+    Assert(await db.PickupHandovers.CountAsync() == 1, "Only one handover persists");
+    Assert(await db.Notifications.CountAsync(x => x.EventKey == $"pickup.released:{direct}") == 1,
+        "The release notifies the guardian exactly once");
+    var retryPortrait = await pickup.Scan(ids.Delegate, ids.Delegated, qr.Token, authorization, default);
+    await pickup.Review(ids.Teacher, ids.Room, retryPortrait, true, null, default);
+    Assert(await db.PickupHandovers.AnyAsync(x => x.PickupRequestId == retryPortrait), "Authorized delegate can collect after a valid review");
+    clock.Utc = clock.Utc.AddMinutes(6);
+    await Expect(409, () => pickup.Scan(ids.Guardian, ids.Present, qr.Token, null, default));
+
+    clock.Utc = AttendanceScope.UtcAt(day.AddDays(1), new TimeOnly(8, 0));
+    var nextRoster = await arrival.CloseMeals(ids.Teacher, ids.Room, day.AddDays(1), default);
+    Assert((await arrival.ReadClosedEntries(nextRoster, default)).Single(x => x.StudentId == ids.Late).IsRefundable,
+        "The second day of a multi-day leave meets its own 08:00 cutoff");
+    Console.WriteLine("Attendance, meal snapshot and authorized pickup checks passed.");
+
+    async Task<bool> ApproveOnce()
+    {
+        await using var independentDb = new KmsDbContext(options);
+        var independentPickup = new Pickup(independentDb, new AttendanceScope(independentDb, clock, config), host, keys, config);
+        try
+        {
+            await independentPickup.Review(ids.Teacher, ids.Room, direct, true, null, default);
+            return true;
+        }
+        catch (AttendanceFailure e) when (e.Status == 409)
+        {
+            return false;
+        }
+    }
+}
+finally
+{
+    folder.Delete(recursive: true);
+}
+
+async Task Flush()
+{
+    await db.SaveChangesAsync();
+    db.ChangeTracker.Clear();
+}
+
+KmsUser User(string name) => new() { UserName = name, NormalizedUserName = name.ToUpperInvariant(), DisplayName = name };
+Student Child(string code) => new() { Code = code, FullName = code, DateOfBirth = day.AddYears(-3), Sex = ChildSex.Female };
+
+static void Assert(bool condition, string statement)
+{
+    if (!condition) throw new InvalidOperationException(statement);
+}
+
+static async Task Expect(int status, Func<Task> operation)
+{
+    try { await operation(); }
+    catch (AttendanceFailure e) when (e.Status == status) { return; }
+    throw new InvalidOperationException($"Expected domain status {status}.");
+}
+
+sealed class TestClock(DateTime start) : TimeProvider
+{
+    public DateTime Utc { get; set; } = start;
+    public override DateTimeOffset GetUtcNow() => new(Utc);
+}
+
+sealed class TestEnvironment(string root) : IWebHostEnvironment
+{
+    public string ContentRootPath { get; set; } = root;
+    public string ApplicationName { get; set; } = "Kms.Attendance.Smoke";
+    public string EnvironmentName { get; set; } = "Testing";
+    public string WebRootPath { get; set; } = root;
+    public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+}
