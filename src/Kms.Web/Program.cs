@@ -1,5 +1,10 @@
+using Kms.Web.Data;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks();
+builder.Services.AddDbContext<KmsDbContext>(options => options.UseMySQL(
+    builder.Configuration.GetConnectionString("Kms") ?? "Server=localhost;Database=kms;User ID=kms"));
 
 var app = builder.Build();
 app.MapGet("/", () => Results.Text(

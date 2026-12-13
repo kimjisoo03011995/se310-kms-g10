@@ -16,6 +16,7 @@ Mở [trang khởi tạo](http://localhost:5080) hoặc [endpoint kiểm tra ho�
 
 - [Phân công, mốc tích hợp và nghiệm thu](docs/ke-hoach.md)
 - [Kiến trúc, công nghệ, dữ liệu và quy tắc nghiệp vụ](docs/kien-truc.md)
+- [Schema MySQL, migration và thiết lập dev database](docs/co-so-du-lieu.md)
 - [Demo seminar và thiết kế trợ lý KMS](docs/seminar-ai.md)
 
 ## Làm việc theo nhóm

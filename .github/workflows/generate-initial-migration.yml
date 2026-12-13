@@ -1,0 +1,29 @@
+name: Generate initial migration
+
+on:
+  push:
+    branches: [feat/kms-mysql-schema]
+    paths:
+      - .github/workflows/generate-initial-migration.yml
+      - .config/dotnet-tools.json
+      - src/Kms.Web/**
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet tool restore
+      - run: dotnet build src/Kms.Web --configuration Release
+      - run: dotnet ef migrations add InitialKmsSchema --project src/Kms.Web --configuration Release --no-build --output-dir Data/Migrations
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kms-initial-migration
+          path: src/Kms.Web/Data/Migrations/*.cs
+          if-no-files-found: error
