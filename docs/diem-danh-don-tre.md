@@ -4,7 +4,7 @@ Phần của Nguyễn Thành Phát, theo issue #3, #6, #7 và #9. Màn hình res
 
 ## Tích hợp với tài khoản và phân lớp
 
-Cần cơ sở dữ liệu đã chạy migration, tài khoản đăng nhập bằng cookie ASP.NET Core Identity và dữ liệu phân lớp. Ticket đăng nhập dùng claim `ClaimTypes.NameIdentifier` chứa ID số của `KmsUser`. Khi module đăng nhập được đưa vào host, dùng cùng cookie `Identity.Application` và đăng ký scheme một lần trong `Program.cs`. Trang lấy các lớp từ `class_assignments`, trẻ của phụ huynh từ `guardian_students` và quyền đón hộ từ `pickup_delegations`.
+Cần cơ sở dữ liệu đã chạy migration, tài khoản đăng nhập bằng cookie ASP.NET Core Identity và dữ liệu phân lớp. Ticket đăng nhập dùng claim `ClaimTypes.NameIdentifier` chứa ID số của `KmsUser`. Module đăng nhập có thể dùng dịch vụ Identity và cookie `Identity.Application` đã đăng ký ở host. Trang lấy các lớp từ `class_assignments`, trẻ của phụ huynh từ `guardian_students` và quyền đón hộ từ `pickup_delegations`.
 
 Phần thông báo ghi vào bảng `notifications` sau cùng giao dịch xác nhận bàn giao hoặc từ chối. Màn hình đọc mới định kỳ 7 giây. Cấu hình `Attendance__ManagementRole` khớp tên role Ban Giám Hiệu do nhóm tạo. Mặc định là `SchoolManagement`. Hộp thư chung và Web Push thuộc module liên lạc.
 
