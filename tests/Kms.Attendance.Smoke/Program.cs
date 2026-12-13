@@ -42,13 +42,14 @@ try
     var delegated = Child("ATT-2");
     var earlyLeave = Child("ATT-3");
     var lateLeave = Child("ATT-4");
-    db.AddRange(room, otherRoom, present, delegated, earlyLeave, lateLeave);
+    var lateArrival = Child("ATT-5");
+    db.AddRange(room, otherRoom, present, delegated, earlyLeave, lateLeave, lateArrival);
     await Flush();
     db.ClassAssignments.Add(new ClassAssignment { ClassroomId = room.Id, StaffUserId = teacher.Id,
         StartsOn = day, Role = ClassStaffRole.LeadTeacher });
     db.ClassAssignments.Add(new ClassAssignment { ClassroomId = otherRoom.Id, StaffUserId = outsider.Id,
         StartsOn = day, Role = ClassStaffRole.LeadTeacher });
-    foreach (var student in new[] { present, delegated, earlyLeave, lateLeave })
+    foreach (var student in new[] { present, delegated, earlyLeave, lateLeave, lateArrival })
     {
         db.StudentPlacements.Add(new StudentPlacement { StudentId = student.Id, ClassroomId = room.Id,
             StartsOn = day, ApprovedById = teacher.Id });
@@ -59,7 +60,7 @@ try
 
     var ids = (Teacher: teacher.Id, Guardian: guardian.Id, Delegate: delegateUser.Id, Outsider: outsider.Id,
         Principal: principal.Id, Room: room.Id, OtherRoom: otherRoom.Id,
-        Present: present.Id, Delegated: delegated.Id, Early: earlyLeave.Id, Late: lateLeave.Id);
+        Present: present.Id, Delegated: delegated.Id, Early: earlyLeave.Id, Late: lateLeave.Id, LateArrival: lateArrival.Id);
     await Expect(403, () => arrival.CheckIn(ids.Outsider, ids.Room, ids.Present, 36.7m, default));
     var first = (await arrival.CheckIn(ids.Teacher, ids.Room, ids.Present, 36.7m, default)).Id;
     Assert((await arrival.CheckIn(ids.Teacher, ids.Room, ids.Present, 36.7m, default)).Id == first, "Check-in is idempotent");
@@ -73,9 +74,12 @@ try
     var roster = await arrival.CloseMeals(ids.Teacher, ids.Room, day, default);
     Assert(roster == await arrival.CloseMeals(ids.Teacher, ids.Room, day, default), "Closing the same roster returns the same row");
     var entries = await arrival.ReadClosedEntries(roster, default);
-    Assert(entries.Count == 4 && entries.Count(x => x.MealsServed) == 2, "Closed roster counts two present children");
+    Assert(entries.Count == 5 && entries.Count(x => x.MealsServed) == 2, "Closed roster counts two present children");
     Assert(entries.Single(x => x.StudentId == ids.Early).IsRefundable, "07:59 is refundable");
     Assert(!entries.Single(x => x.StudentId == ids.Late).IsRefundable, "08:00 is not refundable that day");
+    await arrival.CheckIn(ids.Teacher, ids.Room, ids.LateArrival, 36.6m, default);
+    Assert(!(await arrival.ReadClosedEntries(roster, default)).Single(x => x.StudentId == ids.LateArrival).MealsServed,
+        "A late check-in does not rewrite the closed roster");
 
     clock.Utc = AttendanceScope.UtcAt(day, new TimeOnly(15, 30));
     using var photoStream = new MemoryStream(Convert.FromBase64String(

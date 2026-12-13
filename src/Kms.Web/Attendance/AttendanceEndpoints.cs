@@ -55,8 +55,10 @@ internal static class AttendanceEndpoints
             var (token, expires) = await pickup.OpenSession(Actor(http), classroom, ct);
             // The token stays in the URL fragment, which the browser does not send in GET requests.
             var url = $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}/attend#qr={token}";
-            var png = PngByteQRCode.GetQRCode(url, QRCodeGenerator.ECCLevel.M, 6);
-            return Results.Ok(new { Expires = expires, Url = url, Png = Convert.ToBase64String(png) });
+            using var generator = new QRCodeGenerator();
+            using var qr = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
+            using var png = new PngByteQRCode(qr);
+            return Results.Ok(new { Expires = expires, Url = url, Png = Convert.ToBase64String(png.GetGraphic(6)) });
         });
         api.MapPost("/scan", async (ScanInput input, HttpContext http, Pickup pickup, CancellationToken ct) =>
             Results.Ok(new { Id = await pickup.Scan(Actor(http), input.StudentId, input.Token, input.DelegationId, ct) }));

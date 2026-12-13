@@ -23,20 +23,20 @@ public sealed class ArrivalAndMeals(KmsDbContext db, AttendanceScope scope)
         var record = await db.AttendanceRecords.SingleOrDefaultAsync(x => x.StudentId == student && x.SchoolDate == day, ct);
         if (record is { Status: AttendanceStatus.CheckedIn } && record.ClassroomId == classroom)
             return record;
-        if (record is not null)
-            throw new AttendanceFailure(409, "Đã có điểm danh, hoặc suất ăn của trẻ đã được chốt.");
+        if (record is not null && (record.ClassroomId != classroom || record.Status != AttendanceStatus.Unexcused))
+            throw new AttendanceFailure(409, "Trẻ đã được điểm danh ở lớp khác, đã nghỉ có phép hoặc đã được bàn giao.");
         if (await ApprovedLeaves(day).AnyAsync(x => x.StudentId == student, ct))
             throw new AttendanceFailure(409, "Trẻ có đơn nghỉ đã duyệt cho hôm nay.");
-        if (await db.MealRosters.AnyAsync(x => x.ClassroomId == classroom && x.SchoolDate == day && x.ClosedAtUtc != null, ct))
-            throw new AttendanceFailure(409, "Danh sách báo ăn đã chốt. Liên hệ giáo viên phụ trách để xử lý đi muộn.");
-
-        record = new AttendanceRecord
+        if (record is null)
         {
-            StudentId = student, ClassroomId = classroom, SchoolDate = day,
-            Status = AttendanceStatus.CheckedIn, CheckedInAtUtc = now,
-            CheckedInById = actor, TemperatureCelsius = temperature
-        };
-        db.AttendanceRecords.Add(record);
+            record = new AttendanceRecord { StudentId = student, ClassroomId = classroom, SchoolDate = day };
+            db.AttendanceRecords.Add(record);
+        }
+        // Late arrivals update attendance while the closed meal record keeps its original values.
+        record.Status = AttendanceStatus.CheckedIn;
+        record.CheckedInAtUtc = now;
+        record.CheckedInById = actor;
+        record.TemperatureCelsius = temperature;
         await db.SaveChangesAsync(ct);
         scope.Audit(actor, "attendance.checkIn", "attendance", record.Id, "checkedIn", now);
         await db.SaveChangesAsync(ct);

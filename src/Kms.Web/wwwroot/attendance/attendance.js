@@ -67,13 +67,15 @@ function action(row, title, handler) {
     button.textContent = title;
     button.addEventListener('click', () => run(handler, button));
     row.append(button);
+    return button;
 }
 
 const classPath = () => '/classes/' + byId('classroom').value;
 function showTime(utc) {
+    const instant = /(?:Z|[+-]\d{2}:\d{2})$/.test(utc) ? utc : utc + 'Z';
     return new Intl.DateTimeFormat('vi-VN', {
         timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short'
-    }).format(new Date(utc));
+    }).format(new Date(instant));
 }
 
 async function classSnapshot() {
@@ -89,18 +91,20 @@ async function classSnapshot() {
     });
     list('pickup-list', state.waiting, (row, item) => {
         row.textContent = `${item.fullName} · Người đón: ${item.recipient}`;
-        if (item.pickupDelegationId !== null) {
-            const image = document.createElement('img');
-            image.alt = 'Chân dung đối chiếu người đón hộ';
-            image.src = api + path + `/pickups/${item.id}/portrait`;
-            row.append(image);
-        }
-        action(row, 'Đã đối chiếu · bàn giao', async () => {
+        const release = action(row, 'Đã đối chiếu · bàn giao', async () => {
             if (!confirm('Xác nhận đã đối chiếu đúng người đón và bàn giao trẻ?')) return;
             await request(path + `/pickups/${item.id}`, { approve: true });
             feedback('Đã ghi nhận bàn giao.');
             await classSnapshot();
         });
+        if (item.pickupDelegationId !== null) {
+            release.disabled = true;
+            const image = document.createElement('img');
+            image.alt = 'Chân dung đối chiếu người đón hộ';
+            image.addEventListener('load', () => { release.disabled = false; }, { once: true });
+            row.insertBefore(image, release);
+            image.src = api + path + `/pickups/${item.id}/portrait`;
+        }
         action(row, 'Từ chối và báo động', async () => {
             const reason = prompt('Lý do từ chối bàn giao');
             if (!reason?.trim()) return;
