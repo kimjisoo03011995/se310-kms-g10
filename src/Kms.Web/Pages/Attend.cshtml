@@ -10,85 +10,166 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="attendance-token" content="@tokens.RequestToken">
-    <title>Điểm danh và đón trẻ · KMS</title>
+    <title>Điểm danh và đón trẻ | KMS</title>
     <link rel="stylesheet" href="/attendance/attendance.css">
     <script src="/attendance/attendance.js" defer></script>
 </head>
 <body>
-<main>
-    <h1>Điểm danh và đón trẻ</h1>
-    <p id="feedback" role="status" aria-live="polite"></p>
-    <button id="refresh" type="button">Cập nhật dữ liệu</button>
+<a class="skip-link" href="#workspace">Đến nội dung chính</a>
+<div class="workspace">
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">K</span>
+            <div><strong>KMS</strong><small>Quản lý mầm non</small></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Điều hướng nghiệp vụ">
+            <a href="#workspace" class="nav-overview"><span aria-hidden="true">⌂</span> Tổng quan</a>
+            <div id="teacher-nav" hidden>
+                <a href="#arrival-panel"><span aria-hidden="true">✓</span> Điểm danh</a>
+                <a href="#pickup-panel"><span aria-hidden="true">▦</span> Đón trả trẻ</a>
+                <a href="#leave-panel"><span aria-hidden="true">≡</span> Đơn nghỉ</a>
+                <a href="#meal-panel"><span aria-hidden="true">◷</span> Suất ăn</a>
+            </div>
+            <div id="family-nav" hidden>
+                <a id="nav-scan" href="#pickup"><span aria-hidden="true">▦</span> Gửi yêu cầu đón</a>
+                <a id="nav-authorization" href="#delegation"><span aria-hidden="true">↗</span> Đăng ký đón hộ</a>
+                <a id="nav-leave" href="#leave"><span aria-hidden="true">≡</span> Gửi đơn nghỉ</a>
+                <a id="nav-notices" href="#notices"><span aria-hidden="true">◷</span> Thông báo</a>
+            </div>
+        </nav>
+        <div class="sidebar-role" id="role-label" hidden></div>
+    </aside>
 
-    <section id="teacher" hidden>
-        <h2>Quản lý lớp</h2>
-        <label>Lớp <select id="classroom"></select></label>
-        <form id="check-in" class="fields">
-            <label>Trẻ <select name="studentId" id="class-students" required></select></label>
-            <label>Thân nhiệt (°C) <input type="number" name="temperature" min="30" max="45" step="0.1" required></label>
-            <button>Check-in</button>
-        </form>
-        <ul id="attendance-list"></ul>
+    <main id="workspace" tabindex="-1">
+        <header class="topbar">
+            <p id="workspace-date"></p>
+            <button id="refresh" class="button button-secondary" type="button">
+                <span aria-hidden="true">↻</span> Cập nhật
+            </button>
+        </header>
 
-        <h3>Phiên đón trẻ</h3>
-        <button id="open-qr" type="button">Tạo mã QR</button>
-        <figure id="qr-box" hidden>
-            <img id="qr-image" width="240" height="240" alt="Mã QR phiên đón trẻ">
-            <figcaption><a id="qr-link">Mở liên kết đón trẻ</a> · <span id="qr-expiry"></span></figcaption>
-        </figure>
-        <ul id="pickup-list"></ul>
-        <h3>Đơn nghỉ chờ duyệt</h3>
-        <ul id="leave-list"></ul>
+        <div class="page-body">
+            <header class="page-intro">
+                <div>
+                    <h1>Điểm danh và đón trẻ</h1>
+                    <p id="workspace-description" hidden></p>
+                </div>
+                <label id="classroom-control" hidden>Lớp đang xem
+                    <select id="classroom"></select>
+                </label>
+            </header>
 
-        <form id="meal" class="fields">
-            <label>Ngày báo ăn <input type="date" name="day" required></label>
-            <button type="submit" value="preview">Xem suất ăn</button>
-            <button type="submit" value="close">Chốt suất ăn</button>
-        </form>
-        <p id="meal-result"></p>
-    </section>
+            <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+            <p id="workspace-empty" class="panel empty-state" hidden>Tài khoản chưa có lớp phụ trách, trẻ được liên kết hoặc quyền đón hộ đang có hiệu lực.</p>
 
-    <section id="pickup" hidden>
-        <h2>Gửi yêu cầu đón</h2>
-        <form id="scan" class="fields">
-            <label>Trẻ <select id="eligible-children" required></select></label>
-            <label>Mã hoặc liên kết QR <input name="token" maxlength="300" required autocomplete="off"></label>
-            <button>Gửi yêu cầu</button>
-        </form>
-        <button id="start-camera" type="button" hidden>Quét QR bằng camera</button>
-        <button id="stop-camera" type="button" hidden>Dừng camera</button>
-        <video id="camera" playsinline muted hidden></video>
-        <p>Mở liên kết bằng camera điện thoại hoặc dán liên kết QR của lớp.</p>
-    </section>
+            <div id="teacher" hidden>
+                <dl class="stats" aria-label="Tình hình lớp trong ngày">
+                    <div><dt>Trẻ trong lớp</dt><dd id="stat-students">—</dd></div>
+                    <div class="stat-arrived"><dt>Đã check-in</dt><dd id="stat-arrived">—</dd></div>
+                    <div class="stat-released"><dt>Đã bàn giao</dt><dd id="stat-released">—</dd></div>
+                    <div class="stat-pending"><dt>Yêu cầu đón chờ xử lý</dt><dd id="stat-pickup">—</dd></div>
+                </dl>
 
-    <section id="guardian" hidden>
-        <h2>Đăng ký đón hộ và nghỉ phép</h2>
-        <form id="delegation" class="fields" enctype="multipart/form-data">
-            <h3>Đăng ký người đón hộ</h3>
-            <label>Trẻ <select name="studentId" id="delegation-children" required></select></label>
-            <label>Ngày đón <input type="date" name="day" required></label>
-            <label>Tên tài khoản người đón <input name="account" maxlength="256" required></label>
-            <label>Họ tên <input name="name" maxlength="150" required></label>
-            <label>Số điện thoại <input type="tel" name="phone" maxlength="32" required></label>
-            <label>CCCD <input name="identityNumber" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" autocomplete="off" required></label>
-            <label>Ảnh đối chiếu <input type="file" name="photo" accept="image/jpeg,image/png" required></label>
-            <button>Đăng ký đón hộ</button>
-        </form>
-        <form id="leave" class="fields">
-            <h3>Gửi đơn nghỉ</h3>
-            <label>Trẻ <select name="studentId" id="leave-children" required></select></label>
-            <label>Từ ngày <input type="date" name="startsOn" required></label>
-            <label>Đến ngày <input type="date" name="endsOn" required></label>
-            <label>Lý do <textarea name="reason" maxlength="1000" required></textarea></label>
-            <button>Gửi đơn nghỉ</button>
-        </form>
-        <ul id="guardian-leave"></ul>
-    </section>
+                <div class="teacher-grid">
+                    <section id="arrival-panel" class="panel" aria-labelledby="arrival-title">
+                        <h2 id="arrival-title">Điểm danh sáng</h2>
+                        <form id="check-in" class="fields check-in-fields">
+                            <label>Trẻ <select name="studentId" id="class-students" required></select></label>
+                            <label>Thân nhiệt (°C) <input type="number" name="temperature" min="30" max="45" step="0.1" placeholder="36,5" required></label>
+                            <button class="button" type="submit">Check-in</button>
+                        </form>
+                        <ul id="attendance-list" class="item-list" aria-label="Danh sách điểm danh"></ul>
+                    </section>
 
-    <section id="notices" hidden>
-        <h2>Thông báo đón trẻ</h2>
-        <ul id="notices-list"></ul>
-    </section>
-</main>
+                    <section id="pickup-panel" class="panel" aria-labelledby="pickup-title">
+                        <h2 id="pickup-title">Bàn giao trẻ</h2>
+                        <p class="panel-note">Cho phụ huynh quét mã của lớp. Đối chiếu người đón trước khi xác nhận.</p>
+                        <button id="open-qr" class="button" type="button">Tạo mã QR lớp</button>
+                        <figure id="qr-box" class="qr-box" hidden>
+                            <img id="qr-image" width="240" height="240" alt="Mã QR phiên đón trẻ">
+                            <figcaption><span id="qr-expiry"></span> <a id="qr-link">Mở liên kết đón trẻ</a></figcaption>
+                        </figure>
+                        <h3 class="list-heading">Yêu cầu đang chờ</h3>
+                        <ul id="pickup-list" class="item-list"></ul>
+                    </section>
+
+                    <section id="leave-panel" class="panel" aria-labelledby="leave-panel-title">
+                        <h2 id="leave-panel-title">Đơn nghỉ chờ duyệt</h2>
+                        <ul id="leave-list" class="item-list"></ul>
+                    </section>
+
+                    <section id="meal-panel" class="panel" aria-labelledby="meal-title">
+                        <h2 id="meal-title">Suất ăn</h2>
+                        <p class="panel-note">Xem số suất theo ngày trước khi chốt để bàn giao cho kế toán.</p>
+                        <form id="meal" class="fields">
+                            <label>Ngày báo ăn <input type="date" name="day" required></label>
+                            <div class="actions">
+                                <button class="button button-secondary" type="submit" value="preview">Xem suất ăn</button>
+                                <button class="button" type="submit" value="close">Chốt suất ăn</button>
+                            </div>
+                        </form>
+                        <p id="meal-result" class="meal-result" role="status"></p>
+                    </section>
+                </div>
+            </div>
+
+            <div class="family-grid">
+                <section id="pickup" class="panel" aria-labelledby="scan-title" hidden>
+                    <h2 id="scan-title">Gửi yêu cầu đón</h2>
+                    <p class="panel-note">Mở liên kết bằng camera điện thoại hoặc dán mã QR giáo viên cung cấp.</p>
+                    <form id="scan" class="fields">
+                        <label>Trẻ <select id="eligible-children" required></select></label>
+                        <label>Mã hoặc liên kết QR <input name="token" maxlength="300" required autocomplete="off"></label>
+                        <button class="button" type="submit">Gửi yêu cầu</button>
+                    </form>
+                    <div class="actions">
+                        <button id="start-camera" class="button button-secondary" type="button" hidden>Quét bằng camera</button>
+                        <button id="stop-camera" class="button button-secondary" type="button" hidden>Dừng camera</button>
+                    </div>
+                    <video id="camera" playsinline muted hidden></video>
+                </section>
+
+                <section id="notices" class="panel" aria-labelledby="notices-title" hidden>
+                    <h2 id="notices-title">Thông báo đón trẻ</h2>
+                    <ul id="notices-list" class="item-list"></ul>
+                </section>
+
+                <div id="guardian" hidden>
+                    <form id="delegation" class="panel" enctype="multipart/form-data" aria-labelledby="delegation-title">
+                        <h2 id="delegation-title">Đăng ký người đón hộ</h2>
+                        <p class="panel-note">Gửi trước giờ tan học ít nhất 30 phút. Giáo viên dùng ảnh để đối chiếu khi bàn giao.</p>
+                        <div class="fields form-grid">
+                            <label>Trẻ <select name="studentId" id="delegation-children" required></select></label>
+                            <label>Ngày đón <input type="date" name="day" required></label>
+                            <label>Tên tài khoản người đón <input name="account" maxlength="256" required></label>
+                            <label>Họ tên <input name="name" maxlength="150" required></label>
+                            <label>Số điện thoại <input type="tel" name="phone" maxlength="32" required></label>
+                            <label>CCCD <input name="identityNumber" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" autocomplete="off" required></label>
+                            <label class="full-width">Ảnh đối chiếu (JPEG hoặc PNG, tối đa 2 MB)
+                                <input type="file" name="photo" accept="image/jpeg,image/png" required>
+                            </label>
+                            <div class="full-width"><button class="button" type="submit">Đăng ký đón hộ</button></div>
+                        </div>
+                    </form>
+
+                    <section class="panel" aria-labelledby="guardian-leave-title">
+                        <form id="leave">
+                            <h2 id="guardian-leave-title">Gửi đơn nghỉ</h2>
+                            <div class="fields form-grid">
+                                <label class="full-width">Trẻ <select name="studentId" id="leave-children" required></select></label>
+                                <label>Từ ngày <input type="date" name="startsOn" required></label>
+                                <label>Đến ngày <input type="date" name="endsOn" required></label>
+                                <label class="full-width">Lý do <textarea name="reason" maxlength="1000" rows="3" required></textarea></label>
+                                <div class="full-width"><button class="button" type="submit">Gửi đơn nghỉ</button></div>
+                            </div>
+                        </form>
+                        <h3 class="list-heading">Đơn đã gửi</h3>
+                        <ul id="guardian-leave" class="item-list"></ul>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
 </body>
 </html>
