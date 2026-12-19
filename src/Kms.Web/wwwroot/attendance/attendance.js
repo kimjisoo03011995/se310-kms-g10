@@ -7,10 +7,14 @@ const labels = {
 };
 let snapshot;
 let cameraStream;
+let classVersion = 0;
+let dashboardVersion = 0;
 
 function feedback(message, failed = false) {
-    byId('feedback').textContent = message;
-    byId('feedback').dataset.error = failed;
+    const notice = byId('feedback');
+    notice.hidden = !message;
+    notice.dataset.error = failed;
+    notice.textContent = message;
 }
 
 async function request(path, body) {
@@ -34,17 +38,51 @@ async function request(path, body) {
 }
 
 function optionsFor(select, items) {
+    const signature = JSON.stringify(items);
+    if (select.dataset.items === signature) return;
     const previous = select.value;
     select.replaceChildren(...items.map(item => new Option(item.name, item.key)));
     if ([...select.options].some(option => option.value === previous)) select.value = previous;
+    select.dataset.items = signature;
 }
 
-function list(id, items, draw) {
-    byId(id).replaceChildren(...items.map(item => {
+function list(id, items, empty, draw, scope = '') {
+    const target = byId(id);
+    const signature = JSON.stringify([scope, items]);
+    if (target.dataset.items === signature) return;
+    const rows = items.map(item => {
         const row = document.createElement('li');
         draw(row, item);
         return row;
-    }));
+    });
+    if (rows.length === 0) {
+        const row = document.createElement('li');
+        row.className = 'empty-row';
+        row.textContent = empty;
+        rows.push(row);
+    }
+    target.replaceChildren(...rows);
+    target.dataset.items = signature;
+}
+
+function rowText(row, title, detail) {
+    const name = document.createElement('strong');
+    name.className = 'row-title';
+    name.textContent = title;
+    row.append(name);
+    if (!detail) return;
+    const line = document.createElement('span');
+    line.className = 'row-detail';
+    line.textContent = detail;
+    row.append(line);
+}
+
+function statusBadge(status) {
+    const badge = document.createElement('span');
+    badge.className = 'status';
+    badge.dataset.status = status;
+    badge.textContent = labels[status] ?? status;
+    return badge;
 }
 
 async function run(action, button) {
@@ -61,9 +99,10 @@ function onSubmit(id, handler) {
     });
 }
 
-function action(row, title, handler) {
+function action(row, title, handler, variant = '') {
     const button = document.createElement('button');
     button.type = 'button';
+    button.className = variant ? `button button-${variant}` : 'button';
     button.textContent = title;
     button.addEventListener('click', () => run(handler, button));
     row.append(button);
@@ -71,6 +110,18 @@ function action(row, title, handler) {
 }
 
 const classPath = () => '/classes/' + byId('classroom').value;
+const localDate = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'full'
+});
+const shortDate = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short'
+});
+
+function dateRange(start, end) {
+    const from = shortDate.format(new Date(start + 'T12:00:00Z'));
+    return start === end ? from : `${from} – ${shortDate.format(new Date(end + 'T12:00:00Z'))}`;
+}
+
 function showTime(utc) {
     const instant = /(?:Z|[+-]\d{2}:\d{2})$/.test(utc) ? utc : utc + 'Z';
     return new Intl.DateTimeFormat('vi-VN', {
@@ -81,17 +132,30 @@ function showTime(utc) {
 async function classSnapshot() {
     if (!byId('classroom').value) return;
     const path = classPath();
+    const version = ++classVersion;
     const state = await request(path);
-    if (classPath() !== path) return;
+    if (classVersion !== version || classPath() !== path) return;
     optionsFor(byId('class-students'), state.students.map(child => ({ key: child.id, name: child.fullName })));
     const names = new Map(state.students.map(child => [child.id, child.fullName]));
-    list('attendance-list', state.attendance, (row, item) => {
-        row.textContent = `${names.get(item.studentId) ?? item.studentId} · ${labels[item.status] ?? item.status}` +
-            (item.temperatureCelsius === null ? '' : ` · ${item.temperatureCelsius}°C`);
-    });
-    list('pickup-list', state.waiting, (row, item) => {
-        row.textContent = `${item.fullName} · Người đón: ${item.recipient}`;
-        const release = action(row, 'Đã đối chiếu · bàn giao', async () => {
+    byId('stat-students').textContent = state.students.length;
+    byId('stat-arrived').textContent = state.attendance.filter(item =>
+        item.status === 'CheckedIn' || item.status === 'CheckedOut').length;
+    byId('stat-released').textContent = state.attendance.filter(item => item.status === 'CheckedOut').length;
+    byId('stat-pickup').textContent = state.waiting.length;
+
+    const attendance = state.attendance.map(item => ({ ...item, title: names.get(item.studentId) ?? item.studentId }));
+    list('attendance-list', attendance, 'Chưa có điểm danh hôm nay.', (row, item) => {
+        row.className = 'attendance-row';
+        const details = document.createElement('div');
+        rowText(details, item.title, item.temperatureCelsius == null ? '' : `${item.temperatureCelsius} °C`);
+        row.append(details, statusBadge(item.status));
+    }, path);
+    list('pickup-list', state.waiting, 'Chưa có yêu cầu đón cần xử lý.', (row, item) => {
+        rowText(row, item.fullName, `Người đón: ${item.recipient}`);
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        row.append(actions);
+        const release = action(actions, 'Xác nhận bàn giao', async () => {
             if (!confirm('Xác nhận đã đối chiếu đúng người đón và bàn giao trẻ?')) return;
             await request(path + `/pickups/${item.id}`, { approve: true });
             feedback('Đã ghi nhận bàn giao.');
@@ -102,38 +166,50 @@ async function classSnapshot() {
             const image = document.createElement('img');
             image.alt = 'Chân dung đối chiếu người đón hộ';
             image.addEventListener('load', () => { release.disabled = false; }, { once: true });
-            row.insertBefore(image, release);
+            row.insertBefore(image, actions);
             image.src = api + path + `/pickups/${item.id}/portrait`;
         }
-        action(row, 'Từ chối và báo động', async () => {
+        action(actions, 'Từ chối và báo động', async () => {
             const reason = prompt('Lý do từ chối bàn giao');
             if (!reason?.trim()) return;
             await request(path + `/pickups/${item.id}`, { approve: false, reason });
             feedback('Đã từ chối bàn giao và ghi nhận cảnh báo.');
             await classSnapshot();
-        });
-    });
-    list('leave-list', state.pending, (row, item) => {
-        row.textContent = `${item.fullName} · ${item.startsOn}–${item.endsOn} · ${item.reason} `;
-        action(row, 'Duyệt', async () => {
+        }, 'danger');
+    }, path);
+    list('leave-list', state.pending, 'Chưa có đơn nghỉ chờ duyệt.', (row, item) => {
+        rowText(row, item.fullName, `${dateRange(item.startsOn, item.endsOn)} · ${item.reason}`);
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+        row.append(actions);
+        action(actions, 'Duyệt', async () => {
             await request(path + `/leave/${item.id}`, { approve: true });
             feedback('Đã duyệt đơn nghỉ.');
             await classSnapshot();
         });
-        action(row, 'Từ chối', async () => {
+        action(actions, 'Từ chối', async () => {
             const reason = prompt('Lý do từ chối đơn nghỉ');
             if (!reason?.trim()) return;
             await request(path + `/leave/${item.id}`, { approve: false, reason });
             feedback('Đã từ chối đơn nghỉ.');
             await classSnapshot();
-        });
-    });
+        }, 'secondary');
+    }, path);
 }
 
 async function dashboard() {
-    snapshot = await request('/dashboard');
-    byId('teacher').hidden = snapshot.classes.length === 0;
-    byId('guardian').hidden = snapshot.children.length === 0;
+    const version = ++dashboardVersion;
+    const data = await request('/dashboard');
+    if (version !== dashboardVersion) return;
+    snapshot = data;
+    const teacher = snapshot.classes.length > 0;
+    const guardian = snapshot.children.length > 0;
+    const delegate = snapshot.delegateChildren.length > 0;
+    byId('teacher').hidden = !teacher;
+    byId('teacher-nav').hidden = !teacher;
+    byId('classroom-control').hidden = !teacher;
+    byId('guardian').hidden = !guardian;
+    byId('workspace-date').textContent = localDate.format(new Date(snapshot.today + 'T12:00:00Z'));
     optionsFor(byId('classroom'), snapshot.classes.map(item => ({ key: item.id, name: item.name })));
     const children = snapshot.children.map(child => ({ key: child.id, name: child.fullName }));
     const pickups = [
@@ -146,25 +222,65 @@ async function dashboard() {
     optionsFor(byId('eligible-children'), pickups);
     const direct = snapshot.children.filter(child => child.canPickUp);
     byId('delegation').hidden = direct.length === 0;
+    const notices = guardian || snapshot.notices.length > 0;
+    byId('family-nav').hidden = !(guardian || delegate || notices);
+    byId('nav-scan').hidden = pickups.length === 0;
+    byId('nav-authorization').hidden = direct.length === 0;
+    byId('nav-leave').hidden = !guardian;
+    byId('nav-notices').hidden = !notices;
+    byId('role-label').hidden = !(teacher || guardian || delegate || notices);
+    byId('role-label').textContent = teacher ? 'Giáo viên' : guardian ? 'Phụ huynh' : delegate ? 'Người đón hộ' : 'Thông báo';
+    byId('workspace-empty').hidden = teacher || guardian || delegate || notices;
+    const description = byId('workspace-description');
+    description.hidden = !(teacher || guardian || delegate || notices);
+    description.textContent = teacher ? 'Theo dõi lớp, bàn giao trẻ và chốt suất ăn trong ngày.'
+        : guardian ? 'Gửi yêu cầu đón, đăng ký người đón hộ và theo dõi đơn nghỉ.'
+        : delegate ? 'Quét mã lớp để gửi yêu cầu đón trẻ đã được ủy quyền.'
+        : 'Theo dõi cập nhật bàn giao trẻ từ nhà trường.';
     optionsFor(byId('delegation-children'), direct.map(child => ({ key: child.id, name: child.fullName })));
     optionsFor(byId('leave-children'), children);
     for (const date of document.querySelectorAll('input[type=date]')) if (!date.value) date.value = snapshot.today;
     const childNames = new Map(snapshot.children.map(child => [child.id, child.fullName]));
-    list('guardian-leave', snapshot.leave, (row, item) => {
-        row.textContent = `${childNames.get(item.studentId) ?? item.studentId} · ${item.startsOn}–${item.endsOn} · ${labels[item.status] ?? item.status}` +
-            (item.reviewNotes ? ` · ${item.reviewNotes}` : '');
+    const leave = snapshot.leave.map(item => ({ ...item, title: childNames.get(item.studentId) ?? item.studentId }));
+    list('guardian-leave', leave, 'Bạn chưa gửi đơn nghỉ.', (row, item) => {
+        row.className = 'attendance-row';
+        const details = document.createElement('div');
+        const dates = dateRange(item.startsOn, item.endsOn);
+        rowText(details, item.title, item.reviewNotes ? `${dates} · ${item.reviewNotes}` : dates);
+        row.append(details, statusBadge(item.status));
     });
-    byId('notices').hidden = snapshot.notices.length === 0;
-    list('notices-list', snapshot.notices, (row, item) => {
-        row.textContent = `${showTime(item.createdAtUtc)} · ${item.title} · ${item.body}`;
+    byId('notices').hidden = !notices;
+    list('notices-list', snapshot.notices, 'Chưa có thông báo đón trẻ.', (row, item) => {
+        rowText(row, item.title, `${showTime(item.createdAtUtc)} · ${item.body}`);
     });
+    updateNavigation();
     await classSnapshot();
 }
+
+function updateNavigation() {
+    const links = document.querySelectorAll('.sidebar-nav a');
+    const target = [...links].find(link => !link.closest('[hidden]') && link.hash === location.hash);
+    for (const link of links) {
+        if (link === (target ?? links[0])) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+    }
+}
+
+window.addEventListener('hashchange', updateNavigation);
+updateNavigation();
 
 byId('refresh').addEventListener('click', () => run(dashboard, byId('refresh')));
 byId('classroom').addEventListener('change', () => {
     byId('qr-box').hidden = true;
     byId('meal-result').textContent = '';
+    for (const id of ['attendance-list', 'pickup-list', 'leave-list']) {
+        byId(id).replaceChildren();
+        delete byId(id).dataset.items;
+    }
+    optionsFor(byId('class-students'), []);
+    for (const id of ['stat-students', 'stat-arrived', 'stat-released', 'stat-pickup']) {
+        byId(id).textContent = '—';
+    }
     run(classSnapshot);
 });
 byId('open-qr').addEventListener('click', () => run(async () => {
