@@ -50,3 +50,15 @@ jobs:
       - run: dotnet ef database update --project src/Kms.Web --configuration Release --no-build
       - run: dotnet ef database update 0 --project src/Kms.Web --configuration Release --no-build
       - run: dotnet ef database update --project src/Kms.Web --configuration Release --no-build
+      - run: dotnet run --project tests/Kms.Attendance.Smoke --configuration Release
+      - name: Check attendance route authentication
+        run: |
+          dotnet run --project src/Kms.Web --configuration Release --no-build --urls http://localhost:5080 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 http://localhost:5080/health
+          case "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/api/attendance/dashboard)" in
+            401|302) ;;
+            *) exit 1 ;;
+          esac
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/attend)" = 302

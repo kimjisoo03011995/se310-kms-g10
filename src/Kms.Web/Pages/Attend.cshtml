@@ -1,0 +1,94 @@
+@page "/attend"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{
+    var tokens = Antiforgery.GetAndStoreTokens(HttpContext);
+}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="attendance-token" content="@tokens.RequestToken">
+    <title>Điểm danh và đón trẻ · KMS</title>
+    <link rel="stylesheet" href="/attendance/attendance.css">
+    <script src="/attendance/attendance.js" defer></script>
+</head>
+<body>
+<main>
+    <h1>Điểm danh và đón trẻ</h1>
+    <p id="feedback" role="status" aria-live="polite"></p>
+    <button id="refresh" type="button">Cập nhật dữ liệu</button>
+
+    <section id="teacher" hidden>
+        <h2>Quản lý lớp</h2>
+        <label>Lớp <select id="classroom"></select></label>
+        <form id="check-in" class="fields">
+            <label>Trẻ <select name="studentId" id="class-students" required></select></label>
+            <label>Thân nhiệt (°C) <input type="number" name="temperature" min="30" max="45" step="0.1" required></label>
+            <button>Check-in</button>
+        </form>
+        <ul id="attendance-list"></ul>
+
+        <h3>Phiên đón trẻ</h3>
+        <button id="open-qr" type="button">Tạo mã QR</button>
+        <figure id="qr-box" hidden>
+            <img id="qr-image" width="240" height="240" alt="Mã QR phiên đón trẻ">
+            <figcaption><a id="qr-link">Mở liên kết đón trẻ</a> · <span id="qr-expiry"></span></figcaption>
+        </figure>
+        <ul id="pickup-list"></ul>
+        <h3>Đơn nghỉ chờ duyệt</h3>
+        <ul id="leave-list"></ul>
+
+        <form id="meal" class="fields">
+            <label>Ngày báo ăn <input type="date" name="day" required></label>
+            <button type="submit" value="preview">Xem suất ăn</button>
+            <button type="submit" value="close">Chốt suất ăn</button>
+        </form>
+        <p id="meal-result"></p>
+    </section>
+
+    <section id="pickup" hidden>
+        <h2>Gửi yêu cầu đón</h2>
+        <form id="scan" class="fields">
+            <label>Trẻ <select id="eligible-children" required></select></label>
+            <label>Mã hoặc liên kết QR <input name="token" maxlength="300" required autocomplete="off"></label>
+            <button>Gửi yêu cầu</button>
+        </form>
+        <button id="start-camera" type="button" hidden>Quét QR bằng camera</button>
+        <button id="stop-camera" type="button" hidden>Dừng camera</button>
+        <video id="camera" playsinline muted hidden></video>
+        <p>Mở liên kết bằng camera điện thoại hoặc dán liên kết QR của lớp.</p>
+    </section>
+
+    <section id="guardian" hidden>
+        <h2>Đăng ký đón hộ và nghỉ phép</h2>
+        <form id="delegation" class="fields" enctype="multipart/form-data">
+            <h3>Đăng ký người đón hộ</h3>
+            <label>Trẻ <select name="studentId" id="delegation-children" required></select></label>
+            <label>Ngày đón <input type="date" name="day" required></label>
+            <label>Tên tài khoản người đón <input name="account" maxlength="256" required></label>
+            <label>Họ tên <input name="name" maxlength="150" required></label>
+            <label>Số điện thoại <input type="tel" name="phone" maxlength="32" required></label>
+            <label>CCCD <input name="identityNumber" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" autocomplete="off" required></label>
+            <label>Ảnh đối chiếu <input type="file" name="photo" accept="image/jpeg,image/png" required></label>
+            <button>Đăng ký đón hộ</button>
+        </form>
+        <form id="leave" class="fields">
+            <h3>Gửi đơn nghỉ</h3>
+            <label>Trẻ <select name="studentId" id="leave-children" required></select></label>
+            <label>Từ ngày <input type="date" name="startsOn" required></label>
+            <label>Đến ngày <input type="date" name="endsOn" required></label>
+            <label>Lý do <textarea name="reason" maxlength="1000" required></textarea></label>
+            <button>Gửi đơn nghỉ</button>
+        </form>
+        <ul id="guardian-leave"></ul>
+    </section>
+
+    <section id="notices" hidden>
+        <h2>Thông báo đón trẻ</h2>
+        <ul id="notices-list"></ul>
+    </section>
+</main>
+</body>
+</html>

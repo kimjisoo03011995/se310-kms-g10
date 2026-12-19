@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Kms.Web.Data;
 
@@ -55,6 +56,12 @@ public sealed class KmsDbContext(DbContextOptions<KmsDbContext> options)
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
+    {
+        // Connector/NET materializes MySQL DATE as DateTime. Keep date-only semantics in C#.
+        configuration.Properties<DateOnly>().HaveConversion<MySqlDateOnlyConverter>().HaveColumnType("date");
+    }
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -392,4 +399,9 @@ public sealed class KmsDbContext(DbContextOptions<KmsDbContext> options)
     {
         entity.HasOne<TPrincipal>().WithMany().HasForeignKey(foreignKey).OnDelete(DeleteBehavior.Restrict);
     }
+}
+
+internal sealed class MySqlDateOnlyConverter() : ValueConverter<DateOnly, DateTime>(
+    date => date.ToDateTime(TimeOnly.MinValue), value => DateOnly.FromDateTime(value))
+{
 }

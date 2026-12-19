@@ -1,0 +1,188 @@
+using System.Globalization;
+using System.Security.Claims;
+using Kms.Web.Data;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.EntityFrameworkCore;
+using QRCoder;
+
+namespace Kms.Web.Attendance;
+
+internal static class AttendanceEndpoints
+{
+    internal const string AntiforgeryHeader = "X-Kms-Attendance";
+
+    internal static void MapAttendance(this WebApplication app)
+    {
+        var api = app.MapGroup("/api/attendance").RequireAuthorization();
+        api.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            http.Response.Headers.CacheControl = "no-store";
+            if (!long.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var actor) || actor <= 0)
+                return Results.Unauthorized();
+            try
+            {
+                if (HttpMethods.IsPost(http.Request.Method))
+                {
+                    if (string.IsNullOrEmpty(http.Request.Headers[AntiforgeryHeader]))
+                        return Results.BadRequest(new { message = "Hãy tải lại trang rồi gửi biểu mẫu." });
+                    await http.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(http);
+                }
+                return await next(context);
+            }
+            catch (AttendanceFailure failure)
+            {
+                return Results.Json(new { message = failure.Message }, statusCode: failure.Status);
+            }
+            catch (AntiforgeryValidationException)
+            {
+                return Results.BadRequest(new { message = "Phiên biểu mẫu không hợp lệ. Hãy tải lại trang." });
+            }
+        });
+
+        api.MapGet("/dashboard", Dashboard);
+        api.MapGet("/classes/{classroom:long}", ClassDashboard);
+        api.MapPost("/classes/{classroom:long}/check-in", async (long classroom, TemperatureInput input,
+            HttpContext http, ArrivalAndMeals arrival, CancellationToken ct) =>
+        {
+            var record = await arrival.CheckIn(Actor(http), classroom, input.StudentId, input.Temperature, ct);
+            return Results.Ok(new { record.Id, Status = record.Status.ToString() });
+        });
+        api.MapPost("/classes/{classroom:long}/qr", async (long classroom, HttpContext http, Pickup pickup,
+            CancellationToken ct) =>
+        {
+            var (token, expires) = await pickup.OpenSession(Actor(http), classroom, ct);
+            // The token stays in the URL fragment, which the browser does not send in GET requests.
+            var url = $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}/attend#qr={token}";
+            using var generator = new QRCodeGenerator();
+            using var qr = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
+            using var png = new PngByteQRCode(qr);
+            return Results.Ok(new { Expires = expires, Url = url, Png = Convert.ToBase64String(png.GetGraphic(6)) });
+        });
+        api.MapPost("/scan", async (ScanInput input, HttpContext http, Pickup pickup, CancellationToken ct) =>
+            Results.Ok(new { Id = await pickup.Scan(Actor(http), input.StudentId, input.Token, input.DelegationId, ct) }));
+        api.MapPost("/delegations", AuthorizeDelegate);
+        api.MapPost("/classes/{classroom:long}/pickups/{requestId:long}", async (long classroom, long requestId,
+            ReviewInput input, HttpContext http, Pickup pickup, CancellationToken ct) =>
+        {
+            await pickup.Review(Actor(http), classroom, requestId, input.Approve, input.Reason, ct);
+            return Results.NoContent();
+        });
+        api.MapGet("/classes/{classroom:long}/pickups/{requestId:long}/portrait", async (long classroom,
+            long requestId, HttpContext http, Pickup pickup, CancellationToken ct) =>
+        {
+            var file = await pickup.ReadPortrait(Actor(http), classroom, requestId, ct);
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            return Results.File(file.Path, file.ContentType);
+        });
+        api.MapPost("/leave", async (LeaveInput input, HttpContext http, ArrivalAndMeals arrival, CancellationToken ct) =>
+            Results.Ok(new { Id = await arrival.SubmitLeave(Actor(http), input.StudentId, input.StartsOn,
+                input.EndsOn, input.Reason, ct) }));
+        api.MapPost("/classes/{classroom:long}/leave/{leaveId:long}", async (long classroom, long leaveId,
+            ReviewInput input, HttpContext http, ArrivalAndMeals arrival, CancellationToken ct) =>
+        {
+            await arrival.ReviewLeave(Actor(http), classroom, leaveId, input.Approve, input.Reason, ct);
+            return Results.NoContent();
+        });
+        api.MapGet("/classes/{classroom:long}/meals/{day}", async (long classroom, DateOnly day, HttpContext http,
+            ArrivalAndMeals arrival, CancellationToken ct) =>
+            Results.Ok(await arrival.PreviewMeals(Actor(http), classroom, day, ct)));
+        api.MapPost("/classes/{classroom:long}/meals/{day}", async (long classroom, DateOnly day, HttpContext http,
+            ArrivalAndMeals arrival, CancellationToken ct) =>
+            Results.Ok(new { Id = await arrival.CloseMeals(Actor(http), classroom, day, ct) }));
+    }
+
+    private static async Task<IResult> AuthorizeDelegate(HttpContext http, Pickup pickup, CancellationToken ct)
+    {
+        var feature = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (feature is { IsReadOnly: false })
+            feature.MaxRequestBodySize = 3 * 1024 * 1024;
+        if (!http.Request.HasFormContentType || http.Request.ContentLength > 3 * 1024 * 1024)
+            throw new AttendanceFailure(400, "Cần biểu mẫu chứa ảnh JPEG hoặc PNG tối đa 2 MB.");
+        var form = await http.Request.ReadFormAsync(ct);
+        if (!long.TryParse(form["studentId"], out var student) ||
+            !DateOnly.TryParseExact(form["day"], "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var day))
+            throw new AttendanceFailure(400, "Hãy chọn đúng trẻ và ngày đón.");
+        var id = await pickup.AuthorizeDelegate(Actor(http), student, day, form["account"], form["name"],
+            form["phone"], form["identityNumber"], form.Files.GetFile("photo"), ct);
+        return Results.Ok(new { Id = id });
+    }
+
+    private static async Task<IResult> Dashboard(HttpContext http, KmsDbContext db, AttendanceScope scope,
+        CancellationToken ct)
+    {
+        var actor = Actor(http);
+        var now = scope.UtcNow;
+        var classes = await (from assignment in scope.Assignments(actor, scope.Today)
+                             join classroom in db.Classrooms on assignment.ClassroomId equals classroom.Id
+                             select new { classroom.Id, classroom.Name }).Distinct().ToListAsync(ct);
+        var children = await (from guardian in db.GuardianStudents.AsNoTracking()
+                              join student in db.Students on guardian.StudentId equals student.Id
+                              where guardian.GuardianUserId == actor
+                              orderby student.FullName
+                              select new { student.Id, student.FullName, guardian.CanPickUp }).ToListAsync(ct);
+        var delegateChildren = await (from delegation in db.PickupDelegations.AsNoTracking()
+                                      join child in db.Students on delegation.StudentId equals child.Id
+                                      where delegation.DelegateUserId == actor && delegation.RevokedAtUtc == null &&
+                                            delegation.ValidFromUtc <= now && delegation.ValidUntilUtc > now
+                                      select new { child.Id, child.FullName, DelegationId = delegation.Id }).ToListAsync(ct);
+        var leave = await db.LeaveRequests.AsNoTracking().Where(x => x.GuardianUserId == actor)
+            .OrderByDescending(x => x.Id).Take(15).Select(x => new
+            {
+                x.Id, x.StudentId, x.StartsOn, x.EndsOn, Status = x.Status.ToString(), x.ReviewNotes
+            }).ToListAsync(ct);
+        var notices = await db.Notifications.AsNoTracking().Where(x => x.RecipientId == actor &&
+                (x.EventKey.StartsWith("pickup.released:") || x.EventKey.StartsWith("pickup.rejected:")))
+            .OrderByDescending(x => x.Id).Take(15).Select(x => new { x.Title, x.Body, x.CreatedAtUtc }).ToListAsync(ct);
+        return Results.Ok(new { Today = scope.Today, Classes = classes, Children = children, DelegateChildren = delegateChildren, Leave = leave, Notices = notices });
+    }
+
+    private static async Task<IResult> ClassDashboard(long classroom, HttpContext http, KmsDbContext db,
+        AttendanceScope scope, CancellationToken ct)
+    {
+        var day = scope.Today;
+        await scope.RequireTeacher(Actor(http), classroom, day, ct);
+        var students = await (from placement in scope.Placements(day)
+                              join student in db.Students on placement.StudentId equals student.Id
+                              where placement.ClassroomId == classroom
+                              orderby student.FullName
+                              select new { student.Id, student.FullName }).ToListAsync(ct);
+        var attendance = await db.AttendanceRecords.AsNoTracking()
+            .Where(x => x.ClassroomId == classroom && x.SchoolDate == day)
+            .Select(x => new { x.StudentId, Status = x.Status.ToString(), x.TemperatureCelsius }).ToListAsync(ct);
+        var recent = scope.UtcNow.AddMinutes(-10);
+        var waiting = await (from request in db.PickupRequests.AsNoTracking()
+                             join record in db.AttendanceRecords on request.AttendanceRecordId equals record.Id
+                             join student in db.Students on record.StudentId equals student.Id
+                             join requester in db.Users on request.RequestedById equals requester.Id
+                             join delegation in db.PickupDelegations on request.PickupDelegationId equals
+                                 (long?)delegation.Id into delegates
+                             from delegation in delegates.DefaultIfEmpty()
+                             where request.Status == PickupRequestStatus.Pending && request.RequestedAtUtc > recent &&
+                                   record.ClassroomId == classroom && record.SchoolDate == day
+                             orderby request.RequestedAtUtc
+                             select new
+                             {
+                                 request.Id, student.FullName, request.PickupDelegationId,
+                                 Recipient = delegation == null ? requester.DisplayName : delegation.DelegateName
+                             }).ToListAsync(ct);
+        var pending = await (from leave in db.LeaveRequests.AsNoTracking()
+                             join student in db.Students on leave.StudentId equals student.Id
+                             where leave.Status == LeaveStatus.Pending &&
+                                   db.StudentPlacements.Any(x => x.ClassroomId == classroom && x.StudentId == leave.StudentId &&
+                                       x.StartsOn <= leave.StartsOn && (x.EndsOn == null || x.EndsOn >= leave.EndsOn))
+                             orderby leave.SubmittedAtUtc
+                             select new { leave.Id, student.FullName, leave.StartsOn, leave.EndsOn, leave.Reason }).ToListAsync(ct);
+        return Results.Ok(new { Students = students, Attendance = attendance, Waiting = waiting, Pending = pending });
+    }
+
+    private static long Actor(HttpContext http) =>
+        long.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!, CultureInfo.InvariantCulture);
+
+    private sealed record TemperatureInput(long StudentId, decimal Temperature);
+    private sealed record ScanInput(long StudentId, string? Token, long? DelegationId);
+    private sealed record LeaveInput(long StudentId, DateOnly StartsOn, DateOnly EndsOn, string? Reason);
+    private sealed record ReviewInput(bool Approve, string? Reason);
+}
