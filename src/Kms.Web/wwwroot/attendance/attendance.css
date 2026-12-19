@@ -191,8 +191,8 @@ video { display: block; width: min(100%, 25rem); margin-top: .65rem; border-radi
     .sidebar { position: static; height: auto; padding: .65rem 1rem .45rem; }
     .brand { padding: 0 0 .48rem; }
     .brand-mark { width: 2rem; height: 2rem; font-size: 1.15rem; }
-    .sidebar-nav { display: flex; overflow-x: auto; }
-    .sidebar-nav > div { display: flex; }
+    .sidebar-nav { display: flex; flex-wrap: wrap; }
+    .sidebar-nav > div { display: contents; }
     .sidebar-nav a { gap: .35rem; margin-right: .18rem; padding: .48rem .55rem; font-size: .82rem; }
     .sidebar-role { display: none; }
     .topbar { min-height: auto; }
