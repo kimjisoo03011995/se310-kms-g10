@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kms.Web.Attendance;
 
+public sealed record PickupQr(long SessionId, string Token, DateTime ExpiresAtUtc);
+
 public sealed class Pickup(
     KmsDbContext db, AttendanceScope scope, IWebHostEnvironment environment,
     IDataProtectionProvider dataProtection, IConfiguration configuration)
@@ -15,25 +17,40 @@ public sealed class Pickup(
     private static readonly TimeSpan ScanReviewWindow = TimeSpan.FromMinutes(10);
     private readonly string photoDirectory = Path.Combine(environment.ContentRootPath, "App_Data", "pickup-photos");
 
-    public async Task<(string Token, DateTime ExpiresAtUtc)> OpenSession(long actor, long classroom, CancellationToken ct)
+    public Task<PickupQr> OpenSession(long actor, long classroom, CancellationToken ct) =>
+        CreateSession(actor, classroom, null, ct);
+
+    public Task<PickupQr> RenewSession(long actor, long classroom, long previousId, CancellationToken ct) =>
+        CreateSession(actor, classroom, previousId, ct);
+
+    private async Task<PickupQr> CreateSession(long actor, long classroom, long? previousId, CancellationToken ct)
     {
+        await using var tx = await scope.LockClass(classroom, ct);
         var now = scope.UtcNow;
         var day = AttendanceScope.LocalDate(now);
-        await using var tx = await scope.LockClass(classroom, ct);
         await scope.RequireTeacher(actor, classroom, day, ct);
+        var sessions = db.PickupSessions.Where(x => x.ClassroomId == classroom && x.SchoolDate == day);
+        if (previousId is not null)
+        {
+            var latest = await sessions.AsNoTracking().OrderByDescending(x => x.Id).FirstOrDefaultAsync(ct);
+            if (latest is null || latest.Id != previousId || latest.OpenedById != actor || latest.ClosedAtUtc != null)
+                throw new AttendanceFailure(409, "Phiên QR trên màn hình này đã kết thúc. Hãy tạo mã mới nếu cần.");
+            if (latest.ExpiresAtUtc > now)
+                throw new AttendanceFailure(425, "Mã QR hiện tại vẫn còn hiệu lực.");
+        }
         var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         var expiry = now.AddMinutes(5);
-        await db.PickupSessions.Where(x => x.ClassroomId == classroom && x.SchoolDate == day &&
-            x.ClosedAtUtc == null && x.ExpiresAtUtc > now)
+        await sessions.Where(x => x.ClosedAtUtc == null && x.ExpiresAtUtc > now)
             .ExecuteUpdateAsync(set => set.SetProperty(x => x.ClosedAtUtc, now), ct);
-        db.PickupSessions.Add(new PickupSession
+        var session = new PickupSession
         {
             ClassroomId = classroom, SchoolDate = day, OpenedById = actor,
             TokenHash = HashToken(token), OpenedAtUtc = now, ExpiresAtUtc = expiry
-        });
+        };
+        db.PickupSessions.Add(session);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return (token, expiry);
+        return new PickupQr(session.Id, token, expiry);
     }
 
     public async Task<long> AuthorizeDelegate(long actor, long student, DateOnly day, string? account,

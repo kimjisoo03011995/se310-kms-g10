@@ -9,6 +9,10 @@ let snapshot;
 let cameraStream;
 let classVersion = 0;
 let dashboardVersion = 0;
+let qrVersion = 0;
+let qrTimer;
+let qrSession;
+let qrAutoClass;
 
 function feedback(message, failed = false) {
     const notice = byId('feedback');
@@ -30,10 +34,12 @@ async function request(path, body) {
         }
     }
     const response = await fetch(api + path, options);
-    if (response.redirected || response.status === 401) throw new Error('Hãy đăng nhập lại để tiếp tục.');
+    if (response.redirected || response.status === 401)
+        throw Object.assign(new Error('Hãy đăng nhập lại để tiếp tục.'), { status: 401 });
     if (response.status === 204) return;
     const data = response.headers.get('Content-Type')?.includes('json') ? await response.json() : null;
-    if (!response.ok) throw new Error(data?.message ?? 'Không thể thực hiện thao tác này.');
+    if (!response.ok)
+        throw Object.assign(new Error(data?.message ?? 'Không thể thực hiện thao tác này.'), { status: response.status });
     return data;
 }
 
@@ -210,7 +216,9 @@ async function dashboard() {
     byId('classroom-control').hidden = !teacher;
     byId('guardian').hidden = !guardian;
     byId('workspace-date').textContent = localDate.format(new Date(snapshot.today + 'T12:00:00Z'));
+    const previousClass = byId('classroom').value;
     optionsFor(byId('classroom'), snapshot.classes.map(item => ({ key: item.id, name: item.name })));
+    if (previousClass && previousClass !== byId('classroom').value) hideQr();
     const children = snapshot.children.map(child => ({ key: child.id, name: child.fullName }));
     const pickups = [
         ...snapshot.children.filter(child => child.canPickUp).map(child => ({ key: String(child.id), name: child.fullName })),
@@ -254,6 +262,7 @@ async function dashboard() {
         rowText(row, item.title, `${showTime(item.createdAtUtc)} · ${item.body}`);
     });
     updateNavigation();
+    autoShowPickupQr();
     await classSnapshot();
 }
 
@@ -266,12 +275,16 @@ function updateNavigation() {
     }
 }
 
-window.addEventListener('hashchange', updateNavigation);
+window.addEventListener('hashchange', () => {
+    updateNavigation();
+    autoShowPickupQr();
+});
 updateNavigation();
 
 byId('refresh').addEventListener('click', () => run(dashboard, byId('refresh')));
 byId('classroom').addEventListener('change', () => {
-    byId('qr-box').hidden = true;
+    hideQr();
+    autoShowPickupQr();
     byId('meal-result').textContent = '';
     for (const id of ['attendance-list', 'pickup-list', 'leave-list']) {
         byId(id).replaceChildren();
@@ -283,15 +296,87 @@ byId('classroom').addEventListener('change', () => {
     }
     run(classSnapshot);
 });
-byId('open-qr').addEventListener('click', () => run(async () => {
+
+function autoShowPickupQr() {
+    if (location.hash !== '#pickup-panel') {
+        qrAutoClass = undefined;
+        return;
+    }
+    const classroom = byId('classroom').value;
+    if (!classroom || document.hidden || qrAutoClass === classroom) return;
+    qrAutoClass = classroom;
+    if (!qrSession && !byId('open-qr').disabled) void showQr();
+}
+
+function hideQr() {
+    qrVersion++;
+    clearTimeout(qrTimer);
+    qrSession = null;
+    byId('qr-box').hidden = true;
+    byId('hide-qr').hidden = true;
+    byId('open-qr').hidden = false;
+    byId('open-qr').disabled = false;
+}
+
+function tickQr() {
+    clearTimeout(qrTimer);
+    if (!qrSession || document.hidden) return;
+    const remaining = Math.ceil((qrSession.deadline - performance.now()) / 1000);
+    if (remaining <= 0) {
+        byId('qr-image').hidden = true;
+        byId('qr-link').hidden = true;
+        byId('qr-countdown').textContent = 'Đang tạo mã QR mới…';
+        void showQr(qrSession.id);
+        return;
+    }
+    const seconds = String(remaining % 60).padStart(2, '0');
+    byId('qr-countdown').textContent = `Tự đổi mã sau ${Math.floor(remaining / 60)}:${seconds}`;
+    qrTimer = setTimeout(tickQr, 1000);
+}
+
+async function showQr(previousId) {
     const path = classPath();
-    const result = await request(path + '/qr', {});
-    if (classPath() !== path) return;
-    byId('qr-image').src = 'data:image/png;base64,' + result.png;
-    byId('qr-link').href = result.url;
-    byId('qr-expiry').textContent = 'Hết hạn ' + showTime(result.expires);
-    byId('qr-box').hidden = false;
-}, byId('open-qr')));
+    const version = ++qrVersion;
+    const button = byId('open-qr');
+    clearTimeout(qrTimer);
+    button.disabled = true;
+    try {
+        const endpoint = previousId === undefined ? '/qr' : `/qr/${previousId}/renew`;
+        const result = await request(path + endpoint, {});
+        if (version !== qrVersion || classPath() !== path) return;
+        qrSession = { id: result.sessionId, deadline: performance.now() + result.remainingMs };
+        byId('qr-image').src = 'data:image/png;base64,' + result.png;
+        byId('qr-image').hidden = false;
+        byId('qr-link').href = result.url;
+        byId('qr-link').hidden = false;
+        byId('qr-expiry').textContent = 'Hết hạn ' + showTime(result.expires);
+        byId('qr-box').hidden = false;
+        byId('hide-qr').hidden = false;
+        button.hidden = true;
+        tickQr();
+    } catch (error) {
+        if (version !== qrVersion || classPath() !== path) return;
+        if (previousId !== undefined && (error.status === 425 || !error.status || error.status >= 500)) {
+            byId('qr-countdown').textContent = error.status === 425 ? 'Đang đổi mã QR…' : 'Chưa kết nối được. Sẽ thử lại sau vài giây.';
+            qrTimer = setTimeout(tickQr, error.status === 425 ? 1000 : 5000);
+        } else {
+            hideQr();
+            feedback(error.message, true);
+        }
+    } finally {
+        if (version === qrVersion) button.disabled = false;
+    }
+}
+
+byId('open-qr').addEventListener('click', () => void showQr());
+byId('hide-qr').addEventListener('click', hideQr);
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimeout(qrTimer);
+    else {
+        autoShowPickupQr();
+        if (!byId('open-qr').disabled) tickQr();
+    }
+});
 
 onSubmit('check-in', async form => {
     const data = new FormData(form);
@@ -305,12 +390,25 @@ onSubmit('check-in', async form => {
 
 function tokenFrom(value) {
     const text = value.trim();
-    if (/^[\w-]{43}$/.test(text)) return text;
+    const tokenPattern = /^[\w-]{43}$/;
+    if (tokenPattern.test(text)) return text;
     try {
         const url = new URL(text);
-        if (url.origin === location.origin) return new URLSearchParams(url.hash.slice(1)).get('qr');
+        const token = new URLSearchParams(url.hash.slice(1)).get('qr');
+        if (url.origin === location.origin && token && tokenPattern.test(token)) return token;
     } catch { /* Invalid pasted content is handled by the form. */ }
     return null;
+}
+
+function scanFeedback(message, failed = false) {
+    const status = byId('scan-result');
+    status.textContent = message;
+    status.dataset.error = failed;
+}
+
+function useScannedToken(token) {
+    byId('scan').elements.token.value = token;
+    scanFeedback('Đã đọc mã QR. Hãy chọn trẻ và gửi yêu cầu.');
 }
 
 const pageToken = new URLSearchParams(location.hash.slice(1)).get('qr');
@@ -361,6 +459,41 @@ function stopCamera() {
     byId('stop-camera').hidden = true;
 }
 
+const qrImageInputs = [byId('qr-camera-photo'), byId('qr-image-file')];
+for (const input of qrImageInputs) {
+    input.addEventListener('change', async () => {
+        const file = input.files[0];
+        if (!file) return;
+        input.value = '';
+        stopCamera();
+        for (const control of qrImageInputs) control.disabled = true;
+        byId('scan').elements.token.value = '';
+        scanFeedback('Đang đọc ảnh QR…');
+        const objectUrl = URL.createObjectURL(file);
+        try {
+            const image = new Image();
+            image.src = objectUrl;
+            await image.decode();
+            const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            const context = canvas.getContext('2d', { willReadFrequently: true });
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+            const code = window.jsQR(data, width, height);
+            const token = code ? tokenFrom(code.data) : null;
+            if (token) useScannedToken(token);
+            else scanFeedback('Chưa đọc được mã QR của lớp. Hãy chụp rõ hơn hoặc dán liên kết bên dưới.', true);
+        } catch {
+            scanFeedback('Không đọc được ảnh. Hãy thử ảnh JPEG hoặc PNG.', true);
+        } finally {
+            URL.revokeObjectURL(objectUrl);
+            for (const control of qrImageInputs) control.disabled = false;
+        }
+    });
+}
+
 if ('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {
     byId('start-camera').hidden = false;
     byId('stop-camera').addEventListener('click', stopCamera);
@@ -380,8 +513,7 @@ if ('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {
                 const codes = await detector.detect(video);
                 const value = codes.map(code => tokenFrom(code.rawValue)).find(Boolean);
                 if (value) {
-                    byId('scan').elements.token.value = value;
-                    feedback('Đã đọc mã QR. Hãy chọn trẻ và gửi yêu cầu.');
+                    useScannedToken(value);
                     break;
                 }
                 await new Promise(resolve => setTimeout(resolve, 250));

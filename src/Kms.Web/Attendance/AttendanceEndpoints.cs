@@ -50,16 +50,11 @@ internal static class AttendanceEndpoints
             return Results.Ok(new { record.Id, Status = record.Status.ToString() });
         });
         api.MapPost("/classes/{classroom:long}/qr", async (long classroom, HttpContext http, Pickup pickup,
-            CancellationToken ct) =>
-        {
-            var (token, expires) = await pickup.OpenSession(Actor(http), classroom, ct);
-            // The token stays in the URL fragment, which the browser does not send in GET requests.
-            var url = $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}/attend#qr={token}";
-            using var generator = new QRCodeGenerator();
-            using var qr = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
-            using var png = new PngByteQRCode(qr);
-            return Results.Ok(new { Expires = expires, Url = url, Png = Convert.ToBase64String(png.GetGraphic(6)) });
-        });
+            AttendanceScope scope, CancellationToken ct) =>
+            DisplayQr(http.Request, await pickup.OpenSession(Actor(http), classroom, ct), scope.UtcNow));
+        api.MapPost("/classes/{classroom:long}/qr/{previousId:long}/renew", async (long classroom,
+            long previousId, HttpContext http, Pickup pickup, AttendanceScope scope, CancellationToken ct) =>
+            DisplayQr(http.Request, await pickup.RenewSession(Actor(http), classroom, previousId, ct), scope.UtcNow));
         api.MapPost("/scan", async (ScanInput input, HttpContext http, Pickup pickup, CancellationToken ct) =>
             Results.Ok(new { Id = await pickup.Scan(Actor(http), input.StudentId, input.Token, input.DelegationId, ct) }));
         api.MapPost("/delegations", AuthorizeDelegate);
@@ -91,6 +86,21 @@ internal static class AttendanceEndpoints
         api.MapPost("/classes/{classroom:long}/meals/{day}", async (long classroom, DateOnly day, HttpContext http,
             ArrivalAndMeals arrival, CancellationToken ct) =>
             Results.Ok(new { Id = await arrival.CloseMeals(Actor(http), classroom, day, ct) }));
+    }
+
+    private static IResult DisplayQr(HttpRequest request, PickupQr session, DateTime now)
+    {
+        // The token stays in the URL fragment, which the browser does not send in GET requests.
+        var url = $"{request.Scheme}://{request.Host}{request.PathBase}/attend#qr={session.Token}";
+        using var generator = new QRCodeGenerator();
+        using var qr = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
+        using var png = new PngByteQRCode(qr);
+        return Results.Ok(new
+        {
+            session.SessionId, Expires = session.ExpiresAtUtc,
+            RemainingMs = Math.Max(0, (session.ExpiresAtUtc - now).TotalMilliseconds),
+            Url = url, Png = Convert.ToBase64String(png.GetGraphic(6))
+        });
     }
 
     private static async Task<IResult> AuthorizeDelegate(HttpContext http, Pickup pickup, CancellationToken ct)

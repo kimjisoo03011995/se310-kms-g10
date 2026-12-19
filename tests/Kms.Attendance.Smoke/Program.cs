@@ -95,6 +95,8 @@ try
     var oldSession = await pickup.OpenSession(ids.Teacher, ids.Room, default);
     var wrongRoom = await pickup.OpenSession(ids.Outsider, ids.OtherRoom, default);
     var qr = await pickup.OpenSession(ids.Teacher, ids.Room, default);
+    await Expect(425, () => pickup.RenewSession(ids.Teacher, ids.Room, qr.SessionId, default));
+    await Expect(409, () => pickup.RenewSession(ids.Teacher, ids.Room, oldSession.SessionId, default));
     await Expect(409, () => pickup.Scan(ids.Guardian, ids.Present, oldSession.Token, null, default));
     await Expect(409, () => pickup.Scan(ids.Guardian, ids.Present, wrongRoom.Token, null, default));
     await Expect(403, () => pickup.Scan(ids.Outsider, ids.Delegated, qr.Token, authorization, default));
@@ -118,6 +120,12 @@ try
     Assert(await db.PickupHandovers.AnyAsync(x => x.PickupRequestId == retryPortrait), "Authorized delegate can collect after a valid review");
     clock.Utc = clock.Utc.AddMinutes(6);
     await Expect(409, () => pickup.Scan(ids.Guardian, ids.Present, qr.Token, null, default));
+    var renewed = await pickup.RenewSession(ids.Teacher, ids.Room, qr.SessionId, default);
+    Assert(renewed.Token != qr.Token && renewed.ExpiresAtUtc == clock.Utc.AddMinutes(5),
+        "An expired QR is replaced with a fresh five-minute token.");
+    await Expect(409, () => pickup.RenewSession(ids.Teacher, ids.Room, qr.SessionId, default));
+    await Expect(409, () => pickup.Scan(ids.Guardian, ids.LateArrival, qr.Token, null, default));
+    await pickup.Scan(ids.Guardian, ids.LateArrival, renewed.Token, null, default);
 
     clock.Utc = AttendanceScope.UtcAt(day.AddDays(1), new TimeOnly(8, 0));
     var nextRoster = await arrival.CloseMeals(ids.Teacher, ids.Room, day.AddDays(1), default);
