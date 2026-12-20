@@ -44,6 +44,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: dotnet tool restore
       - run: dotnet build src/Kms.Web --configuration Release
       - run: dotnet ef migrations has-pending-model-changes --project src/Kms.Web --configuration Release --no-build
@@ -51,7 +52,8 @@ jobs:
       - run: dotnet ef database update 0 --project src/Kms.Web --configuration Release --no-build
       - run: dotnet ef database update --project src/Kms.Web --configuration Release --no-build
       - run: dotnet run --project tests/Kms.Attendance.Smoke --configuration Release
-      - name: Check attendance route authentication
+      - run: dotnet run --project tests/Kms.Camera.Smoke --configuration Release
+      - name: Check attendance and camera route authentication
         run: |
           dotnet run --project src/Kms.Web --configuration Release --no-build --urls http://localhost:5080 &
           app_pid=$!
@@ -62,3 +64,8 @@ jobs:
             *) exit 1 ;;
           esac
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/attend)" = 302
+          case "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/api/camera/workspace)" in
+            401|302) ;;
+            *) exit 1 ;;
+          esac
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/camera)" = 302
