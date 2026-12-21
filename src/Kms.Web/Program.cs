@@ -22,12 +22,25 @@ builder.Services.AddScoped<Pickup>();
 builder.Services.AddScoped<EnrollmentService>();
 builder.Services.AddScoped<BillingService>();
 builder.Services.AddScoped<JournalService>();
+builder.Services.AddScoped<JournalPushSubscriptions>();
+builder.Services.AddSingleton<JournalPushSettings>();
+builder.Services.AddHttpClient("journal-push", client => client.Timeout = TimeSpan.FromSeconds(6))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
+builder.Services.AddHostedService<JournalPushWorker>();
 builder.Services.AddScoped<CameraScope>();
 builder.Services.AddSingleton<INvrAdapter, SimulatedNvrAdapter>();
 builder.Services.AddScoped<CameraService>();
 builder.Services.AddHostedService<CameraExportWorker>();
 
 var app = builder.Build();
+if (app.Configuration.GetValue<bool>("Push:GenerateKeys"))
+{
+    var keys = WebPush.VapidHelper.GenerateVapidKeys();
+    Console.WriteLine($"Push__PublicKey={keys.PublicKey}");
+    Console.WriteLine($"Push__PrivateKey={keys.PrivateKey}");
+    return;
+}
 if (app.Configuration.GetValue<bool>("Setup:InitializeManagement"))
 {
     await SchoolSetup.Initialize(app.Services, app.Configuration);

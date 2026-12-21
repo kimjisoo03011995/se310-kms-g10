@@ -11,20 +11,25 @@ using Microsoft.EntityFrameworkCore;
 namespace Kms.Web.Pages;
 
 [Authorize]
-public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, JournalService journal) : PageModel
+[RequestSizeLimit(4 * 1024 * 1024)]
+public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, JournalService journal,
+    JournalPushSubscriptions subscriptions, JournalPushSettings push) : PageModel
 {
     private long Actor => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!, CultureInfo.InvariantCulture);
     public DateOnly Today => scope.Today;
+    public string? PushKey => push.PublicKey;
     [BindProperty(SupportsGet = true)] public long? StudentId { get; set; }
     public Student? Child { get; private set; }
     public IReadOnlyList<Student> Children { get; private set; } = [];
     public bool CanPublish { get; private set; }
     public IReadOnlyList<KmsUser> Recipients { get; private set; } = [];
     public IReadOnlyList<DailyJournal> Journals { get; private set; } = [];
+    public ILookup<long, AttachmentLink> Attachments { get; private set; } = Array.Empty<AttachmentLink>().ToLookup(x => x.JournalId);
     public DailyJournal? Current { get; private set; }
     public IReadOnlyList<ChatEntry> Messages { get; private set; } = [];
     public IReadOnlyList<Notification> Notifications { get; private set; } = [];
     public sealed record ChatEntry(Message Message, string Sender, string Recipient, bool IsMine);
+    public sealed record AttachmentLink(long JournalId, long FileId, string Name);
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -49,10 +54,18 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
         Recipients = await db.Users.AsNoTracking().Where(x => x.Id != Actor &&
                 ((isGuardian && teachers.Any(t => t.StaffUserId == x.Id)) ||
                  (CanPublish && guardians.Any(g => g.GuardianUserId == x.Id)))).OrderBy(x => x.DisplayName).ToListAsync(ct);
-        Journals = await db.DailyJournals.AsNoTracking().Where(x => x.StudentId == id && x.PublishedAtUtc != null &&
-            (isGuardian || db.ClassAssignments.Any(a => a.StaffUserId == Actor && a.ClassroomId == x.ClassroomId &&
-                a.StartsOn <= x.SchoolDate && (a.EndsOn == null || a.EndsOn >= x.SchoolDate))))
+        Journals = await journal.VisibleTo(Actor).Where(x => x.StudentId == id)
             .OrderByDescending(x => x.SchoolDate).Take(25).ToListAsync(ct);
+        if (Journals.Count > 0)
+        {
+            var ids = Journals.Select(x => x.Id).ToArray();
+            var files = await (from link in db.JournalAttachments
+                               join file in db.StoredFiles on link.StoredFileId equals file.Id
+                               where ids.Contains(link.DailyJournalId)
+                               orderby file.Id
+                               select new AttachmentLink(link.DailyJournalId, file.Id, file.OriginalName)).ToListAsync(ct);
+            Attachments = files.ToLookup(x => x.JournalId);
+        }
         Current = Journals.FirstOrDefault(x => x.SchoolDate == Today);
         Messages = await (from msg in db.Messages.AsNoTracking()
                           join sender in db.Users on msg.SenderId equals sender.Id
@@ -85,6 +98,38 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
         return "Đã gửi tin nhắn.";
     }, ct);
 
+    public Task<IActionResult> OnPostAttachmentAsync(long journalId, IFormFile? attachment, CancellationToken ct) =>
+        Save(async () =>
+        {
+            StudentId = await journal.AddAttachment(Actor, journalId, attachment, ct);
+            return "Đã đính kèm tệp nhật ký.";
+        }, ct);
+
+    public async Task<IActionResult> OnGetAttachmentAsync(long journalId, long fileId, CancellationToken ct)
+    {
+        var result = await journal.ReadAttachment(Actor, journalId, fileId, ct);
+        if (result is not { } attachment) return NotFound();
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return PhysicalFile(attachment.Path, attachment.File.ContentType, attachment.File.OriginalName);
+    }
+
+    public async Task<IActionResult> OnPostPushSubscriptionAsync(string? endpoint, string? publicKey, string? authSecret,
+        bool disable, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        try
+        {
+            if (disable) await subscriptions.Disable(Actor, endpoint, ct);
+            else await subscriptions.Enable(Actor, endpoint, publicKey, authSecret, ct);
+            return StatusCode(StatusCodes.Status204NoContent);
+        }
+        catch (AttendanceFailure failure)
+        {
+            return StatusCode(failure.Status, failure.Message);
+        }
+    }
+
     public Task<IActionResult> OnPostReadAsync(long? notificationId, long? messageId, CancellationToken ct) => Save(async () =>
     {
         var now = scope.UtcNow;
@@ -109,6 +154,7 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
                 return RedirectToPage(new { StudentId });
             }
             catch (AttendanceFailure ex) when (ex.Status == 403) { return Forbid(); }
+            catch (AttendanceFailure ex) when (ex.Status == 404) { return NotFound(); }
             catch (AttendanceFailure ex) { ModelState.AddModelError("", ex.Message); }
         }
         return await OnGetAsync(ct);

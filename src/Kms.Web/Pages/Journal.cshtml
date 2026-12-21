@@ -54,6 +54,28 @@
                     @if (item.Activities is not null) { <dt>Hoạt động</dt><dd>@item.Activities</dd> }
                     @if (item.HealthNotes is not null) { <dt>Sức khỏe</dt><dd>@item.HealthNotes</dd> }
                 </dl>
+                @if (Model.Attachments.Contains(item.Id))
+                {
+                    <ul>
+                        @foreach (var attachment in Model.Attachments[item.Id])
+                        {
+                            <li><a asp-page-handler="Attachment" asp-route-journalId="@item.Id" asp-route-fileId="@attachment.FileId">
+                                Tải @attachment.Name
+                            </a></li>
+                        }
+                    </ul>
+                }
+                @if (Model.CanPublish && Model.Current?.Id == item.Id)
+                {
+                    <form method="post" asp-page-handler="Attachment" enctype="multipart/form-data" class="actions">
+                        <input name="StudentId" type="hidden" value="@child.Id">
+                        <input name="journalId" type="hidden" value="@item.Id">
+                        <label>Tệp nhật ký (PDF, JPEG hoặc PNG, tối đa 3 MB)
+                            <input name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png" required>
+                        </label>
+                        <button class="secondary">Đính kèm</button>
+                    </form>
+                }
             </article>
         }
     </section>
@@ -96,6 +118,17 @@ else
 }
 <section>
     <h2>Thông báo</h2>
+    @if (Model.PushKey is { } key)
+    {
+        <form method="post" asp-page-handler="PushSubscription" data-push-key="@key" id="journal-push">
+            <div class="actions">
+                <button type="button" id="enable-push">Bật thông báo trên thiết bị</button>
+                <button type="button" class="secondary" id="disable-push">Tắt thông báo trên thiết bị</button>
+            </div>
+            <p class="muted" role="status" id="push-status"></p>
+        </form>
+        <script src="/school/journal-push.js" asp-append-version="true" defer></script>
+    }
     @if (Model.Notifications.Count == 0) { <p class="muted">Chưa có thông báo.</p> }
     @foreach (var notice in Model.Notifications)
     {

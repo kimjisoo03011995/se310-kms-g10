@@ -75,7 +75,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<long>("ClassroomId")
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("SchoolDate")
+                    b.Property<DateTime>("SchoolDate")
                         .HasColumnType("date");
 
                     b.Property<string>("Status")
@@ -321,10 +321,10 @@ namespace Kms.Web.Data.Migrations
                     b.Property<long>("StaffUserId")
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("StartsOn")
+                    b.Property<DateTime>("StartsOn")
                         .HasColumnType("date");
 
-                    b.Property<DateOnly?>("EndsOn")
+                    b.Property<DateTime?>("EndsOn")
                         .HasColumnType("date");
 
                     b.Property<string>("Role")
@@ -414,7 +414,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<DateTime?>("PublishedAtUtc")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<DateOnly>("SchoolDate")
+                    b.Property<DateTime>("SchoolDate")
                         .HasColumnType("date");
 
                     b.Property<string>("Sleep")
@@ -455,7 +455,7 @@ namespace Kms.Web.Data.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
 
-                    b.Property<DateOnly>("DateOfBirth")
+                    b.Property<DateTime>("DateOfBirth")
                         .HasColumnType("date");
 
                     b.Property<long>("GuardianUserId")
@@ -512,7 +512,7 @@ namespace Kms.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("BillingMonth")
+                    b.Property<DateTime>("BillingMonth")
                         .HasColumnType("date");
 
                     b.Property<long>("ClassroomId")
@@ -579,7 +579,7 @@ namespace Kms.Web.Data.Migrations
                         .HasPrecision(15)
                         .HasColumnType("decimal(15,0)");
 
-                    b.Property<DateOnly>("EffectiveFromMonth")
+                    b.Property<DateTime>("EffectiveFromMonth")
                         .HasColumnType("date");
 
                     b.Property<decimal>("TuitionAmount")
@@ -630,7 +630,7 @@ namespace Kms.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("MeasuredOn")
+                    b.Property<DateTime>("MeasuredOn")
                         .HasColumnType("date");
 
                     b.Property<long>("RecordedById")
@@ -743,7 +743,7 @@ namespace Kms.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("ExaminedOn")
+                    b.Property<DateTime>("ExaminedOn")
                         .HasColumnType("date");
 
                     b.Property<string>("Notes")
@@ -922,6 +922,72 @@ namespace Kms.Web.Data.Migrations
                     b.ToTable("journal_attachments", (string)null);
                 });
 
+            modelBuilder.Entity("Kms.Web.Data.JournalPushDelivery", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DeviceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("NotificationId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId");
+
+                    b.HasIndex("DeviceId", "NotificationId")
+                        .IsUnique();
+
+                    b.HasIndex("NextAttemptAtUtc", "Id");
+
+                    b.ToTable("journal_push_deliveries", (string)null);
+                });
+
+            modelBuilder.Entity("Kms.Web.Data.JournalPushDevice", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("AuthSecret")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("varchar(2048)");
+
+                    b.Property<string>("EndpointDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("PublicKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndpointDigest")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("journal_push_devices", (string)null);
+                });
+
             modelBuilder.Entity("Kms.Web.Data.KmsUser", b =>
                 {
                     b.Property<long>("Id")
@@ -998,7 +1064,7 @@ namespace Kms.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("EndsOn")
+                    b.Property<DateTime>("EndsOn")
                         .HasColumnType("date");
 
                     b.Property<long>("GuardianUserId")
@@ -1019,7 +1085,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<long?>("ReviewedById")
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("StartsOn")
+                    b.Property<DateTime>("StartsOn")
                         .HasColumnType("date");
 
                     b.Property<string>("Status")
@@ -1062,7 +1128,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<long?>("ClosedById")
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("SchoolDate")
+                    b.Property<DateTime>("SchoolDate")
                         .HasColumnType("date");
 
                     b.HasKey("Id");
@@ -1117,7 +1183,7 @@ namespace Kms.Web.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("varchar(120)");
 
-                    b.Property<DateOnly>("ServesOn")
+                    b.Property<DateTime>("ServesOn")
                         .HasColumnType("date");
 
                     b.Property<string>("Slot")
@@ -1247,7 +1313,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<long>("AgeGroupId")
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("EffectiveFrom")
+                    b.Property<DateTime>("EffectiveFrom")
                         .HasColumnType("date");
 
                     b.Property<decimal>("MaxCarbohydratePercent")
@@ -1501,7 +1567,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<long>("OpenedById")
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly>("SchoolDate")
+                    b.Property<DateTime>("SchoolDate")
                         .HasColumnType("date");
 
                     b.Property<string>("TokenHash")
@@ -1563,10 +1629,10 @@ namespace Kms.Web.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
-                    b.Property<DateOnly>("EndsOn")
+                    b.Property<DateTime>("EndsOn")
                         .HasColumnType("date");
 
-                    b.Property<DateOnly>("StartsOn")
+                    b.Property<DateTime>("StartsOn")
                         .HasColumnType("date");
 
                     b.HasKey("Id");
@@ -1673,7 +1739,7 @@ namespace Kms.Web.Data.Migrations
                         .HasMaxLength(24)
                         .HasColumnType("varchar(24)");
 
-                    b.Property<DateOnly>("DateOfBirth")
+                    b.Property<DateTime>("DateOfBirth")
                         .HasColumnType("date");
 
                     b.Property<long?>("EnrollmentApplicationId")
@@ -1741,10 +1807,10 @@ namespace Kms.Web.Data.Migrations
                     b.Property<long>("ClassroomId")
                         .HasColumnType("bigint");
 
-                    b.Property<DateOnly?>("EndsOn")
+                    b.Property<DateTime?>("EndsOn")
                         .HasColumnType("date");
 
-                    b.Property<DateOnly>("StartsOn")
+                    b.Property<DateTime>("StartsOn")
                         .HasColumnType("date");
 
                     b.Property<long>("StudentId")
@@ -1774,7 +1840,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<int>("DoseNumber")
                         .HasColumnType("int");
 
-                    b.Property<DateOnly>("GivenOn")
+                    b.Property<DateTime>("GivenOn")
                         .HasColumnType("date");
 
                     b.Property<long>("RecordedById")
@@ -1845,7 +1911,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<DateTime?>("PublishedAtUtc")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<DateOnly>("WeekStartsOn")
+                    b.Property<DateTime>("WeekStartsOn")
                         .HasColumnType("date");
 
                     b.HasKey("Id");
@@ -2315,6 +2381,32 @@ namespace Kms.Web.Data.Migrations
                     b.HasOne("Kms.Web.Data.StoredFile", null)
                         .WithMany()
                         .HasForeignKey("StoredFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kms.Web.Data.JournalPushDelivery", b =>
+                {
+                    b.HasOne("Kms.Web.Data.JournalPushDevice", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Kms.Web.Data.Notification", "Notification")
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Notification");
+                });
+
+            modelBuilder.Entity("Kms.Web.Data.JournalPushDevice", b =>
+                {
+                    b.HasOne("Kms.Web.Data.KmsUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

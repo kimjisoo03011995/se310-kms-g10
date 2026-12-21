@@ -24,6 +24,25 @@ public sealed class JournalAttachment
     public long StoredFileId { get; set; }
 }
 
+public sealed class JournalPushDevice
+{
+    public long Id { get; set; }
+    public long UserId { get; set; }
+    [MaxLength(64)] public required string EndpointDigest { get; set; }
+    [MaxLength(2048)] public required string Endpoint { get; set; }
+    [MaxLength(100)] public required string PublicKey { get; set; }
+    [MaxLength(40)] public required string AuthSecret { get; set; }
+}
+
+public sealed class JournalPushDelivery
+{
+    public long Id { get; set; }
+    public long DeviceId { get; set; }
+    public long NotificationId { get; set; }
+    public required Notification Notification { get; set; }
+    public DateTime NextAttemptAtUtc { get; set; }
+}
+
 public sealed class Message
 {
     public long Id { get; set; }

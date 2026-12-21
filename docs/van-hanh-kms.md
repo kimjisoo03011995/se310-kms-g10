@@ -34,3 +34,17 @@ VietQR chỉ hiển thị khi đã đặt `Billing__BankBin` và `Billing__Accou
 - Nhóm tuổi dùng số tháng tròn tại ngày nhập học. Ban giám hiệu cấu hình các khoảng không chồng lấn. Trong mỗi năm học, quá trình duyệt dùng khóa giao dịch để giữ sĩ số khi duyệt đồng thời.
 - Hóa đơn kỳ kế tiếp chỉ hoàn từ suất hoàn đã chốt và có dòng tiền ăn ở hóa đơn kỳ trước. Mỗi suất được liên kết tối đa một lần. Tiền hoàn vượt tổng khoản thu cần kế toán xử lý trước khi lập hóa đơn.
 - Cảnh báo sức khỏe được lưu ngay khi đăng nhật ký và hiện trên sổ liên lạc đang mở. Tin nhắn dành cho phụ huynh của trẻ và nhân viên đang phụ trách lớp. Các màn hình dùng dữ liệu giả khi ghi hình hoặc trình bày.
+
+## Web Push và tệp nhật ký
+
+Áp dụng migration mới rồi chạy lệnh sau một lần để tạo khóa VAPID của môi trường chạy web. Lưu khóa riêng trong biến môi trường hoặc User Secrets.
+
+```powershell
+dotnet run --project src/Kms.Web -- --Push:GenerateKeys=true
+```
+
+Đặt `Push__PublicKey`, `Push__PrivateKey` và `Push__Subject`. Trường liên hệ dùng dạng `mailto:dia-chi-lien-he-cua-nhom` hoặc URL HTTPS. Giữ cùng một cặp khóa khi khởi động lại để giữ đăng ký của thiết bị. [WebPush cho .NET](https://www.nuget.org/packages/WebPush/1.0.13)
+
+Phụ huynh đăng nhập, mở **Sổ liên lạc**, bấm **Bật thông báo trên thiết bị** và cấp quyền trong trình duyệt. Kiểm thử bằng HTTPS, hoặc bằng `localhost` trên chính máy chạy web. Khi thử bằng điện thoại qua địa chỉ IP Wi-Fi, dùng HTTPS với chứng chỉ điện thoại tin cậy. Sau khi cấp quyền, đóng trang sổ liên lạc và cho giáo viên đăng cảnh báo sức khỏe ở phiên riêng. Nhấn vào thông báo hệ điều hành để quay lại sổ liên lạc. Trước khi đổi tài khoản trên thiết bị dùng chung, có thể bấm **Tắt thông báo trên thiết bị**. [Điều kiện đăng ký Web Push](https://developer.mozilla.org/en-US/docs/Web/API/PushManager/subscribe)
+
+Sau khi đăng nhật ký, giáo viên có thể đính kèm tối đa năm tệp PDF, JPEG hoặc PNG, mỗi tệp tối đa 3 MB. Tệp nằm trong `App_Data/journal-attachments` và chỉ tải được qua phiên có quyền xem nhật ký của trẻ.

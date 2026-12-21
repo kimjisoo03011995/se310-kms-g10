@@ -52,6 +52,7 @@ jobs:
       - run: dotnet ef database update 0 --project src/Kms.Web --configuration Release --no-build
       - run: dotnet ef database update --project src/Kms.Web --configuration Release --no-build
       - run: dotnet run --project tests/Kms.Attendance.Smoke --configuration Release
+      - run: dotnet run --project tests/Kms.Journal.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Camera.Smoke --configuration Release
       - name: Check attendance and camera route authentication
         run: |

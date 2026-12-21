@@ -52,6 +52,8 @@ public sealed class KmsDbContext(DbContextOptions<KmsDbContext> options)
     public DbSet<MenuPortion> MenuPortions => Set<MenuPortion>();
     public DbSet<MenuPortionIngredient> MenuPortionIngredients => Set<MenuPortionIngredient>();
     public DbSet<DailyJournal> DailyJournals => Set<DailyJournal>();
+    public DbSet<JournalPushDevice> JournalPushDevices => Set<JournalPushDevice>();
+    public DbSet<JournalPushDelivery> JournalPushDeliveries => Set<JournalPushDelivery>();
     public DbSet<JournalAttachment> JournalAttachments => Set<JournalAttachment>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -374,6 +376,17 @@ public sealed class KmsDbContext(DbContextOptions<KmsDbContext> options)
         attachment.HasKey(x => new { x.DailyJournalId, x.StoredFileId });
         Link<JournalAttachment, DailyJournal>(attachment, x => x.DailyJournalId);
         Link<JournalAttachment, StoredFile>(attachment, x => x.StoredFileId);
+
+        var device = model.Entity<JournalPushDevice>().ToTable("journal_push_devices");
+        device.HasIndex(x => x.EndpointDigest).IsUnique();
+        device.HasIndex(x => x.UserId);
+        Link<JournalPushDevice, KmsUser>(device, x => x.UserId);
+
+        var delivery = model.Entity<JournalPushDelivery>().ToTable("journal_push_deliveries");
+        delivery.HasIndex(x => new { x.DeviceId, x.NotificationId }).IsUnique();
+        delivery.HasIndex(x => new { x.NextAttemptAtUtc, x.Id });
+        delivery.HasOne<JournalPushDevice>().WithMany().HasForeignKey(x => x.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        delivery.HasOne(x => x.Notification).WithMany().HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
 
         var message = model.Entity<Message>().ToTable("messages");
         message.HasIndex(x => new { x.StudentId, x.SenderId, x.RecipientId, x.SentAtUtc });
