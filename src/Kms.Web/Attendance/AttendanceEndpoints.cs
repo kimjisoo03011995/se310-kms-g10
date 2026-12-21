@@ -121,7 +121,7 @@ internal static class AttendanceEndpoints
     }
 
     private static async Task<IResult> Dashboard(HttpContext http, KmsDbContext db, AttendanceScope scope,
-        CancellationToken ct)
+        ArrivalAndMeals arrival, CancellationToken ct)
     {
         var actor = Actor(http);
         var now = scope.UtcNow;
@@ -138,11 +138,7 @@ internal static class AttendanceEndpoints
                                       where delegation.DelegateUserId == actor && delegation.RevokedAtUtc == null &&
                                             delegation.ValidFromUtc <= now && delegation.ValidUntilUtc > now
                                       select new { child.Id, child.FullName, DelegationId = delegation.Id }).ToListAsync(ct);
-        var leave = await db.LeaveRequests.AsNoTracking().Where(x => x.GuardianUserId == actor)
-            .OrderByDescending(x => x.Id).Take(15).Select(x => new
-            {
-                x.Id, x.StudentId, x.StartsOn, x.EndsOn, Status = x.Status.ToString(), x.ReviewNotes
-            }).ToListAsync(ct);
+        var leave = await arrival.GuardianLeaves(actor, ct);
         var notices = await db.Notifications.AsNoTracking().Where(x => x.RecipientId == actor &&
                 (x.EventKey.StartsWith("pickup.released:") || x.EventKey.StartsWith("pickup.rejected:")))
             .OrderByDescending(x => x.Id).Take(15).Select(x => new { x.Title, x.Body, x.CreatedAtUtc }).ToListAsync(ct);

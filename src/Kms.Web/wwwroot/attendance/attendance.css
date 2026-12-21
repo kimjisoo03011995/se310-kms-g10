@@ -236,3 +236,8 @@ video { display: block; width: min(100%, 25rem); margin-top: .65rem; border-radi
     .fields > label { flex-basis: 100%; }
     .attendance-row { align-items: start; }
 }
+.leave-days {
+    margin: .4rem 0 0;
+    padding-left: 1.1rem;
+    font-size: .84rem;
+}

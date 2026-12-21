@@ -255,6 +255,25 @@ async function dashboard() {
         const details = document.createElement('div');
         const dates = dateRange(item.startsOn, item.endsOn);
         rowText(details, item.title, item.reviewNotes ? `${dates} · ${item.reviewNotes}` : dates);
+        if (item.days?.length) {
+            const breakdown = document.createElement('ul');
+            breakdown.className = 'leave-days';
+            const mealStatus = {
+                Rejected: 'Đơn bị từ chối',
+                Refundable: 'Đủ điều kiện hoàn tiền ăn',
+                NotRefundable: 'Đã chốt, không đủ điều kiện hoàn tiền ăn',
+                Late: 'Không đủ điều kiện hoàn tiền ăn',
+                PendingReview: 'Chờ giáo viên duyệt',
+                PendingClose: 'Chờ lớp chốt suất ăn'
+            };
+            for (const day of item.days) {
+                const line = document.createElement('li');
+                const late = day.sentAfterCutoff && day.mealStatus !== 'Rejected' ? ' · Gửi từ 08:00' : '';
+                line.textContent = `${dateRange(day.day, day.day)} · ${mealStatus[day.mealStatus]}${late}`;
+                breakdown.append(line);
+            }
+            details.append(breakdown);
+        }
         row.append(details, statusBadge(item.status));
     });
     byId('notices').hidden = !notices;

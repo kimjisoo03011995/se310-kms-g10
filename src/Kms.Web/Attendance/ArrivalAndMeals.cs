@@ -6,6 +6,10 @@ namespace Kms.Web.Attendance;
 public sealed record ClosedMealEntry(long StudentId, long AttendanceRecordId,
     AttendanceStatus StatusAtClosing, long? LeaveRequestId, bool MealsServed, bool IsRefundable);
 
+public sealed record GuardianLeaveDay(DateOnly Day, bool SentAfterCutoff, string MealStatus);
+public sealed record GuardianLeave(long Id, long StudentId, DateOnly StartsOn, DateOnly EndsOn,
+    string Status, string? ReviewNotes, IReadOnlyList<GuardianLeaveDay> Days);
+
 public sealed class ArrivalAndMeals(KmsDbContext db, AttendanceScope scope)
 {
     public async Task<AttendanceRecord> CheckIn(long actor, long classroom, long student,
@@ -99,6 +103,46 @@ public sealed class ArrivalAndMeals(KmsDbContext db, AttendanceScope scope)
         scope.Audit(actor, "leave.review", "leave", leave.Id, leave.Status.ToString(), now);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<GuardianLeave>> GuardianLeaves(long guardian, CancellationToken ct)
+    {
+        var leaves = await db.LeaveRequests.AsNoTracking().Where(x => x.GuardianUserId == guardian &&
+                db.GuardianStudents.Any(g => g.GuardianUserId == guardian && g.StudentId == x.StudentId))
+            .OrderByDescending(x => x.Id).Take(15).ToListAsync(ct);
+        if (leaves.Count == 0) return [];
+        var students = leaves.Select(x => x.StudentId).Distinct().ToArray();
+        var start = leaves.Min(x => x.StartsOn);
+        var end = leaves.Max(x => x.EndsOn);
+        var closed = await (from entry in db.MealRosterEntries.AsNoTracking()
+                            join roster in db.MealRosters.AsNoTracking() on entry.MealRosterId equals roster.Id
+                            where roster.ClosedAtUtc != null && roster.SchoolDate >= start && roster.SchoolDate <= end &&
+                                  students.Contains(entry.StudentId)
+                            orderby roster.ClosedAtUtc descending, roster.Id descending
+                            select new { roster.SchoolDate, Entry = entry }).ToListAsync(ct);
+        var byDay = closed.ToLookup(x => (x.Entry.StudentId, x.SchoolDate), x => x.Entry);
+        return leaves.Select(leave =>
+        {
+            var days = new List<GuardianLeaveDay>();
+            for (var index = leave.StartsOn.DayNumber; index <= leave.EndsOn.DayNumber; index++)
+            {
+                var day = DateOnly.FromDayNumber(index);
+                var late = leave.SubmittedAtUtc >= AttendanceScope.MealCutoffUtc(day);
+                var entries = byDay[(leave.StudentId, day)];
+                var state = leave.Status switch
+                {
+                    LeaveStatus.Rejected => "Rejected",
+                    _ when entries.Any() => entries.Any(x => x.LeaveRequestId == leave.Id && x.IsRefundable)
+                        ? "Refundable" : "NotRefundable",
+                    _ when late => "Late",
+                    LeaveStatus.Pending => "PendingReview",
+                    _ => "PendingClose"
+                };
+                days.Add(new GuardianLeaveDay(day, late, state));
+            }
+            return new GuardianLeave(leave.Id, leave.StudentId, leave.StartsOn, leave.EndsOn,
+                leave.Status.ToString(), leave.ReviewNotes, days);
+        }).ToList();
     }
 
     public async Task<object> PreviewMeals(long actor, long classroom, DateOnly day, CancellationToken ct)

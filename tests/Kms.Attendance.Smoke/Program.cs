@@ -131,6 +131,12 @@ try
     var nextRoster = await arrival.CloseMeals(ids.Teacher, ids.Room, day.AddDays(1), default);
     Assert((await arrival.ReadClosedEntries(nextRoster, default)).Single(x => x.StudentId == ids.Late).IsRefundable,
         "The second day of a multi-day leave meets its own 08:00 cutoff");
+    var days = (await arrival.GuardianLeaves(ids.Guardian, default)).Single(x => x.Id == late).Days;
+    Assert(days is [{ SentAfterCutoff: true, MealStatus: "NotRefundable" },
+            { SentAfterCutoff: false, MealStatus: "Refundable" }],
+        "Guardian sees the cutoff and actual settlement separately for each day");
+    Assert((await arrival.GuardianLeaves(ids.Outsider, default)).Count == 0,
+        "Other accounts cannot see guardian leave decisions");
     Console.WriteLine("Attendance, meal snapshot and authorized pickup checks passed.");
 
     async Task<bool> ApproveOnce()
