@@ -1,3 +1,4 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 <!doctype html>
 <html lang="vi">
 <head>
@@ -16,6 +17,10 @@
             <a href="/attend">Điểm danh</a>
             <a href="/so-lien-lac">Sổ liên lạc</a>
             <a href="/hoc-phi">Học phí</a>
+            @if (Kms.Web.School.ReportService.CanAccess(User, Config))
+            {
+                <a href="/bao-cao">Báo cáo</a>
+            }
             <form method="post" asp-page="/Account/Login" asp-page-handler="Logout"><button class="secondary">Đăng xuất</button></form>
         }
         else

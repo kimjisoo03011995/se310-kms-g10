@@ -4,6 +4,9 @@ using Kms.Web.Data;
 using Kms.Web.School;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using QuestPDF.Infrastructure;
+
+QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks();
@@ -21,6 +24,7 @@ builder.Services.AddScoped<ArrivalAndMeals>();
 builder.Services.AddScoped<Pickup>();
 builder.Services.AddScoped<EnrollmentService>();
 builder.Services.AddScoped<BillingService>();
+builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<JournalService>();
 builder.Services.AddScoped<JournalPushSubscriptions>();
 builder.Services.AddSingleton<JournalPushSettings>();

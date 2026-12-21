@@ -1,4 +1,5 @@
 @page "/"
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Trang chủ";
@@ -12,6 +13,10 @@
         <section><h2><a href="/so-lien-lac">Sổ liên lạc</a></h2><p>Nhật ký, tin nhắn và thông báo.</p></section>
         <section><h2><a href="/hoc-phi">Học phí</a></h2><p>Hóa đơn, thanh toán và biên lai.</p></section>
         <section><h2><a href="/camera">Yêu cầu camera</a></h2><p>Gửi đơn và theo dõi lịch hẹn xem tại trường.</p></section>
+        @if (Kms.Web.School.ReportService.CanAccess(User, Config))
+        {
+            <section><h2><a href="/bao-cao">Báo cáo quản trị</a></h2><p>KPI sĩ số, chuyên cần, doanh thu, thể lực và xuất Excel/PDF.</p></section>
+        }
     </div>
 }
 else

@@ -20,6 +20,7 @@ Mở [trang chủ KMS](http://localhost:5080) hoặc [endpoint kiểm tra hoạt
 - [Schema MySQL, migration và thiết lập dev database](docs/co-so-du-lieu.md)
 - [Khởi tạo dữ liệu mẫu và tài khoản demo](docs/van-hanh-kms.md#dữ-liệu-demo-dùng-chung)
 - [Thiết kế luồng camera nội bộ và adapter NVR](docs/camera-nvr.md)
+- [Báo cáo quản trị, xuất Excel và PDF](docs/bao-cao-kms.md)
 - [Demo seminar và thiết kế trợ lý KMS](docs/seminar-ai.md)
 
 ## Làm việc theo nhóm
