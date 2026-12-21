@@ -16,8 +16,9 @@ Mở [trang chủ KMS](http://localhost:5080) hoặc [endpoint kiểm tra hoạt
 
 - [Phân công, mốc tích hợp và nghiệm thu](docs/ke-hoach.md)
 - [Kiến trúc, công nghệ, dữ liệu và quy tắc nghiệp vụ](docs/kien-truc.md)
+- [ERD, ma trận quyền và đối chiếu use case](docs/erd-quyen-nghiep-vu.md)
 - [Schema MySQL, migration và thiết lập dev database](docs/co-so-du-lieu.md)
-- [Thiết lập tài khoản và demo tuyển sinh, học phí, sổ liên lạc](docs/van-hanh-kms.md)
+- [Khởi tạo dữ liệu mẫu và tài khoản demo](docs/van-hanh-kms.md#dữ-liệu-demo-dùng-chung)
 - [Thiết kế luồng camera nội bộ và adapter NVR](docs/camera-nvr.md)
 - [Demo seminar và thiết kế trợ lý KMS](docs/seminar-ai.md)
 

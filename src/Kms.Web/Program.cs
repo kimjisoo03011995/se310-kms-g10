@@ -46,6 +46,11 @@ if (app.Configuration.GetValue<bool>("Setup:InitializeManagement"))
     await SchoolSetup.Initialize(app.Services, app.Configuration);
     return;
 }
+if (app.Configuration.GetValue<bool>("Setup:SeedDemo"))
+{
+    await SchoolDemoSeed.Run(app.Services, app.Environment, app.Configuration);
+    return;
+}
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();

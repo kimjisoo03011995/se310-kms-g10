@@ -54,6 +54,31 @@ jobs:
       - run: dotnet run --project tests/Kms.Attendance.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Journal.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Camera.Smoke --configuration Release
+      - name: Verify repeatable demo seed on a separate MySQL database
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+          MYSQL_PWD: kms-ci-root
+        shell: bash
+        run: |
+          docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -e \
+            "CREATE DATABASE kms_seed_demo; GRANT ALL PRIVILEGES ON kms_seed_demo.* TO 'kms_ci'@'%';"
+          export ConnectionStrings__Kms='Server=127.0.0.1;Port=3306;Database=kms_seed_demo;User ID=kms_ci;Password=kms-ci-db'
+          export Setup__DemoPassword="Aa1!$(openssl rand -hex 16)"
+          dotnet ef database update --project src/Kms.Web --configuration Release --no-build
+          seed() {
+            dotnet run --project src/Kms.Web --configuration Release --no-build -- --environment Development --Setup:SeedDemo=true
+          }
+          seed
+          docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot kms_seed_demo -e \
+            "UPDATE students SET FullName='Edited before reseed' WHERE Code LIKE 'G10DEMO%A';"
+          seed
+          counts=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e \
+            "SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM user_roles), (SELECT COUNT(*) FROM classrooms),
+                    (SELECT COUNT(*) FROM class_assignments), (SELECT COUNT(*) FROM student_placements),
+                    (SELECT COUNT(*) FROM guardian_students), (SELECT COUNT(*) FROM enrollment_applications),
+                    (SELECT COUNT(*) FROM camera_devices), (SELECT COUNT(*) FROM fee_schedules),
+                    (SELECT COUNT(*) FROM students WHERE FullName='Edited before reseed');")
+          test "$counts" = "$(printf '9	8	2	3	2	2	2	2	5	1')"
       - name: Check attendance and camera route authentication
         run: |
           dotnet run --project src/Kms.Web --configuration Release --no-build --urls http://localhost:5080 &

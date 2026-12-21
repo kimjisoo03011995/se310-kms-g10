@@ -2,6 +2,34 @@
 
 Các màn hình tuyển sinh, học phí và sổ liên lạc dùng schema hiện tại. Áp dụng [migration MySQL](co-so-du-lieu.md) trước khi tạo tài khoản đầu tiên.
 
+## Dữ liệu demo dùng chung
+
+Tạo database riêng, ví dụ `kms_g10_demo`, bằng MySQL 8.4. Đặt `ConnectionStrings__Kms` trỏ vào database này bằng biến môi trường hoặc cấu hình User Secrets. Tên database dành cho seed kết thúc bằng `_demo` và lệnh seed chạy trong môi trường Development. Chọn mật khẩu demo từ 12 đến 128 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt.
+
+```powershell
+dotnet tool restore
+dotnet ef database update --project src/Kms.Web -- --environment Development
+$env:Setup__DemoPassword = Read-Host 'Mật khẩu chung của các tài khoản demo' -MaskInput
+try {
+    dotnet run --project src/Kms.Web -- --environment Development --Setup:SeedDemo=true
+} finally {
+    Remove-Item Env:Setup__DemoPassword
+}
+dotnet run --project src/Kms.Web --urls http://localhost:5080
+```
+
+| Tài khoản | Dùng trong demo |
+|---|---|
+| `g10-bgh` | Duyệt hồ sơ tuyển sinh và yêu cầu camera. Lớp Mầm A còn chỗ, lớp Lá B có sĩ số tối đa 1 và đã đủ chỗ. |
+| `g10-gv-a`, `g10-gv-b` | Phụ trách từng lớp tương ứng để kiểm tra phạm vi khi điểm danh, duyệt nghỉ hoặc ghi nhật ký. |
+| `g10-baomau` | Bảo mẫu được phân công ở lớp Mầm A. |
+| `g10-ph-a`, `g10-ph-b` | Hai gia đình độc lập, lần lượt liên kết Bé An Demo và Bé Bình Demo. Mỗi gia đình có một hồ sơ đang chờ duyệt. |
+| `g10-don-ho` | Tài khoản để phụ huynh chọn khi đăng ký đón hộ. Quyền đón có hiệu lực sau khi phụ huynh tạo ủy quyền cho trẻ. |
+| `g10-ketoan` | Có biểu phí mẫu 1.000.000 đ học phí và 30.000 đ mỗi ngày ăn. Lập hóa đơn và xác nhận thu ngay trên web. |
+| `g10-camera` | Xem tác vụ trích xuất camera đã được ban giám hiệu duyệt. Hai lớp dùng kênh NVR giả lập. |
+
+Lệnh chạy lại cùng năm học sẽ bổ sung dữ liệu gốc còn thiếu và giữ kết quả đã nhập. Dùng lại mật khẩu ban đầu cho các tài khoản đã tạo. Muốn chạy lại từ đầu, tạo một database demo mới và áp migration. Mỗi máy có thể chọn database và mật khẩu riêng, cùng dùng tên tài khoản và kịch bản ở trên.
+
 ## Tạo tài khoản ban giám hiệu
 
 Trên máy phát triển, đặt `Setup__Username` và `Setup__Password` trong phiên PowerShell đang dùng. Chế độ khởi tạo kết thúc ngay sau khi tạo vai trò và tài khoản. Xóa biến thiết lập rồi chạy web bình thường.
