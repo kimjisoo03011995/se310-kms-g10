@@ -1,4 +1,5 @@
 using Kms.Web.Attendance;
+using Kms.Web.Camera;
 using Kms.Web.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,10 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AttendanceScope>();
 builder.Services.AddScoped<ArrivalAndMeals>();
 builder.Services.AddScoped<Pickup>();
+builder.Services.AddScoped<CameraScope>();
+builder.Services.AddSingleton<INvrAdapter, SimulatedNvrAdapter>();
+builder.Services.AddScoped<CameraService>();
+builder.Services.AddHostedService<CameraExportWorker>();
 
 var app = builder.Build();
 app.UseStaticFiles();
@@ -24,6 +29,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
 app.MapAttendance();
+app.MapCamera();
 app.MapGet("/", () => Results.Text(
     "SE310 · KMS · Nhóm G10 · Ứng dụng khởi tạo",
     "text/plain; charset=utf-8"));
