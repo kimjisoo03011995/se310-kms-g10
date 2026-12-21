@@ -1,0 +1,20 @@
+@page "/"
+@{
+    Layout = "_SchoolLayout";
+    ViewData["Title"] = "Trang chủ";
+}
+<h1>Quản lý trường mầm non</h1>
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <div class="grid">
+        <section><h2><a href="/tuyen-sinh">Tuyển sinh</a></h2><p>Gửi và theo dõi hồ sơ tuyển sinh.</p></section>
+        <section><h2><a href="/attend">Điểm danh và đón trẻ</a></h2><p>Điểm danh, QR đón trẻ và đơn nghỉ.</p></section>
+        <section><h2><a href="/so-lien-lac">Sổ liên lạc</a></h2><p>Nhật ký, tin nhắn và thông báo.</p></section>
+        <section><h2><a href="/hoc-phi">Học phí</a></h2><p>Hóa đơn, thanh toán và biên lai.</p></section>
+        <section><h2><a href="/camera">Yêu cầu camera</a></h2><p>Gửi đơn và theo dõi lịch hẹn xem tại trường.</p></section>
+    </div>
+}
+else
+{
+    <p><a href="/Account/Login">Đăng nhập</a> để vào hệ thống hoặc <a href="/Account/Register">tạo tài khoản phụ huynh</a>.</p>
+}

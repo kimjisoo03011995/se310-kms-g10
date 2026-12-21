@@ -1,5 +1,4 @@
 @page "/attend"
-@addTagHelper Microsoft.AspNetCore.Mvc.TagHelpers.ScriptTagHelper, Microsoft.AspNetCore.Mvc.TagHelpers
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @{
@@ -38,6 +37,10 @@
                 <a id="nav-leave" href="#leave"><span aria-hidden="true">≡</span> Gửi đơn nghỉ</a>
                 <a id="nav-notices" href="#notices"><span aria-hidden="true">◷</span> Thông báo</a>
             </div>
+        </nav>
+        <nav class="sidebar-nav" aria-label="Các phân hệ">
+            <a href="/">Trang chủ KMS</a>
+            <a href="/so-lien-lac">Sổ liên lạc</a>
         </nav>
         <div class="sidebar-role" id="role-label" hidden></div>
     </aside>

@@ -1,0 +1,116 @@
+@page "/hoc-phi"
+@model Kms.Web.Pages.BillingModel
+@{
+    Layout = "_SchoolLayout";
+    ViewData["Title"] = "Học phí";
+}
+<h1>Học phí</h1>
+<div asp-validation-summary="All"></div>
+@if (Model.CanCollect)
+{
+    <details class="hide-print">
+        <summary>Thêm biểu phí</summary>
+        <section>
+            <form method="post" asp-page-handler="Schedule">
+                <input name="Period" value="@Model.MonthValue" type="hidden">
+                <div class="grid">
+                    <label>Nhóm tuổi <select name="groupId" required>
+                        @foreach (var group in Model.Groups) { <option value="@group.Id">@group.Name</option> }
+                    </select></label>
+                    <label>Áp dụng từ tháng <input name="month" type="month" value="@Model.MonthValue" required></label>
+                    <label>Học phí (đồng) <input name="tuition" type="number" min="0" step="1" required></label>
+                    <label>Tiền ăn mỗi ngày (đồng) <input name="meal" type="number" min="0" step="1" required></label>
+                </div>
+                <div class="actions"><button>Lưu biểu phí</button></div>
+            </form>
+        </section>
+    </details>
+    <section class="hide-print">
+        <h2>Lập hóa đơn</h2>
+        <form method="post" asp-page-handler="Issue">
+            <input name="Period" value="@Model.MonthValue" type="hidden">
+            <div class="grid">
+                <label>Trẻ <select name="studentId" required>
+                    @foreach (var student in Model.Students) { <option value="@student.Id">@student.FullName (@student.Code)</option> }
+                </select></label>
+                <label>Tháng thu <input name="month" type="month" value="@Model.MonthValue" required></label>
+                <label>Số ngày ăn dự kiến <input name="plannedMeals" type="number" min="0" max="31" required></label>
+                <label>Phụ phí (đồng) <input name="surcharge" type="number" min="0" step="1" value="0"></label>
+            </div>
+            <div class="actions"><button>Lập hóa đơn</button></div>
+        </form>
+    </section>
+}
+@if (Model.Selected is { } detail)
+{
+    <section>
+        <h2>Hóa đơn @detail.Invoice.Code</h2>
+        <p>@detail.Student · @detail.Classroom · Kỳ @detail.Invoice.BillingMonth.ToString("MM/yyyy")</p>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Khoản thu</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
+                <tbody>
+                @foreach (var line in Model.Lines)
+                {
+                    <tr><td>@line.Description</td><td>@line.Quantity</td><td>@line.UnitAmount.ToString("N0") đ</td>
+                        <td>@((line.Quantity * line.UnitAmount).ToString("N0")) đ</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p><strong>Tổng cộng @detail.Invoice.TotalAmount.ToString("N0") đ</strong></p>
+        @if (Model.Receipt is { } receipt)
+        {
+            <h2>Biên lai @receipt.Code</h2>
+            <p>Đã thu @receipt.Payment.Amount.ToString("N0") đ qua @(receipt.Payment.Method == PaymentMethod.Cash ? "tiền mặt" : "chuyển khoản").</p>
+            <p>Thời điểm ghi nhận @Kms.Web.Attendance.AttendanceScope.LocalDate(receipt.Payment.ConfirmedAtUtc).ToString("dd/MM/yyyy").</p>
+            <p class="hide-print muted">Dùng chức năng In của trình duyệt để lưu hoặc in biên lai.</p>
+        }
+        else if (detail.Invoice.Status == InvoiceStatus.Unpaid)
+        {
+            @if (Model.Qr is not null)
+            {
+                <img class="qr" src="@Model.Qr" alt="VietQR cho hóa đơn @detail.Invoice.Code">
+                <p>Nội dung chuyển khoản <strong>@detail.Invoice.Code</strong></p>
+            }
+            <p>Hóa đơn chờ kế toán xác nhận tiền thực nhận.</p>
+            @if (Model.CanCollect)
+            {
+                <form method="post" asp-page-handler="Pay" class="hide-print">
+                    <input name="id" type="hidden" value="@detail.Invoice.Id">
+                    <input name="Period" type="hidden" value="@Model.MonthValue">
+                    <div class="grid">
+                        <label>Phương thức <select name="method"><option value="Cash">Tiền mặt</option><option value="BankTransfer">Chuyển khoản</option></select></label>
+                        <label>Số tiền thực nhận (đồng) <input name="amount" type="number" min="1" step="1" required></label>
+                        <label>Mã giao dịch nếu chuyển khoản <input name="bankReference" maxlength="128"></label>
+                    </div>
+                    <div class="actions"><button>Xác nhận đã thu</button></div>
+                </form>
+            }
+        }
+    </section>
+}
+<section class="hide-print">
+    <h2>Bảng kê hóa đơn</h2>
+    <form method="get" class="actions">
+        <label>Chọn kỳ <input name="Period" type="month" value="@Model.MonthValue" required></label>
+        <button>Xem bảng kê</button>
+    </form>
+    @if (Model.Statements.Count == 0) { <p class="muted">Chưa có hóa đơn trong kỳ.</p> }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Hóa đơn</th><th>Trẻ</th><th>Lớp</th><th>Tổng thu</th><th>Trạng thái</th></tr></thead>
+                <tbody>
+                @foreach (var statement in Model.Statements)
+                {
+                    <tr><td><a asp-route-id="@statement.Invoice.Id" asp-route-Period="@Model.MonthValue">@statement.Invoice.Code</a></td>
+                        <td>@statement.Student</td><td>@statement.Classroom</td><td>@statement.Invoice.TotalAmount.ToString("N0") đ</td>
+                        <td>@(statement.Invoice.Status switch { InvoiceStatus.Paid => "Đã thanh toán", InvoiceStatus.Cancelled => "Đã hủy", _ => "Chưa thanh toán" })</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

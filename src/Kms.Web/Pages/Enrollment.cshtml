@@ -1,0 +1,142 @@
+@page "/tuyen-sinh"
+@model Kms.Web.Pages.EnrollmentModel
+@{
+    Layout = "_SchoolLayout";
+    ViewData["Title"] = "Tuyển sinh";
+}
+<h1>Tuyển sinh</h1>
+<div asp-validation-summary="All"></div>
+@if (Model.Management)
+{
+    <details>
+        <summary>Năm học, lớp và nhân sự</summary>
+        <section>
+            <h2>Thêm năm học</h2>
+            <form method="post" asp-page-handler="Year">
+                <div class="grid">
+                    <label>Mã năm học <input name="code" maxlength="20" required></label>
+                    <label>Từ ngày <input name="start" type="date" required></label>
+                    <label>Đến ngày <input name="end" type="date" required></label>
+                </div>
+                <div class="actions"><button>Thêm năm học</button></div>
+            </form>
+        </section>
+        <section>
+            <h2>Thêm nhóm tuổi</h2>
+            <form method="post" asp-page-handler="Group">
+                <div class="grid">
+                    <label>Mã nhóm <input name="code" maxlength="10" pattern="[A-Za-z]+" required></label>
+                    <label>Tên nhóm <input name="name" maxlength="80" required></label>
+                    <label>Từ tháng tuổi <input name="min" type="number" min="18" max="72" required></label>
+                    <label>Đến tháng tuổi <input name="max" type="number" min="18" max="72" required></label>
+                    <label>Giới hạn sĩ số <input name="capacity" type="number" min="1" max="100" required></label>
+                </div>
+                <div class="actions"><button>Thêm nhóm tuổi</button></div>
+            </form>
+        </section>
+        <section>
+            <h2>Thêm lớp</h2>
+            <form method="post" asp-page-handler="Room">
+                <div class="grid">
+                    <label>Năm học <select name="yearId" required>
+                        @foreach (var year in Model.Years) { <option value="@year.Id">@year.Code</option> }
+                    </select></label>
+                    <label>Nhóm tuổi <select name="groupId" required>
+                        @foreach (var group in Model.Groups) { <option value="@group.Id">@group.Name</option> }
+                    </select></label>
+                    <label>Mã lớp <input name="code" maxlength="24" required></label>
+                    <label>Tên lớp <input name="name" maxlength="100" required></label>
+                    <label>Sĩ số tối đa <input name="capacity" type="number" min="1" max="100" required></label>
+                </div>
+                <div class="actions"><button>Thêm lớp</button></div>
+            </form>
+        </section>
+        <section>
+            <h2>Tạo tài khoản nhân viên</h2>
+            <form method="post" asp-page-handler="Staff">
+                <div class="grid">
+                    <label>Họ tên <input name="name" maxlength="150" required></label>
+                    <label>Tài khoản <input name="username" maxlength="64" autocomplete="off" required></label>
+                    <label>Mật khẩu ban đầu <input name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+                    <label>Vai trò <select name="role"><option value="Teacher">Giáo viên</option><option value="Caregiver">Bảo mẫu</option><option value="Accountant">Kế toán</option></select></label>
+                </div>
+                <div class="actions"><button>Tạo tài khoản</button></div>
+            </form>
+        </section>
+        <section>
+            <h2>Phân công vào lớp</h2>
+            <form method="post" asp-page-handler="Assign">
+                <div class="grid">
+                    <label>Lớp <select name="roomId" required>
+                        @foreach (var room in Model.Rooms) { <option value="@room.Id">@room.Name</option> }
+                    </select></label>
+                    <label>Tài khoản nhân viên <input name="username" required maxlength="256"></label>
+                    <label>Vai trò <select name="role"><option value="LeadTeacher">Giáo viên chủ nhiệm</option><option value="Caregiver">Bảo mẫu</option></select></label>
+                    <label>Từ ngày <input name="start" type="date" required value="@Model.Today.ToString("yyyy-MM-dd")"></label>
+                    <label>Đến ngày <input name="end" type="date"></label>
+                </div>
+                <div class="actions"><button>Phân công</button></div>
+            </form>
+        </section>
+    </details>
+}
+@if (Model.CanSubmit)
+{
+    <section>
+        <h2>Hồ sơ mới</h2>
+        <form method="post" asp-page-handler="Submit" enctype="multipart/form-data">
+            <div class="grid">
+                <label>Năm học <select name="yearId" required>
+                    @foreach (var year in Model.Years.Where(x => x.EndsOn >= Model.Today))
+                    { <option value="@year.Id">@year.Code</option> }
+                </select></label>
+                <label>Họ tên trẻ <input name="name" required maxlength="150"></label>
+                <label>Ngày sinh <input name="birth" type="date" required></label>
+                <label>Giới tính <select name="sex"><option value="Female">Nữ</option><option value="Male">Nam</option></select></label>
+                <label>Giấy khai sinh <input name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png"></label>
+                @if (Model.Management)
+                { <label>Tài khoản phụ huynh <input name="guardianUsername" maxlength="256" required></label> }
+            </div>
+            <div class="actions"><button>Nộp hồ sơ</button></div>
+        </form>
+    </section>
+}
+<section>
+    <h2>Hồ sơ tuyển sinh</h2>
+    @if (Model.Applications.Count == 0) { <p class="muted">Chưa có hồ sơ.</p> }
+    @foreach (var item in Model.Applications)
+    {
+        var application = item.Application;
+        var status = application.Status switch
+        {
+            AdmissionStatus.Approved => $"Đã xếp lớp {item.Room} · {item.Code}",
+            AdmissionStatus.Waitlisted => $"Danh sách chờ · vị trí {application.WaitlistPosition}",
+            AdmissionStatus.Rejected => $"Từ chối · {application.ReviewNotes}",
+            _ => "Chờ duyệt"
+        };
+        <article>
+            <strong>@application.ChildName</strong> · @application.DateOfBirth.ToString("dd/MM/yyyy")
+            <p>@status</p>
+            @if (application.BirthCertificateFileId is not null)
+            { <p><a asp-page-handler="Certificate" asp-route-id="@application.Id">Tải giấy khai sinh</a></p> }
+            @if (Model.Management && application.Status is (AdmissionStatus.Submitted or AdmissionStatus.Waitlisted))
+            {
+                <form method="post" asp-page-handler="Review">
+                    <input name="id" type="hidden" value="@application.Id">
+                    <div class="grid">
+                        <label>Lớp <select name="roomId">
+                            <option value="">Tự chọn lớp phù hợp</option>
+                            @foreach (var room in Model.Rooms.Where(x => x.SchoolYearId == application.SchoolYearId))
+                            { <option value="@room.Id">@room.Name</option> }
+                        </select></label>
+                        <label>Lý do khi từ chối <input name="reason" maxlength="1000"></label>
+                    </div>
+                    <div class="actions">
+                        <button name="approve" value="true">Duyệt và xếp lớp</button>
+                        <button name="approve" value="false" class="secondary">Từ chối</button>
+                    </div>
+                </form>
+            }
+        </article>
+    }
+</section>

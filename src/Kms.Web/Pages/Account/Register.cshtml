@@ -1,0 +1,18 @@
+@page
+@model Kms.Web.Pages.Account.RegisterModel
+@{
+    Layout = "_SchoolLayout";
+    ViewData["Title"] = "Tạo tài khoản phụ huynh";
+}
+<h1>Tạo tài khoản phụ huynh</h1>
+<section>
+    <form method="post">
+        <div asp-validation-summary="All"></div>
+        <div class="grid">
+            <label>Họ tên <input asp-for="FullName" autocomplete="name" required maxlength="150"></label>
+            <label>Tài khoản <input asp-for="Username" autocomplete="username" required maxlength="64"></label>
+            <label>Mật khẩu <input asp-for="Password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+        </div>
+        <div class="actions"><button>Tạo tài khoản</button></div>
+    </form>
+</section>

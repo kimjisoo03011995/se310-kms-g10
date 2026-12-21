@@ -12,11 +12,12 @@ Cài [.NET SDK 10](https://dotnet.microsoft.com/en-us/download/dotnet/10.0), r�
 dotnet run --project src/Kms.Web --urls http://localhost:5080
 ```
 
-Mở [trang khởi tạo](http://localhost:5080) hoặc [endpoint kiểm tra hoạt động](http://localhost:5080/health). Trang khởi tạo hiện chạy độc lập với MySQL, thiết bị NVR và dịch vụ model.
+Mở [trang chủ KMS](http://localhost:5080) hoặc [endpoint kiểm tra hoạt động](http://localhost:5080/health). Để demo bằng tài khoản và dữ liệu mẫu, xem hướng dẫn khởi tạo bên dưới.
 
 - [Phân công, mốc tích hợp và nghiệm thu](docs/ke-hoach.md)
 - [Kiến trúc, công nghệ, dữ liệu và quy tắc nghiệp vụ](docs/kien-truc.md)
 - [Schema MySQL, migration và thiết lập dev database](docs/co-so-du-lieu.md)
+- [Thiết lập tài khoản và demo tuyển sinh, học phí, sổ liên lạc](docs/van-hanh-kms.md)
 - [Thiết kế luồng camera nội bộ và adapter NVR](docs/camera-nvr.md)
 - [Demo seminar và thiết kế trợ lý KMS](docs/seminar-ai.md)
 
