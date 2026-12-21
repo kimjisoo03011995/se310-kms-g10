@@ -1,3 +1,4 @@
+using Kms.Web.Assistant;
 using Kms.Web.Attendance;
 using Kms.Web.Camera;
 using Kms.Web.Data;
@@ -32,6 +33,20 @@ builder.Services.AddScoped<CameraScope>();
 builder.Services.AddSingleton<INvrAdapter, SimulatedNvrAdapter>();
 builder.Services.AddScoped<CameraService>();
 builder.Services.AddHostedService<CameraExportWorker>();
+var assistantOptions = AssistantOptions.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(assistantOptions);
+builder.Services.AddSingleton<AssistantSessionStore>();
+builder.Services.AddSingleton<KmsPolicyTools>();
+builder.Services.AddSingleton(sp =>
+{
+    var opts = sp.GetRequiredService<AssistantOptions>();
+    return new AssistantService(
+        opts,
+        sp.GetRequiredService<AssistantSessionStore>(),
+        sp.GetRequiredService<KmsPolicyTools>(),
+        AssistantOptions.CreateChatClient(opts),
+        sp.GetRequiredService<ILogger<AssistantService>>());
+});
 
 var app = builder.Build();
 if (app.Configuration.GetValue<bool>("Push:GenerateKeys"))
@@ -57,6 +72,7 @@ app.UseAuthorization();
 app.MapRazorPages();
 app.MapAttendance();
 app.MapCamera();
+app.MapAssistant();
 app.MapHealthChecks("/health");
 
 app.Run();

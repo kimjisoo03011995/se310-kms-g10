@@ -1,0 +1,61 @@
+@page "/tro-ly"
+@model Kms.Web.Pages.AssistantModel
+@{
+    Layout = "_SchoolLayout";
+    ViewData["Title"] = "Trợ lý quy trình KMS";
+}
+<link rel="stylesheet" href="/assistant/assistant.css" asp-append-version="true">
+
+<h1>Trợ lý quy trình KMS</h1>
+<p class="muted">
+    Hỏi đáp về các quy trình công khai đã duyệt: <strong>đón hộ</strong>, <strong>đơn nghỉ &amp; hoàn tiền ăn</strong> và <strong>yêu cầu xem camera</strong>.
+    Không nhập thông tin định danh cá nhân (CCCD, số điện thoại, hồ sơ sức khỏe hoặc ảnh/clip).
+</p>
+
+@if (!Model.IsModelAvailable)
+{
+    <p class="notice" role="status">
+        Mô hình AI chưa được cấu hình khóa API trên máy chủ. Bạn vẫn có thể xem nhanh các trang hướng dẫn bên dưới hoặc gửi câu hỏi để nhận đường dẫn tham chiếu.
+    </p>
+}
+
+<section id="assistant-app"
+         data-csrf="@Model.RequestToken"
+         data-csrf-header="@Kms.Web.Attendance.AttendanceEndpoints.AntiforgeryHeader"
+         data-max-length="@Model.MaxMessageLength">
+    <div id="assistant-log" class="assistant-log" aria-live="polite" aria-label="Lịch sử hội thoại">
+        <article class="assistant-msg assistant-bot">
+            <p class="assistant-role">Trợ lý KMS</p>
+            <p class="message">Xin chào! Bạn cần hỏi về quy trình nào? Ví dụ: “Tôi cần nhờ người khác đón bé” hoặc “Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?”.</p>
+        </article>
+    </div>
+
+    <div class="assistant-prompts" aria-label="Câu hỏi gợi ý">
+        <button type="button" class="secondary assistant-chip" data-prompt="Tôi cần nhờ người khác đón bé">Nhờ người đón hộ</button>
+        <button type="button" class="secondary assistant-chip" data-prompt="Phải đăng ký trước bao lâu?">Đăng ký trước bao lâu?</button>
+        <button type="button" class="secondary assistant-chip" data-prompt="Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?">Hoàn tiền ăn</button>
+        <button type="button" class="secondary assistant-chip" data-prompt="Các bước gửi yêu cầu xem camera là gì?">Yêu cầu camera</button>
+    </div>
+
+    <form id="assistant-form" class="assistant-form">
+        <label for="assistant-input">Câu hỏi quy trình (tối đa @Model.MaxMessageLength ký tự · phiên tự hết hạn sau @Model.SessionTtlMinutes phút)</label>
+        <textarea id="assistant-input" name="message" rows="2" maxlength="@Model.MaxMessageLength" placeholder="Nhập câu hỏi về quy trình nhà trường..." required></textarea>
+        <div class="actions">
+            <button id="assistant-send" type="submit">Gửi câu hỏi</button>
+            <button id="assistant-reset" type="button" class="secondary">Cuộc trò chuyện mới</button>
+            <span id="assistant-status" class="muted" role="status"></span>
+        </div>
+    </form>
+</section>
+
+<section>
+    <h2>Hướng dẫn nhanh</h2>
+    <ul class="assistant-guides">
+        @foreach (var guide in Model.GuideLinks)
+        {
+            <li><a href="@guide.Url">@guide.Title</a> <span class="muted">(@guide.Code)</span></li>
+        }
+    </ul>
+</section>
+
+<script src="/assistant/assistant.js" asp-append-version="true"></script>

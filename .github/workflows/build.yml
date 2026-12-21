@@ -54,6 +54,7 @@ jobs:
       - run: dotnet run --project tests/Kms.Attendance.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Journal.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Camera.Smoke --configuration Release
+      - run: dotnet run --project tests/Kms.Assistant.Smoke --configuration Release
       - name: Verify repeatable demo seed on a separate MySQL database
         env:
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
@@ -95,3 +96,4 @@ jobs:
             *) exit 1 ;;
           esac
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/camera)" = 302
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/tro-ly)" = 302
