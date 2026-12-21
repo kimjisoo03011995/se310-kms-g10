@@ -1,6 +1,6 @@
 # ERD, ma trận quyền và đối chiếu use case KMS
 
-Tài liệu mô tả schema từ EF Core và phạm vi quyền ở web KMS. Nguyễn Thành Phát phụ trách tài khoản, tuyển sinh, điểm danh, đơn nghỉ, sổ liên lạc và học phí. Hà Khải Vinh phụ trách camera, sức khỏe và dinh dưỡng, báo cáo và trợ lý. Xem bộ tài khoản và lớp mẫu trong [hướng dẫn demo](van-hanh-kms.md#dữ-liệu-demo-dùng-chung).
+Tài liệu mô tả schema từ EF Core và phạm vi quyền ở web KMS. Nguyễn Thành Phát phụ trách tài khoản, tuyển sinh, điểm danh, đơn nghỉ, sổ liên lạc và học phí. Hà Khải Vinh phụ trách camera, sức khỏe và dinh dưỡng. Huỳnh Đăng Hiệp phụ trách báo cáo và trợ lý. Xem bộ tài khoản và lớp mẫu trong [hướng dẫn demo](van-hanh-kms.md#dữ-liệu-demo-dùng-chung).
 
 ## ERD và ràng buộc
 
@@ -110,7 +110,7 @@ Báo cáo được thiết kế lấy sĩ số từ phân lớp, chuyên cần t
 | Đơn nghỉ, suất ăn và học phí | Phát | `meal_roster_entries(MealRosterId, StudentId)` là PK ghép. Duy nhất theo lớp và ngày của roster, nhóm tuổi và kỳ hiệu lực của biểu phí, trẻ và tháng của hóa đơn, bản ghi nguồn hoàn tiền, mã giao dịch và biên lai cho mỗi thanh toán. |
 | Camera | Vinh | `camera_evidence(CameraRequestId, StoredFileId)` là PK ghép. `incident_minutes.CameraRequestId` vừa là PK vừa là FK. Duy nhất theo cặp đầu ghi và kênh, mã yêu cầu và tác vụ xuất của mỗi yêu cầu. |
 | Sổ liên lạc và Web Push | Phát | `journal_attachments(DailyJournalId, StoredFileId)` là PK ghép. Duy nhất theo trẻ và ngày nhật ký, người nhận và mã sự kiện, endpoint thiết bị và cặp thiết bị với thông báo. |
-| Sức khỏe, dinh dưỡng và báo cáo | Vinh | `growth_assessments(GrowthRecordId, Indicator)` và `menu_portion_ingredients(MenuPortionId, IngredientId)` là PK ghép. Duy nhất theo trẻ và dị ứng, trẻ và mũi tiêm, phiên bản và trục WHO, tên nguyên liệu, khối và tuần thực đơn. Báo cáo dùng các khóa của dữ liệu nguồn. |
+| Sức khỏe, dinh dưỡng và báo cáo | Vinh phụ trách sức khỏe và dinh dưỡng. Hiệp phụ trách báo cáo. | `growth_assessments(GrowthRecordId, Indicator)` và `menu_portion_ingredients(MenuPortionId, IngredientId)` là PK ghép. Duy nhất theo trẻ và dị ứng, trẻ và mũi tiêm, phiên bản và trục WHO, tên nguyên liệu, khối và tuần thực đơn. Báo cáo dùng các khóa của dữ liệu nguồn. |
 
 ## Ma trận quyền
 
@@ -134,7 +134,7 @@ Báo cáo được thiết kế lấy sĩ số từ phân lớp, chuyên cần t
 | 07:59, đúng 08:00 và nghỉ nhiều ngày | Tính riêng từng ngày theo giờ Việt Nam. Đủ điều kiện khi đơn gửi trước 08:00 ngày đó, được duyệt trước khi chốt, trẻ vắng và bản chốt có liên kết đúng đơn. Đúng 08:00 không đủ điều kiện cho ngày đó. Bản chốt giữ nguyên khi cập nhật sau giờ. | **Phát.** Quy ước triển khai có kiểm thử biên [trong smoke test](../tests/Kms.Attendance.Smoke/Program.cs). |
 | Hạn lưu NVR | Bộ demo dùng 30 ngày và kiểm cửa sổ tối đa 60 phút mỗi yêu cầu. Với đầu ghi khác, thời hạn đọc từ thiết bị đã cấu hình. | **Vinh.** Đối chiếu cấu hình và giới hạn thực tế khi có đầu ghi, ghi kết quả trong #20. [Đặc tả camera](camera-nvr.md) |
 | Chuyển bộ WHO ở 60–61 tháng | Thiết kế giữ nguồn, phiên bản và loại chỉ số trên từng kết quả. Đề xuất dùng bộ WHO Child Growth Standards cho 0–60 tháng và WHO 2007 từ mốc dữ liệu 61 tháng. Khi bộ sau không có cân nặng theo chiều cao, đưa BMI theo tuổi ra thành chỉ số riêng. | **Vinh.** Chốt ánh xạ chỉ số, đơn vị tuổi theo bảng nhập và ngưỡng cảnh báo với giảng viên trước khi nghiệm thu #12. [WHO Child Growth Standards](https://www.who.int/tools/child-growth-standards) · [WHO Growth Reference 5–19 Years](https://www.who.int/tools/growth-reference-data-for-5to19-years/indicators) |
-| Biểu mẫu báo cáo | Thiết kế báo cáo lấy số liệu từ bản ghi nghiệp vụ theo lớp và kỳ, đánh dấu dữ liệu tạm tính. | **Vinh.** Xác nhận mẫu Excel/PDF và quyền xuất với giảng viên trong #16. |
+| Biểu mẫu báo cáo | Thiết kế báo cáo lấy số liệu từ bản ghi nghiệp vụ theo lớp và kỳ, đánh dấu dữ liệu tạm tính. | **Hiệp.** Xác nhận mẫu Excel/PDF và quyền xuất với giảng viên trong #16. |
 
 ## Đối chiếu bảy use case và dữ liệu demo
 
@@ -148,4 +148,4 @@ Mã use case và phạm vi dưới đây lấy từ [kế hoạch G10 trong repo
 | UC05.1 Camera | Gửi đơn, duyệt, trích clip có watermark, hẹn xem và ghi biên bản | Hai kênh NVR giả lập, tài khoản BGH và kỹ thuật. Màn hình `/camera` và smoke test camera. |
 | UC06.1 Học phí | Chốt suất ăn, tạo hóa đơn, hoàn tiền ăn kỳ trước, ghi nhận thu | Biểu phí cho các nhóm tuổi và tài khoản kế toán. Màn hình `/hoc-phi`. |
 | UC07.1 Sổ liên lạc | Đơn nghỉ, chốt suất ăn, nhật ký và tin nhắn giữa đúng các vai trò | Hai cặp lớp và gia đình để thử chéo quyền. Màn hình `/attend` và `/so-lien-lac`, smoke test điểm danh và nhật ký. |
-| UC08.1 Báo cáo | Tổng hợp KPI theo lớp/kỳ, đối chiếu với dữ liệu nguồn và xuất báo cáo | Dùng hai lớp demo. Lấy thêm dữ liệu điểm danh, học phí và thể lực do các luồng kiểm thử tạo. Vinh nghiệm thu báo cáo trong #16. |
+| UC08.1 Báo cáo | Tổng hợp KPI theo lớp/kỳ, đối chiếu với dữ liệu nguồn và xuất báo cáo | Dùng hai lớp demo. Lấy thêm dữ liệu điểm danh, học phí và thể lực do các luồng kiểm thử tạo. Hiệp nghiệm thu báo cáo trong #16. |
