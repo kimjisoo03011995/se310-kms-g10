@@ -499,16 +499,22 @@
 
     function readDeclaredAllergensFromForm() {
         const mode = $("ing-allergen-mode")?.value || "needsReview";
-        if (mode === "needsReview") return null;
-        if (mode === "none") return "NONE";
+        if (mode === "needsReview") return { ok: true, value: null };
+        if (mode === "none") return { ok: true, value: "NONE" };
         const checked = Array.from(document.querySelectorAll('input[name="ing-allergen-code"]:checked'))
             .map((el) => el.value);
         const custom = ($("ing-allergen-custom")?.value || "")
             .split(/[,;/|]/)
             .map((s) => s.trim())
-            .filter(Boolean);
+            .filter((s) => /[\p{L}\p{N}]/u.test(s));
         const all = [...checked, ...custom];
-        return all.length > 0 ? all.join(",") : null;
+        if (all.length === 0) {
+            return {
+                ok: false,
+                error: "Khi chọn Khai báo dị nguyên, vui lòng tick ít nhất một nhóm dị nguyên hoặc nhập tên dị nguyên hợp lệ (không chỉ gồm dấu câu)."
+            };
+        }
+        return { ok: true, value: all.join(",") };
     }
 
     function populateAllergenFormFields(ing) {
@@ -844,13 +850,18 @@
     $("ingredient-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const editId = $("ing-edit-id").value;
+        const allergenRes = readDeclaredAllergensFromForm();
+        if (!allergenRes.ok) {
+            showFeedback(allergenRes.error, true);
+            return;
+        }
         const payload = {
             name: $("ing-name").value,
             energyKcalPer100G: Number($("ing-kcal").value),
             proteinGramsPer100G: Number($("ing-protein").value),
             fatGramsPer100G: Number($("ing-fat").value),
             carbohydrateGramsPer100G: Number($("ing-carb").value),
-            declaredAllergens: readDeclaredAllergensFromForm()
+            declaredAllergens: allergenRes.value
         };
         try {
             if (editId) {

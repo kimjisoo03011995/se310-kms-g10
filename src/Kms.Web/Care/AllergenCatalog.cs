@@ -69,22 +69,38 @@ public static class AllergenCatalog
             return null;
 
         var trimmed = raw.Trim();
-        if (NoneAliases.Contains(NormalizeText(trimmed)))
-            return NoneToken;
+        var wholeNormalized = NormalizeText(trimmed);
+        if (string.IsNullOrEmpty(wholeNormalized))
+            return null;
 
         var rawEntries = trimmed.Split(EntrySeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (rawEntries.Length == 0)
             return null;
 
+        // Only grant VerifiedNone ("NONE") when the input is an explicit confirmation with no invalid/punctuation-only entries.
+        if (rawEntries.Length == 1 && NoneAliases.Contains(wholeNormalized))
+            return NoneToken;
+
         var canonical = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var custom = new List<string>();
         var customSeen = new HashSet<string>(StringComparer.Ordinal);
+        var sawExplicitNone = false;
+        var sawInvalidEntry = false;
 
         foreach (var entry in rawEntries)
         {
             var norm = NormalizeText(entry);
-            if (string.IsNullOrEmpty(norm) || NoneAliases.Contains(norm))
+            if (string.IsNullOrEmpty(norm))
+            {
+                sawInvalidEntry = true;
                 continue;
+            }
+
+            if (NoneAliases.Contains(norm))
+            {
+                sawExplicitNone = true;
+                continue;
+            }
 
             if (ByCode.TryGetValue(entry.Trim(), out var byCode))
             {
@@ -105,7 +121,7 @@ public static class AllergenCatalog
         }
 
         if (canonical.Count == 0 && custom.Count == 0)
-            return NoneToken;
+            return sawExplicitNone && !sawInvalidEntry ? NoneToken : null;
 
         var ordered = canonical
             .OrderBy(c => c, StringComparer.Ordinal)
@@ -121,8 +137,11 @@ public static class AllergenCatalog
     {
         if (string.IsNullOrWhiteSpace(declaredAllergens))
             return StatusNeedsReview;
-        if (string.Equals(declaredAllergens.Trim(), NoneToken, StringComparison.OrdinalIgnoreCase))
+        var trimmed = declaredAllergens.Trim();
+        if (string.Equals(trimmed, NoneToken, StringComparison.OrdinalIgnoreCase))
             return StatusVerifiedNone;
+        if (string.IsNullOrEmpty(NormalizeText(trimmed)))
+            return StatusNeedsReview;
         return StatusDeclared;
     }
 

@@ -750,9 +750,34 @@ try
           guardianAAllergenView.AllergenCheckStatus == MenuPlanningService.AllergenCheckNeedsReview,
         "Guardian A must see only own child warnings and still receive NeedsReview status.");
 
-    // After declaring allergens on the two unverified ingredients ("PEANUT" on lacIng, "NONE" on unverifiedIng), menu becomes Verified
+    // 14d. Punctuation-only / invalid allergen input ("---") must NEVER be promoted to VerifiedNone; it must stay NeedsReview,
+    // while explicit "NONE" (and Vietnamese equivalent) grants VerifiedNone.
+    var punctNormalized = AllergenCatalog.NormalizeDeclaredAllergens("---");
+    Check(punctNormalized is null &&
+          AllergenCatalog.GetDeclarationStatus(punctNormalized) == AllergenCatalog.StatusNeedsReview &&
+          AllergenCatalog.GetDeclarationStatus("---") == AllergenCatalog.StatusNeedsReview,
+        $"Punctuation-only input '---' must normalize to null / NeedsReview, got '{punctNormalized}' ({AllergenCatalog.GetDeclarationStatus(punctNormalized)}).");
+    Check(AllergenCatalog.NormalizeDeclaredAllergens("..., ;;;") is null &&
+          AllergenCatalog.NormalizeDeclaredAllergens("NONE, ---") is null,
+        "Punctuation-only or mixed invalid 'NONE, ---' inputs must not produce VerifiedNone.");
+    Check(AllergenCatalog.NormalizeDeclaredAllergens(AllergenCatalog.NoneToken) == AllergenCatalog.NoneToken &&
+          AllergenCatalog.GetDeclarationStatus(AllergenCatalog.NoneToken) == AllergenCatalog.StatusVerifiedNone &&
+          AllergenCatalog.NormalizeDeclaredAllergens("không có") == AllergenCatalog.NoneToken,
+        "Explicit NONE confirmation must remain VerifiedNone.");
+
+    var updatedPunct = await nutrition.UpdateIngredientAsync(healthStaff.Id, unverifiedIng.Id, "Bánh quy nhà làm Smoke", 420m, 7m, 12m, 70m, declaredAllergens: "---");
+    Check(updatedPunct.DeclaredAllergens is null && updatedPunct.AllergenStatus == AllergenCatalog.StatusNeedsReview,
+        $"Updating ingredient with '---' must keep NeedsReview, got status={updatedPunct.AllergenStatus}, value={updatedPunct.DeclaredAllergens}.");
+    var punctMenuView = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, allergenTestMenu.Id);
+    Check(punctMenuView.AllergenCheckStatus == MenuPlanningService.AllergenCheckNeedsReview &&
+          punctMenuView.UnverifiedAllergenIngredients.Any(u => u.IngredientId == unverifiedIng.Id),
+        "Menu must still flag NeedsReview and list ingredient when declaredAllergens was '---'.");
+
+    // After declaring valid allergens on the two unverified ingredients ("lạc" -> PEANUT on lacIng, explicit "NONE" on unverifiedIng), menu becomes Verified
     await nutrition.UpdateIngredientAsync(healthStaff.Id, lacIng.Id, "Lạc nhân rang Smoke", 567m, 25.8m, 49.2m, 16.1m, declaredAllergens: "lạc");
-    await nutrition.UpdateIngredientAsync(healthStaff.Id, unverifiedIng.Id, "Bánh quy nhà làm Smoke", 420m, 7m, 12m, 70m, declaredAllergens: AllergenCatalog.NoneToken);
+    var updatedNone = await nutrition.UpdateIngredientAsync(healthStaff.Id, unverifiedIng.Id, "Bánh quy nhà làm Smoke", 420m, 7m, 12m, 70m, declaredAllergens: AllergenCatalog.NoneToken);
+    Check(updatedNone.DeclaredAllergens == AllergenCatalog.NoneToken && updatedNone.AllergenStatus == AllergenCatalog.StatusVerifiedNone,
+        $"Explicit NONE update must yield VerifiedNone, got status={updatedNone.AllergenStatus}, value={updatedNone.DeclaredAllergens}.");
     var verifiedAllergenView = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, allergenTestMenu.Id);
     Check(verifiedAllergenView.AllergenCheckStatus == MenuPlanningService.AllergenCheckVerified &&
           verifiedAllergenView.UnverifiedAllergenIngredients.Count == 0,
