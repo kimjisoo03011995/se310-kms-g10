@@ -27,7 +27,7 @@ dotnet run --project src/Kms.Web --urls http://localhost:5080
 | `g10-don-ho` | Tài khoản để phụ huynh chọn khi đăng ký đón hộ. Quyền đón có hiệu lực sau khi phụ huynh tạo ủy quyền cho trẻ. |
 | `g10-ketoan` | Có biểu phí mẫu 1.000.000 đ học phí và 30.000 đ mỗi ngày ăn. Lập hóa đơn và xác nhận thu ngay trên web. |
 | `g10-camera` | Xem tác vụ trích xuất camera đã được ban giám hiệu duyệt. Hai lớp dùng kênh NVR giả lập. |
-| `g10-yte` | Nhân viên y tế & dinh dưỡng (`HealthNutritionStaff`). Đã nạp bảng chuẩn WHO-2006/2007 và hồ sơ khám, dị ứng, tiêm chủng, số đo tăng trưởng mẫu (gồm mốc 60–61 tháng và cảnh báo chờ xác minh) tại `/suc-khoe`. |
+| `g10-yte` | Nhân viên y tế & dinh dưỡng (`HealthNutritionStaff`). Đã nạp bảng chuẩn WHO-2006/2007 và hồ sơ khám, dị ứng, tiêm chủng, số đo tăng trưởng mẫu tại `/suc-khoe`, cùng 12 nguyên liệu, tồn kho đầu kỳ, 5 định mức khối và 5 thực đơn tuần mẫu tại `/thuc-don` (xem [đối chiếu phép tính tay](dinh-duong-doi-chieu.md)). |
 
 Lệnh chạy lại cùng năm học sẽ bổ sung dữ liệu gốc còn thiếu và giữ kết quả đã nhập. Dùng lại mật khẩu ban đầu cho các tài khoản đã tạo. Muốn chạy lại từ đầu, tạo một database demo mới và áp migration. Mỗi máy có thể chọn database và mật khẩu riêng, cùng dùng tên tài khoản và kịch bản ở trên.
 
