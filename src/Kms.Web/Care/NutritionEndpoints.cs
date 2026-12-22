@@ -69,6 +69,7 @@ internal static class NutritionEndpoints
                 input.ProteinGramsPer100G,
                 input.FatGramsPer100G,
                 input.CarbohydrateGramsPer100G,
+                input.DeclaredAllergens,
                 ct)));
 
         api.MapPut("/ingredients/{id:long}", async (
@@ -81,6 +82,7 @@ internal static class NutritionEndpoints
                 input.ProteinGramsPer100G,
                 input.FatGramsPer100G,
                 input.CarbohydrateGramsPer100G,
+                input.DeclaredAllergens,
                 ct)));
 
         api.MapPost("/ingredients/{id:long}/movements", async (
@@ -251,6 +253,7 @@ internal static class NutritionEndpoints
             Today = today,
             CurrentMonday = currentMonday,
             Roles = capabilities,
+            AllergenCatalog = AllergenCatalog.All,
             AgeGroups = allowedGroups.Select(g => new
             {
                 g.Id,
@@ -272,7 +275,8 @@ internal static class NutritionEndpoints
         decimal EnergyKcalPer100G,
         decimal ProteinGramsPer100G,
         decimal FatGramsPer100G,
-        decimal CarbohydrateGramsPer100G);
+        decimal CarbohydrateGramsPer100G,
+        string? DeclaredAllergens = null);
 
     private sealed record MovementInput(decimal QuantityChangeGrams, string? Reason);
 

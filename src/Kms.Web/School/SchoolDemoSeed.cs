@@ -263,21 +263,21 @@ internal static class SchoolDemoSeed
         var currentMonday = today.AddDays(-daysSinceMonday);
         var tuesday = currentMonday.AddDays(1);
 
-        // 1. 12 nguyên liệu phổ biến kèm tồn kho ban đầu (idempotent theo tên nguyên liệu)
-        var ingredientDefs = new (string Name, decimal Kcal, decimal P, decimal L, decimal G, decimal InitialStockGrams)[]
+        // 1. 12 nguyên liệu phổ biến kèm khai báo dị nguyên chuẩn hóa & tồn kho ban đầu (idempotent theo tên nguyên liệu)
+        var ingredientDefs = new (string Name, decimal Kcal, decimal P, decimal L, decimal G, string DeclaredAllergens, decimal InitialStockGrams)[]
         {
-            ("Gạo tẻ", 350m, 8.0m, 1.0m, 77.0m, 20000m),
-            ("Thịt thăn heo", 143m, 21.0m, 6.5m, 0.0m, 8000m),
-            ("Thịt ức gà", 165m, 23.0m, 8.0m, 0.0m, 6000m),
-            ("Tôm biển tươi", 90m, 19.0m, 1.5m, 0.0m, 3000m),
-            ("Trứng gà", 155m, 13.0m, 11.0m, 1.0m, 4000m),
-            ("Sữa bò tươi", 62m, 3.2m, 3.5m, 4.5m, 12000m),
-            ("Dầu ăn thực vật", 900m, 0.0m, 100.0m, 0.0m, 4000m),
-            ("Dầu đậu phộng", 884m, 0.0m, 98.0m, 0.0m, 1500m),
-            ("Bí đỏ", 26m, 1.0m, 0.1m, 5.5m, 5000m),
-            ("Cà rốt", 41m, 1.0m, 0.2m, 8.8m, 4000m),
-            ("Rau cải ngọt", 18m, 2.0m, 0.2m, 2.0m, 4000m),
-            ("Chuối chín", 89m, 1.1m, 0.3m, 20.5m, 5000m)
+            ("Gạo tẻ", 350m, 8.0m, 1.0m, 77.0m, AllergenCatalog.NoneToken, 20000m),
+            ("Thịt thăn heo", 143m, 21.0m, 6.5m, 0.0m, AllergenCatalog.NoneToken, 8000m),
+            ("Thịt ức gà", 165m, 23.0m, 8.0m, 0.0m, AllergenCatalog.NoneToken, 6000m),
+            ("Tôm biển tươi", 90m, 19.0m, 1.5m, 0.0m, "SHELLFISH", 3000m),
+            ("Trứng gà", 155m, 13.0m, 11.0m, 1.0m, "EGG", 4000m),
+            ("Sữa bò tươi", 62m, 3.2m, 3.5m, 4.5m, "COW_MILK", 12000m),
+            ("Dầu ăn thực vật", 900m, 0.0m, 100.0m, 0.0m, AllergenCatalog.NoneToken, 4000m),
+            ("Dầu đậu phộng", 884m, 0.0m, 98.0m, 0.0m, "PEANUT", 1500m),
+            ("Bí đỏ", 26m, 1.0m, 0.1m, 5.5m, AllergenCatalog.NoneToken, 5000m),
+            ("Cà rốt", 41m, 1.0m, 0.2m, 8.8m, AllergenCatalog.NoneToken, 4000m),
+            ("Rau cải ngọt", 18m, 2.0m, 0.2m, 2.0m, AllergenCatalog.NoneToken, 4000m),
+            ("Chuối chín", 89m, 1.1m, 0.3m, 20.5m, AllergenCatalog.NoneToken, 5000m)
         };
 
         var ingMap = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -287,12 +287,21 @@ internal static class SchoolDemoSeed
             long ingId;
             if (existing is null)
             {
-                var created = await nutrition.CreateIngredientAsync(healthStaffId, def.Name, def.Kcal, def.P, def.L, def.G);
+                var created = await nutrition.CreateIngredientAsync(
+                    healthStaffId, def.Name, def.Kcal, def.P, def.L, def.G, def.DeclaredAllergens);
                 ingId = created.Id;
             }
             else
             {
                 ingId = existing.Id;
+                if (string.IsNullOrWhiteSpace(existing.DeclaredAllergens))
+                {
+                    await nutrition.UpdateIngredientAsync(
+                        healthStaffId, existing.Id, existing.Name,
+                        existing.EnergyKcalPer100G, existing.ProteinGramsPer100G,
+                        existing.FatGramsPer100G, existing.CarbohydrateGramsPer100G,
+                        def.DeclaredAllergens);
+                }
             }
             ingMap[def.Name] = ingId;
 

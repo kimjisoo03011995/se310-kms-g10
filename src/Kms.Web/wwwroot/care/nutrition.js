@@ -214,19 +214,26 @@
         $("menu-publish-btn").hidden = !(editable && !detail.isPublished);
         $("menu-unpublish-btn").hidden = !(editable && detail.isPublished);
 
-        // 1. Allergy warning panel (server-filtered by role)
+        // 1. Allergy warning panel (server-filtered by role) + unverified allergen status
         const allergyEl = $("menu-allergy-panel");
         const warnings = detail.allergyWarnings || [];
+        const unverified = detail.unverifiedAllergenIngredients || [];
+        const needsReview = detail.allergenCheckStatus === "NeedsReview" || unverified.length > 0;
         allergyEl.dataset.hasWarning = String(warnings.length > 0);
-        if (!warnings.length) {
-            allergyEl.innerHTML = `<strong>✓ Không phát hiện trùng lặp nguyên liệu dị ứng</strong> đối với các học sinh thuộc phạm vi theo dõi của bạn trong thực đơn tuần này.`;
+        allergyEl.dataset.needsReview = String(needsReview);
+
+        let allergyHtml = "";
+        if (!warnings.length && !needsReview) {
+            allergyHtml = `<strong>✓ Đã đối chiếu đầy đủ dị nguyên · Không phát hiện cảnh báo dị ứng</strong> đối với các học sinh thuộc phạm vi theo dõi của bạn trong thực đơn tuần này.`;
+        } else if (!warnings.length && needsReview) {
+            allergyHtml = `<strong>⚠ Cần kiểm tra thông tin dị nguyên</strong> — Hiện chưa phát hiện trùng khớp dị ứng theo tên, nhưng thực đơn còn nguyên liệu chưa khai báo thông tin dị nguyên.`;
         } else {
             const scopeHint = editable
                 ? "toàn khối"
                 : state.overview?.roles?.isAssignedTeacher
                     ? "lớp bạn đang phụ trách"
                     : "con của bạn";
-            allergyEl.innerHTML = `
+            allergyHtml = `
                 <div><strong>⚠ Cảnh báo dị ứng trong thực đơn (${warnings.length} cảnh báo thuộc phạm vi ${scopeHint}):</strong></div>
                 <ul class="allergy-warning-list">
                     ${warnings.map((w) => `
@@ -235,11 +242,26 @@
                             — Dị ứng: <span class="badge badge-danger">${escapeHtml(w.allergen)}</span>
                             ${w.instructions ? `<div class="row-detail">Lưu ý: ${escapeHtml(w.instructions)}</div>` : ""}
                             <div class="row-detail">Trùng trong món: ${w.matchedItems.map((m) =>
-                                `${fmtDate(m.servesOn)} (${escapeHtml(m.slotLabel)}) · <strong>${escapeHtml(m.dishName)}</strong> [${escapeHtml(m.ingredientName)} ${fmtNum(m.gramsPerChild)}g]`
+                                `${fmtDate(m.servesOn)} (${escapeHtml(m.slotLabel)}) · <strong>${escapeHtml(m.dishName)}</strong> [${escapeHtml(m.ingredientName)} ${fmtNum(m.gramsPerChild)}g · <em>${escapeHtml(m.matchSourceLabel || "Đối chiếu dị nguyên")}</em>]`
                             ).join("; ")}</div>
                         </li>`).join("")}
                 </ul>`;
         }
+
+        if (needsReview && unverified.length > 0) {
+            allergyHtml += `
+                <div class="allergen-review-box">
+                    <div><strong>⚠ Cần kiểm tra (${unverified.length} nguyên liệu thiếu thông tin dị nguyên):</strong> ${escapeHtml(detail.allergenCheckSummary || "")}</div>
+                    <ul class="allergy-warning-list">
+                        ${unverified.map((u) => `
+                            <li>
+                                <strong>${escapeHtml(u.ingredientName)}</strong>
+                                ${u.usedInDishes?.length ? `<span class="row-detail"> — dùng trong: ${escapeHtml(u.usedInDishes.join(", "))}</span>` : ""}
+                            </li>`).join("")}
+                    </ul>
+                </div>`;
+        }
+        allergyEl.innerHTML = allergyHtml;
 
         // 2. Weekly average vs NutritionTarget cards
         const target = detail.activeTarget;
@@ -458,10 +480,86 @@
         updatePortionLivePreview();
     }
 
+    function renderAllergenCatalogCheckboxes(catalog) {
+        const container = $("ing-allergen-checkboxes");
+        if (!container) return;
+        const items = catalog || [];
+        container.innerHTML = items.map((a) => `
+            <label class="allergen-checkbox-item">
+                <input type="checkbox" name="ing-allergen-code" value="${escapeHtml(a.code)}">
+                <span>${escapeHtml(a.displayName)}</span>
+            </label>`).join("");
+    }
+
+    function syncAllergenModeVisibility() {
+        const mode = $("ing-allergen-mode")?.value || "needsReview";
+        const box = $("ing-allergen-declared-box");
+        if (box) box.hidden = mode !== "declared";
+    }
+
+    function readDeclaredAllergensFromForm() {
+        const mode = $("ing-allergen-mode")?.value || "needsReview";
+        if (mode === "needsReview") return null;
+        if (mode === "none") return "NONE";
+        const checked = Array.from(document.querySelectorAll('input[name="ing-allergen-code"]:checked'))
+            .map((el) => el.value);
+        const custom = ($("ing-allergen-custom")?.value || "")
+            .split(/[,;/|]/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        const all = [...checked, ...custom];
+        return all.length > 0 ? all.join(",") : null;
+    }
+
+    function populateAllergenFormFields(ing) {
+        const checkboxes = Array.from(document.querySelectorAll('input[name="ing-allergen-code"]'));
+        checkboxes.forEach((cb) => { cb.checked = false; });
+        $("ing-allergen-custom").value = "";
+
+        if (!ing || ing.allergenStatus === "NeedsReview" || !ing.declaredAllergens) {
+            $("ing-allergen-mode").value = "needsReview";
+        } else if (ing.allergenStatus === "VerifiedNone" || ing.declaredAllergens === "NONE") {
+            $("ing-allergen-mode").value = "none";
+        } else {
+            $("ing-allergen-mode").value = "declared";
+            const knownCodes = new Set(checkboxes.map((cb) => cb.value.toUpperCase()));
+            const tokens = String(ing.declaredAllergens)
+                .split(/[,;/|]/)
+                .map((s) => s.trim())
+                .filter(Boolean);
+            const custom = [];
+            tokens.forEach((tok) => {
+                const upper = tok.toUpperCase();
+                if (knownCodes.has(upper)) {
+                    const cb = checkboxes.find((x) => x.value.toUpperCase() === upper);
+                    if (cb) cb.checked = true;
+                } else if (upper !== "NONE") {
+                    custom.push(tok);
+                }
+            });
+            $("ing-allergen-custom").value = custom.join(", ");
+        }
+        syncAllergenModeVisibility();
+    }
+
+    function renderIngredientAllergenCell(ing) {
+        if (ing.allergenStatus === "VerifiedNone") {
+            return `<span class="badge badge-normal">Không dị nguyên</span>`;
+        }
+        if (ing.allergenStatus === "Declared") {
+            const labels = (ing.declaredAllergenLabels || []);
+            if (labels.length > 0) {
+                return `<div class="allergen-tags">${labels.map((l) => `<span class="badge badge-danger">${escapeHtml(l)}</span>`).join("")}</div>`;
+            }
+            return `<span class="badge badge-danger">${escapeHtml(ing.declaredAllergens || "Có dị nguyên")}</span>`;
+        }
+        return `<span class="badge badge-warn">⚠ Cần kiểm tra</span>`;
+    }
+
     function renderIngredients(list) {
         const tbody = $("ingredients-table-body");
         if (!list.length) {
-            tbody.innerHTML = `<tr><td colspan="7" class="empty-row">Chưa có nguyên liệu nào.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" class="empty-row">Chưa có nguyên liệu nào.</td></tr>`;
             return;
         }
         tbody.innerHTML = list.map((i) => `
@@ -471,6 +569,7 @@
                 <td>${fmtNum(i.proteinGramsPer100G)}</td>
                 <td>${fmtNum(i.fatGramsPer100G)}</td>
                 <td>${fmtNum(i.carbohydrateGramsPer100G)}</td>
+                <td>${renderIngredientAllergenCell(i)}</td>
                 <td class="${Number(i.currentStockGrams) <= 0 ? "stock-zero" : ""}">${fmtNum(i.currentStockGrams, 2)} g</td>
                 <td>
                     <div class="actions">
@@ -515,6 +614,7 @@
         $("ing-protein").value = "";
         $("ing-fat").value = "";
         $("ing-carb").value = "";
+        populateAllergenFormFields(null);
     }
 
     // --- Tab 3: Nutrition Targets ---
@@ -582,6 +682,8 @@
         if (prevMenu) state.selectedMenuId = prevMenu;
 
         renderRoleHeader(overview);
+        renderAllergenCatalogCheckboxes(overview.allergenCatalog || []);
+        syncAllergenModeVisibility();
         populateAgeGroupSelects(overview.ageGroups || []);
         renderMenuSelector();
 
@@ -733,6 +835,8 @@
     $("portion-cancel-btn").addEventListener("click", resetPortionForm);
 
     // Tab 2 forms
+    $("ing-allergen-mode").addEventListener("change", syncAllergenModeVisibility);
+
     $("ing-search").addEventListener("input", () => {
         loadIngredients().catch((err) => showFeedback(err.message, true));
     });
@@ -745,7 +849,8 @@
             energyKcalPer100G: Number($("ing-kcal").value),
             proteinGramsPer100G: Number($("ing-protein").value),
             fatGramsPer100G: Number($("ing-fat").value),
-            carbohydrateGramsPer100G: Number($("ing-carb").value)
+            carbohydrateGramsPer100G: Number($("ing-carb").value),
+            declaredAllergens: readDeclaredAllergensFromForm()
         };
         try {
             if (editId) {
@@ -870,6 +975,7 @@
                 $("ing-protein").value = String(ing.proteinGramsPer100G);
                 $("ing-fat").value = String(ing.fatGramsPer100G);
                 $("ing-carb").value = String(ing.carbohydrateGramsPer100G);
+                populateAllergenFormFields(ing);
                 $("ing-submit-btn").textContent = "Cập nhật nguyên liệu";
                 $("ing-cancel-btn").hidden = false;
                 $("ingredient-form").scrollIntoView({ behavior: "smooth", block: "nearest" });

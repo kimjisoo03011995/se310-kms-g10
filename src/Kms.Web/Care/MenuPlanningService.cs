@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Kms.Web.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +10,9 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
     public const string RangeStatusBelowMin = "BelowMin";
     public const string RangeStatusAboveMax = "AboveMax";
 
+    public const string AllergenCheckVerified = "Verified";
+    public const string AllergenCheckNeedsReview = AllergenCatalog.StatusNeedsReview;
+
     public const string AuditActionMenuCreate = "care.menu.create";
     public const string AuditActionMenuPublish = "care.menu.publish";
     public const string AuditActionMenuUnpublish = "care.menu.unpublish";
@@ -19,7 +21,6 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
     public const string AuditActionPortionDelete = "care.menu.portion.delete";
 
     private const decimal MaxGramsPerChild = 10_000m;
-    private static readonly char[] AllergenSeparators = [',', ';', '/', '|'];
 
     /// <summary>
     /// Danh sách thực đơn tuần trong phạm vi quyền của actor:
@@ -512,10 +513,34 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
 
         var portionLookup = portions.ToDictionary(x => x.Id);
         var flatLines = portionLines
-            .Select(x => (Portion: portionLookup[x.MenuPortionId], x.IngredientId, IngredientName: x.Ingredient.Name, x.GramsPerChild))
+            .Select(x => (
+                Portion: portionLookup[x.MenuPortionId],
+                x.IngredientId,
+                IngredientName: x.Ingredient.Name,
+                x.Ingredient.DeclaredAllergens,
+                x.GramsPerChild))
             .ToList();
 
         var allergyWarnings = await BuildAllergyWarningsAsync(scopedStudentsForAllergy, flatLines, ct);
+
+        var unverifiedIngredients = flatLines
+            .Where(line => AllergenCatalog.GetDeclarationStatus(line.DeclaredAllergens) == AllergenCatalog.StatusNeedsReview)
+            .GroupBy(line => new { line.IngredientId, line.IngredientName })
+            .OrderBy(g => g.Key.IngredientName)
+            .Select(g => new UnverifiedAllergenIngredient(
+                IngredientId: g.Key.IngredientId,
+                IngredientName: g.Key.IngredientName,
+                UsedInDishes: g.Select(x => $"{x.Portion.ServesOn:dd/MM} ({DescribeMealSlot(x.Portion.Slot)}): {x.Portion.DishName}")
+                    .Distinct()
+                    .ToList()))
+            .ToList();
+
+        var allergenCheckStatus = unverifiedIngredients.Count > 0
+            ? AllergenCheckNeedsReview
+            : AllergenCheckVerified;
+        var allergenCheckSummary = unverifiedIngredients.Count > 0
+            ? $"Cần kiểm tra thông tin dị nguyên: có {unverifiedIngredients.Count} nguyên liệu trong thực đơn chưa khai báo thành phần dị nguyên."
+            : "Toàn bộ nguyên liệu trong thực đơn đã được khai báo và đối chiếu dị nguyên chuẩn hóa.";
 
         return new WeeklyMenuDetail(
             Id: menu.Id,
@@ -534,7 +559,10 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
             WeeklyAverageComparison: avgComparison,
             ActiveStudentCountInAgeGroup: readScope.HasFullAccess ? activeStudentsInGroup.Count : 0,
             IngredientDemands: demands,
-            AllergyWarnings: allergyWarnings);
+            AllergyWarnings: allergyWarnings,
+            AllergenCheckStatus: allergenCheckStatus,
+            AllergenCheckSummary: allergenCheckSummary,
+            UnverifiedAllergenIngredients: unverifiedIngredients);
     }
 
     public static NutritionTotals ComputeTotals(decimal kcal, decimal proteinG, decimal fatG, decimal carbG)
@@ -589,70 +617,14 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
     }
 
     /// <summary>
-    /// So khớp tên nguyên liệu với tác nhân dị ứng (hỗ trợ tiếng Việt không phân biệt hoa thường/dấu, tách nhiều tác nhân bằng dấu phẩy/chấm phẩy/gạch chéo).
+    /// So khớp nguyên liệu (kèm dị nguyên đã khai báo cho nguyên liệu hỗn hợp) với dị ứng của học sinh
+    /// thông qua danh mục dị nguyên chuẩn hóa và bộ đồng nghĩa tiếng Việt (ví dụ "đậu phộng" ↔ "lạc").
     /// </summary>
-    public static bool IsAllergenMatch(string ingredientName, string allergen)
-    {
-        var normIng = NormalizeVietnamese(ingredientName);
-        if (normIng.Length < 2)
-            return false;
+    public static bool IsAllergenMatch(string ingredientName, string allergen, string? declaredAllergens = null) =>
+        AllergenCatalog.EvaluateMatch(ingredientName, declaredAllergens, allergen).IsMatch;
 
-        var rawTerms = allergen.Split(AllergenSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var rawTerm in rawTerms)
-        {
-            var term = NormalizeVietnamese(rawTerm);
-            if (term.Length < 2)
-                continue;
-            if (normIng.Contains(term, StringComparison.Ordinal) || term.Contains(normIng, StringComparison.Ordinal))
-                return true;
-        }
-
-        return false;
-    }
-
-    public static string NormalizeVietnamese(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-            return string.Empty;
-
-        var decomposed = text.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(decomposed.Length);
-        var lastWasSpace = false;
-
-        foreach (var ch in decomposed)
-        {
-            var category = CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (category == UnicodeCategory.NonSpacingMark)
-                continue;
-
-            var mapped = ch switch
-            {
-                'đ' => 'd',
-                _ => ch
-            };
-
-            if (char.IsWhiteSpace(mapped))
-            {
-                if (!lastWasSpace)
-                {
-                    sb.Append(' ');
-                    lastWasSpace = true;
-                }
-            }
-            else if (char.IsLetterOrDigit(mapped))
-            {
-                sb.Append(mapped);
-                lastWasSpace = false;
-            }
-            else if (!lastWasSpace)
-            {
-                sb.Append(' ');
-                lastWasSpace = true;
-            }
-        }
-
-        return sb.ToString().Trim();
-    }
+    public static string NormalizeVietnamese(string? text) =>
+        AllergenCatalog.NormalizeText(text);
 
     public static string DescribeMealSlot(MealSlot slot) => slot switch
     {
@@ -840,7 +812,7 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
 
     private async Task<IReadOnlyList<MenuAllergyWarning>> BuildAllergyWarningsAsync(
         IReadOnlyList<ActiveGroupStudent> scopedStudents,
-        IReadOnlyList<(MenuPortion Portion, long IngredientId, string IngredientName, decimal GramsPerChild)> flatLines,
+        IReadOnlyList<(MenuPortion Portion, long IngredientId, string IngredientName, string? DeclaredAllergens, decimal GramsPerChild)> flatLines,
         CancellationToken ct)
     {
         if (scopedStudents.Count == 0 || flatLines.Count == 0)
@@ -862,16 +834,20 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
         foreach (var allergy in allergies)
         {
             var matched = flatLines
-                .Where(line => IsAllergenMatch(line.IngredientName, allergy.Allergen))
-                .Select(line => new MenuAllergyMatchedItem(
-                    PortionId: line.Portion.Id,
-                    ServesOn: line.Portion.ServesOn,
-                    Slot: line.Portion.Slot,
-                    SlotLabel: DescribeMealSlot(line.Portion.Slot),
-                    DishName: line.Portion.DishName,
-                    IngredientId: line.IngredientId,
-                    IngredientName: line.IngredientName,
-                    GramsPerChild: line.GramsPerChild))
+                .Select(line => (Line: line, Match: AllergenCatalog.EvaluateMatch(line.IngredientName, line.DeclaredAllergens, allergy.Allergen)))
+                .Where(x => x.Match.IsMatch)
+                .Select(x => new MenuAllergyMatchedItem(
+                    PortionId: x.Line.Portion.Id,
+                    ServesOn: x.Line.Portion.ServesOn,
+                    Slot: x.Line.Portion.Slot,
+                    SlotLabel: DescribeMealSlot(x.Line.Portion.Slot),
+                    DishName: x.Line.Portion.DishName,
+                    IngredientId: x.Line.IngredientId,
+                    IngredientName: x.Line.IngredientName,
+                    GramsPerChild: x.Line.GramsPerChild,
+                    MatchSource: x.Match.MatchSource,
+                    MatchSourceLabel: x.Match.MatchSourceLabel,
+                    MatchedCanonicalCode: x.Match.MatchedCanonicalCode))
                 .OrderBy(x => x.ServesOn)
                 .ThenBy(x => x.Slot)
                 .ThenBy(x => x.DishName)

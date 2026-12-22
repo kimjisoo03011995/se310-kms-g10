@@ -420,35 +420,35 @@ try
     // =========================================================================
 
     // 10. Ingredient CRUD, duplicate check (409), stock-in, stock-out & negative-stock block (409)
-    var ingSpecs = new (string Key, string Name, decimal Kcal, decimal P, decimal L, decimal G, decimal Stock)[]
+    var ingSpecs = new (string Key, string Name, decimal Kcal, decimal P, decimal L, decimal G, decimal Stock, string DeclaredAllergens)[]
     {
-        ("rice",     "Gạo tẻ Smoke",            350m,  8.0m,   1.0m, 77.0m, 5000m),
-        ("pork",     "Thịt thăn heo Smoke",     143m, 21.0m,   6.5m,  0.0m, 3000m),
-        ("chicken",  "Thịt ức gà Smoke",        165m, 23.0m,   8.0m,  0.0m, 3000m),
-        ("shrimp",   "Tôm biển tươi Smoke",      90m, 19.0m,   1.5m,  0.0m, 1000m),
-        ("egg",      "Trứng gà Smoke",          155m, 13.0m,  11.0m,  1.0m, 2000m),
-        ("milk",     "Sữa bò tươi Smoke",        62m,  3.2m,   3.5m,  4.5m, 4000m),
-        ("oil",      "Dầu ăn thực vật Smoke",   900m,  0.0m, 100.0m,  0.0m, 2000m),
-        ("peanutoil","Dầu đậu phộng Smoke",     884m,  0.0m,  98.0m,  0.0m,   20m), // intentionally low stock to verify shortage detection
-        ("pumpkin",  "Bí đỏ Smoke",              26m,  1.0m,   0.1m,  5.5m, 2000m),
-        ("carrot",   "Cà rốt Smoke",             41m,  1.0m,   0.2m,  8.8m, 2000m),
-        ("greens",   "Rau cải ngọt Smoke",       18m,  2.0m,   0.2m,  2.0m, 2000m),
-        ("banana",   "Chuối chín Smoke",         89m,  1.1m,   0.3m, 20.5m, 2000m)
+        ("rice",     "Gạo tẻ Smoke",            350m,  8.0m,   1.0m, 77.0m, 5000m, AllergenCatalog.NoneToken),
+        ("pork",     "Thịt thăn heo Smoke",     143m, 21.0m,   6.5m,  0.0m, 3000m, AllergenCatalog.NoneToken),
+        ("chicken",  "Thịt ức gà Smoke",        165m, 23.0m,   8.0m,  0.0m, 3000m, AllergenCatalog.NoneToken),
+        ("shrimp",   "Tôm biển tươi Smoke",      90m, 19.0m,   1.5m,  0.0m, 1000m, "SHELLFISH"),
+        ("egg",      "Trứng gà Smoke",          155m, 13.0m,  11.0m,  1.0m, 2000m, "EGG"),
+        ("milk",     "Sữa bò tươi Smoke",        62m,  3.2m,   3.5m,  4.5m, 4000m, "COW_MILK"),
+        ("oil",      "Dầu ăn thực vật Smoke",   900m,  0.0m, 100.0m,  0.0m, 2000m, AllergenCatalog.NoneToken),
+        ("peanutoil","Dầu đậu phộng Smoke",     884m,  0.0m,  98.0m,  0.0m,   20m, "PEANUT"), // intentionally low stock to verify shortage detection
+        ("pumpkin",  "Bí đỏ Smoke",              26m,  1.0m,   0.1m,  5.5m, 2000m, AllergenCatalog.NoneToken),
+        ("carrot",   "Cà rốt Smoke",             41m,  1.0m,   0.2m,  8.8m, 2000m, AllergenCatalog.NoneToken),
+        ("greens",   "Rau cải ngọt Smoke",       18m,  2.0m,   0.2m,  2.0m, 2000m, AllergenCatalog.NoneToken),
+        ("banana",   "Chuối chín Smoke",         89m,  1.1m,   0.3m, 20.5m, 2000m, AllergenCatalog.NoneToken)
     };
 
     var ingIds = new Dictionary<string, long>();
     foreach (var spec in ingSpecs)
     {
-        var created = await nutrition.CreateIngredientAsync(healthStaff.Id, spec.Name, spec.Kcal, spec.P, spec.L, spec.G);
+        var created = await nutrition.CreateIngredientAsync(healthStaff.Id, spec.Name, spec.Kcal, spec.P, spec.L, spec.G, spec.DeclaredAllergens);
         createdIngredientIds.Add(created.Id);
         ingIds[spec.Key] = created.Id;
         await nutrition.RecordIngredientMovementAsync(healthStaff.Id, created.Id, spec.Stock, "Nhập kho đầu kỳ smoke test");
     }
 
     // Duplicate ingredient name -> 409, negative nutrition -> 400
-    await ExpectStatus(409, () => nutrition.CreateIngredientAsync(healthStaff.Id, "gạo tẻ smoke", 350m, 8m, 1m, 77m));
+    await ExpectStatus(409, () => nutrition.CreateIngredientAsync(healthStaff.Id, "gạo tẻ smoke", 350m, 8m, 1m, 77m, AllergenCatalog.NoneToken));
     await ExpectStatus(400, () => nutrition.CreateIngredientAsync(healthStaff.Id, "Nguyên liệu âm", -10m, 1m, 1m, 1m));
-    await nutrition.UpdateIngredientAsync(healthStaff.Id, ingIds["rice"], "Gạo tẻ Smoke", 350m, 8.0m, 1.0m, 77.0m);
+    await nutrition.UpdateIngredientAsync(healthStaff.Id, ingIds["rice"], "Gạo tẻ Smoke", 350m, 8.0m, 1.0m, 77.0m, AllergenCatalog.NoneToken);
 
     // Stock-out within balance succeeds; stock-out exceeding balance -> 409
     var stockOut = await nutrition.RecordIngredientMovementAsync(healthStaff.Id, ingIds["rice"], -500m, "Xuất nấu thử");
@@ -585,9 +585,11 @@ try
     // HealthStaff & Principal see BOTH Student A (Class A) and Student A2 (Class A2) in GMAM
     var staffMamView = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, mamMenu.Id);
     var principalMamView = await menus.GetWeeklyMenuDetailAsync(principal.Id, mamMenu.Id);
-    Check(staffMamView.AllergyWarnings.Any(w => w.StudentId == studentA.Id && w.Allergen == "Đậu phộng") &&
-          staffMamView.AllergyWarnings.Any(w => w.StudentId == studentA2.Id && w.Allergen == "Tôm biển"),
-        "Health staff must see allergy warnings for BOTH Class A and Class A2 students in GMAM.");
+    Check(staffMamView.AllergenCheckStatus == MenuPlanningService.AllergenCheckVerified && staffMamView.UnverifiedAllergenIngredients.Count == 0,
+        $"Expected Verified allergen check status when all ingredients are declared, got {staffMamView.AllergenCheckStatus} ({staffMamView.UnverifiedAllergenIngredients.Count} unverified).");
+    Check(staffMamView.AllergyWarnings.Any(w => w.StudentId == studentA.Id && w.Allergen == "Đậu phộng" && w.MatchedItems.All(m => m.MatchSource == AllergenCatalog.MatchSourceDeclared && m.MatchedCanonicalCode == "PEANUT")) &&
+          staffMamView.AllergyWarnings.Any(w => w.StudentId == studentA2.Id && w.Allergen == "Tôm biển" && w.MatchedItems.All(m => m.MatchSource == AllergenCatalog.MatchSourceDeclared && m.MatchedCanonicalCode == "SHELLFISH")),
+        "Health staff must see canonical declared allergy warnings for BOTH Class A and Class A2 students in GMAM.");
     Check(principalMamView.AllergyWarnings.Count == 2, "Principal must see allergy warnings for both classes.");
 
     // Teacher A (only assigned to Class A) sees ONLY Student A, NOT Student A2, and gets 403 on GLA menu
@@ -622,6 +624,74 @@ try
     await ExpectStatus(403, () => menus.AddPortionAsync(guardianA.Id, mamMenu.Id, monday, MealSlot.Lunch, "Hack", [P("rice", 50)]));
     await ExpectStatus(403, () => menus.SetPublishStatusAsync(teacherA.Id, mamMenu.Id, publish: false));
     await ExpectStatus(403, () => menus.GetWeeklyMenuDetailAsync(outsider.Id, mamMenu.Id));
+
+    // 14. Standardized allergen synonyms ("lạc" <-> "đậu phộng"), compound ingredients & missing-declaration NeedsReview status (PR #30 review)
+    var nextMonday = monday.AddDays(7);
+    var allergenTestMenu = await menus.CreateWeeklyMenuAsync(healthStaff.Id, ageGroupMam.Id, nextMonday);
+    createdMenuIds.Add(allergenTestMenu.Id);
+
+    // 14a. Synonym match ("Lạc nhân rang Smoke" without declaration matches studentA's "Đậu phộng" allergy via canonical PEANUT AND flags NeedsReview)
+    var lacIng = await nutrition.CreateIngredientAsync(healthStaff.Id, "Lạc nhân rang Smoke", 567m, 25.8m, 49.2m, 16.1m, declaredAllergens: null);
+    createdIngredientIds.Add(lacIng.Id);
+    Check(lacIng.AllergenStatus == AllergenCatalog.StatusNeedsReview,
+        $"Expected NeedsReview for undeclared ingredient, got {lacIng.AllergenStatus}.");
+
+    // 14b. Compound ingredient ("Sốt đặc biệt nhà bếp Smoke") whose name hides allergens, declared as "PEANUT,SHELLFISH"
+    var compoundIng = await nutrition.CreateIngredientAsync(healthStaff.Id, "Sốt đặc biệt nhà bếp Smoke", 210m, 6m, 14m, 15m, declaredAllergens: "PEANUT,SHELLFISH");
+    createdIngredientIds.Add(compoundIng.Id);
+    Check(compoundIng.AllergenStatus == AllergenCatalog.StatusDeclared &&
+          compoundIng.DeclaredAllergens == "PEANUT,SHELLFISH",
+        $"Expected Declared PEANUT,SHELLFISH on compound ingredient, got status={compoundIng.AllergenStatus}, value={compoundIng.DeclaredAllergens}.");
+
+    // 14c. Ingredient with missing allergen info and neutral name ("Bánh quy nhà làm Smoke")
+    var unverifiedIng = await nutrition.CreateIngredientAsync(healthStaff.Id, "Bánh quy nhà làm Smoke", 420m, 7m, 12m, 70m, declaredAllergens: null);
+    createdIngredientIds.Add(unverifiedIng.Id);
+
+    await menus.AddPortionAsync(healthStaff.Id, allergenTestMenu.Id, nextMonday, MealSlot.Lunch, "Cơm trộn lạc nhân", [new(ingIds["rice"], 50m), new(lacIng.Id, 10m)]);
+    await menus.AddPortionAsync(healthStaff.Id, allergenTestMenu.Id, nextMonday.AddDays(1), MealSlot.Lunch, "Bún trộn sốt nhà bếp", [new(ingIds["rice"], 50m), new(compoundIng.Id, 15m)]);
+    await menus.AddPortionAsync(healthStaff.Id, allergenTestMenu.Id, nextMonday.AddDays(2), MealSlot.AfternoonSnack, "Bánh quy xế chiều", [new(unverifiedIng.Id, 30m)]);
+    await menus.SetPublishStatusAsync(healthStaff.Id, allergenTestMenu.Id, publish: true);
+
+    var allergenStaffView = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, allergenTestMenu.Id);
+    Check(allergenStaffView.AllergenCheckStatus == MenuPlanningService.AllergenCheckNeedsReview,
+        $"Expected menu AllergenCheckStatus=NeedsReview, got {allergenStaffView.AllergenCheckStatus}.");
+    Check(allergenStaffView.UnverifiedAllergenIngredients.Any(u => u.IngredientId == lacIng.Id) &&
+          allergenStaffView.UnverifiedAllergenIngredients.Any(u => u.IngredientId == unverifiedIng.Id) &&
+          !allergenStaffView.UnverifiedAllergenIngredients.Any(u => u.IngredientId == compoundIng.Id),
+        "UnverifiedAllergenIngredients must list exactly the ingredients missing allergen declarations.");
+
+    // Student A ("Đậu phộng") must match BOTH "Lạc nhân rang Smoke" (CanonicalSynonym) AND "Sốt đặc biệt nhà bếp Smoke" (DeclaredAllergen)
+    var studentAAllergenWarn = allergenStaffView.AllergyWarnings.Single(w => w.StudentId == studentA.Id);
+    Check(studentAAllergenWarn.MatchedItems.Any(m => m.IngredientId == lacIng.Id && m.MatchSource == AllergenCatalog.MatchSourceCanonicalSynonym && m.MatchedCanonicalCode == "PEANUT"),
+        "Student A (Đậu phộng) must match 'Lạc nhân rang Smoke' via CanonicalSynonym PEANUT.");
+    Check(studentAAllergenWarn.MatchedItems.Any(m => m.IngredientId == compoundIng.Id && m.MatchSource == AllergenCatalog.MatchSourceDeclared && m.MatchedCanonicalCode == "PEANUT"),
+        "Student A (Đậu phộng) must match compound ingredient 'Sốt đặc biệt nhà bếp Smoke' via DeclaredAllergen PEANUT.");
+
+    // Student A2 ("Tôm biển") must match compound ingredient via DeclaredAllergen SHELLFISH (even though name doesn't contain 'tôm')
+    var studentA2AllergenWarn = allergenStaffView.AllergyWarnings.Single(w => w.StudentId == studentA2.Id);
+    Check(studentA2AllergenWarn.MatchedItems.Count == 1 &&
+          studentA2AllergenWarn.MatchedItems[0].IngredientId == compoundIng.Id &&
+          studentA2AllergenWarn.MatchedItems[0].MatchSource == AllergenCatalog.MatchSourceDeclared &&
+          studentA2AllergenWarn.MatchedItems[0].MatchedCanonicalCode == "SHELLFISH",
+        "Student A2 (Tôm biển) must match compound ingredient via DeclaredAllergen SHELLFISH.");
+
+    // Role scoping still applies to synonym + compound warnings (Teacher A & Guardian A see ONLY Student A, plus NeedsReview status)
+    var teacherAAllergenView = await menus.GetWeeklyMenuDetailAsync(teacherA.Id, allergenTestMenu.Id);
+    var guardianAAllergenView = await menus.GetWeeklyMenuDetailAsync(guardianA.Id, allergenTestMenu.Id);
+    Check(teacherAAllergenView.AllergyWarnings.Count == 1 && teacherAAllergenView.AllergyWarnings[0].StudentId == studentA.Id &&
+          teacherAAllergenView.AllergenCheckStatus == MenuPlanningService.AllergenCheckNeedsReview,
+        "Teacher A must see only Class A warnings and still receive NeedsReview status.");
+    Check(guardianAAllergenView.AllergyWarnings.Count == 1 && guardianAAllergenView.AllergyWarnings[0].StudentId == studentA.Id &&
+          guardianAAllergenView.AllergenCheckStatus == MenuPlanningService.AllergenCheckNeedsReview,
+        "Guardian A must see only own child warnings and still receive NeedsReview status.");
+
+    // After declaring allergens on the two unverified ingredients ("PEANUT" on lacIng, "NONE" on unverifiedIng), menu becomes Verified
+    await nutrition.UpdateIngredientAsync(healthStaff.Id, lacIng.Id, "Lạc nhân rang Smoke", 567m, 25.8m, 49.2m, 16.1m, declaredAllergens: "lạc");
+    await nutrition.UpdateIngredientAsync(healthStaff.Id, unverifiedIng.Id, "Bánh quy nhà làm Smoke", 420m, 7m, 12m, 70m, declaredAllergens: AllergenCatalog.NoneToken);
+    var verifiedAllergenView = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, allergenTestMenu.Id);
+    Check(verifiedAllergenView.AllergenCheckStatus == MenuPlanningService.AllergenCheckVerified &&
+          verifiedAllergenView.UnverifiedAllergenIngredients.Count == 0,
+        $"Expected Verified status after declaring allergens on all ingredients, got {verifiedAllergenView.AllergenCheckStatus} ({verifiedAllergenView.UnverifiedAllergenIngredients.Count} unverified).");
 
     Console.WriteLine("Care WHO health, dashboard & nutrition/menu smoke tests passed.");
 }

@@ -10,6 +10,10 @@ public sealed record IngredientSummary(
     decimal ProteinGramsPer100G,
     decimal FatGramsPer100G,
     decimal CarbohydrateGramsPer100G,
+    string? DeclaredAllergens,
+    string AllergenStatus,
+    string AllergenStatusLabel,
+    IReadOnlyList<string> DeclaredAllergenLabels,
     decimal CurrentStockGrams,
     int MovementCount,
     DateTime? LastMovementAtUtc);
@@ -142,7 +146,10 @@ public sealed record MenuAllergyMatchedItem(
     string DishName,
     long IngredientId,
     string IngredientName,
-    decimal GramsPerChild);
+    decimal GramsPerChild,
+    string MatchSource,
+    string MatchSourceLabel,
+    string? MatchedCanonicalCode);
 
 public sealed record MenuAllergyWarning(
     long StudentId,
@@ -154,6 +161,11 @@ public sealed record MenuAllergyWarning(
     string Allergen,
     string? Instructions,
     IReadOnlyList<MenuAllergyMatchedItem> MatchedItems);
+
+public sealed record UnverifiedAllergenIngredient(
+    long IngredientId,
+    string IngredientName,
+    IReadOnlyList<string> UsedInDishes);
 
 public sealed record WeeklyMenuListItem(
     long Id,
@@ -185,4 +197,7 @@ public sealed record WeeklyMenuDetail(
     NutritionTargetComparison WeeklyAverageComparison,
     int ActiveStudentCountInAgeGroup,
     IReadOnlyList<WeeklyIngredientDemandItem> IngredientDemands,
-    IReadOnlyList<MenuAllergyWarning> AllergyWarnings);
+    IReadOnlyList<MenuAllergyWarning> AllergyWarnings,
+    string AllergenCheckStatus,
+    string AllergenCheckSummary,
+    IReadOnlyList<UnverifiedAllergenIngredient> UnverifiedAllergenIngredients);

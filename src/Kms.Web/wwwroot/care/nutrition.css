@@ -41,6 +41,62 @@
     color: #8a201b;
 }
 
+.allergy-panel[data-has-warning="false"][data-needs-review="true"] {
+    border-color: #edc984;
+    background: #fff9eb;
+    color: #7c4d08;
+}
+
+.allergen-review-box {
+    margin-top: .65rem;
+    padding: .6rem .75rem;
+    border-radius: var(--radius);
+    border: 1px solid #edc984;
+    background: #fff9eb;
+    color: #7c4d08;
+}
+
+.allergen-field-group {
+    display: grid;
+    gap: .5rem;
+    padding: .65rem .75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fcfcfc;
+}
+
+.allergen-declared-box {
+    display: grid;
+    gap: .5rem;
+}
+
+.allergen-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+    gap: .35rem .65rem;
+}
+
+.allergen-checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    font-size: .88rem;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+.allergen-checkbox-item input[type="checkbox"] {
+    width: auto;
+    margin: 0;
+}
+
+.allergen-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+}
+
 .allergy-warning-list {
     margin: .5rem 0 0;
     padding-left: 1.15rem;

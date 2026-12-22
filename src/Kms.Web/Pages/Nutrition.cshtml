@@ -239,6 +239,22 @@
                             <label>Bột đường · Glucid (g / 100g)
                                 <input id="ing-carb" type="number" step="0.1" min="0" max="100" required>
                             </label>
+                            <div class="allergen-field-group full-width">
+                                <label>Trạng thái khai báo dị nguyên
+                                    <select id="ing-allergen-mode">
+                                        <option value="needsReview">Chưa khai báo / Cần kiểm tra</option>
+                                        <option value="none">Đã xác nhận không chứa dị nguyên phổ biến (NONE)</option>
+                                        <option value="declared">Khai báo dị nguyên chứa trong nguyên liệu (kể cả hỗn hợp)</option>
+                                    </select>
+                                </label>
+                                <div id="ing-allergen-declared-box" class="allergen-declared-box" hidden>
+                                    <span class="row-detail">Chọn các nhóm dị nguyên chuẩn hóa (hỗ trợ khớp đồng nghĩa tiếng Việt &amp; nguyên liệu hỗn hợp):</span>
+                                    <div id="ing-allergen-checkboxes" class="allergen-checkbox-grid"></div>
+                                    <label>Dị nguyên khác (nếu có, phân tách bằng dấu phẩy)
+                                        <input id="ing-allergen-custom" type="text" maxlength="200" placeholder="VD: mật ong, dâu tây...">
+                                    </label>
+                                </div>
+                            </div>
                             <div class="actions full-width">
                                 <button id="ing-submit-btn" type="submit" class="button">Lưu nguyên liệu</button>
                                 <button id="ing-cancel-btn" type="button" class="button button-secondary" hidden>Hủy sửa</button>
@@ -288,6 +304,7 @@
                                     <th>Đạm (g)</th>
                                     <th>Béo (g)</th>
                                     <th>Bột đường (g)</th>
+                                    <th>Khai báo dị nguyên</th>
                                     <th>Tồn hiện tại (g)</th>
                                     <th>Thao tác</th>
                                 </tr>

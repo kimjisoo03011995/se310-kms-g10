@@ -63,16 +63,7 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
         {
             stockStats.TryGetValue(x.Id, out var stat);
             var stock = stat is null ? 0m : Math.Round(stat.StockGrams, 3, MidpointRounding.AwayFromZero);
-            return new IngredientSummary(
-                Id: x.Id,
-                Name: x.Name,
-                EnergyKcalPer100G: x.EnergyKcalPer100G,
-                ProteinGramsPer100G: x.ProteinGramsPer100G,
-                FatGramsPer100G: x.FatGramsPer100G,
-                CarbohydrateGramsPer100G: x.CarbohydrateGramsPer100G,
-                CurrentStockGrams: stock,
-                MovementCount: stat?.Count ?? 0,
-                LastMovementAtUtc: stat?.LastAtUtc);
+            return MapIngredientSummary(x, stock, stat?.Count ?? 0, stat?.LastAtUtc);
         }).ToList();
     }
 
@@ -83,11 +74,13 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
         decimal proteinGramsPer100G,
         decimal fatGramsPer100G,
         decimal carbohydrateGramsPer100G,
+        string? declaredAllergens = null,
         CancellationToken ct = default)
     {
         await scope.RequireHealthOrManagement(actor, ct);
         var cleanName = CareScope.Text(name, 120, "Tên nguyên liệu");
         ValidateIngredientNutrition(energyKcalPer100G, proteinGramsPer100G, fatGramsPer100G, carbohydrateGramsPer100G);
+        var normalizedAllergens = AllergenCatalog.NormalizeDeclaredAllergens(declaredAllergens);
 
         var existingNames = await db.Ingredients.AsNoTracking()
             .Select(x => x.Name)
@@ -102,7 +95,8 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
             EnergyKcalPer100G = Math.Round(energyKcalPer100G, 3, MidpointRounding.AwayFromZero),
             ProteinGramsPer100G = Math.Round(proteinGramsPer100G, 3, MidpointRounding.AwayFromZero),
             FatGramsPer100G = Math.Round(fatGramsPer100G, 3, MidpointRounding.AwayFromZero),
-            CarbohydrateGramsPer100G = Math.Round(carbohydrateGramsPer100G, 3, MidpointRounding.AwayFromZero)
+            CarbohydrateGramsPer100G = Math.Round(carbohydrateGramsPer100G, 3, MidpointRounding.AwayFromZero),
+            DeclaredAllergens = normalizedAllergens
         };
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -121,16 +115,7 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        return new IngredientSummary(
-            Id: ingredient.Id,
-            Name: ingredient.Name,
-            EnergyKcalPer100G: ingredient.EnergyKcalPer100G,
-            ProteinGramsPer100G: ingredient.ProteinGramsPer100G,
-            FatGramsPer100G: ingredient.FatGramsPer100G,
-            CarbohydrateGramsPer100G: ingredient.CarbohydrateGramsPer100G,
-            CurrentStockGrams: 0m,
-            MovementCount: 0,
-            LastMovementAtUtc: null);
+        return MapIngredientSummary(ingredient, 0m, 0, null);
     }
 
     public async Task<IngredientSummary> UpdateIngredientAsync(
@@ -141,11 +126,13 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
         decimal proteinGramsPer100G,
         decimal fatGramsPer100G,
         decimal carbohydrateGramsPer100G,
+        string? declaredAllergens = null,
         CancellationToken ct = default)
     {
         await scope.RequireHealthOrManagement(actor, ct);
         var cleanName = CareScope.Text(name, 120, "Tên nguyên liệu");
         ValidateIngredientNutrition(energyKcalPer100G, proteinGramsPer100G, fatGramsPer100G, carbohydrateGramsPer100G);
+        var normalizedAllergens = AllergenCatalog.NormalizeDeclaredAllergens(declaredAllergens);
 
         var now = scope.UtcNow;
         await using var tx = await scope.LockIngredient(ingredientId, ct);
@@ -163,6 +150,7 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
         ingredient.ProteinGramsPer100G = Math.Round(proteinGramsPer100G, 3, MidpointRounding.AwayFromZero);
         ingredient.FatGramsPer100G = Math.Round(fatGramsPer100G, 3, MidpointRounding.AwayFromZero);
         ingredient.CarbohydrateGramsPer100G = Math.Round(carbohydrateGramsPer100G, 3, MidpointRounding.AwayFromZero);
+        ingredient.DeclaredAllergens = normalizedAllergens;
 
         scope.Audit(actor, AuditActionIngredientUpdate, "Ingredient",
             ingredient.Id.ToString(CultureInfo.InvariantCulture), "Succeeded", now);
@@ -188,16 +176,11 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
 
         await tx.CommitAsync(ct);
 
-        return new IngredientSummary(
-            Id: ingredient.Id,
-            Name: ingredient.Name,
-            EnergyKcalPer100G: ingredient.EnergyKcalPer100G,
-            ProteinGramsPer100G: ingredient.ProteinGramsPer100G,
-            FatGramsPer100G: ingredient.FatGramsPer100G,
-            CarbohydrateGramsPer100G: ingredient.CarbohydrateGramsPer100G,
-            CurrentStockGrams: stat is null ? 0m : Math.Round(stat.StockGrams, 3, MidpointRounding.AwayFromZero),
-            MovementCount: stat?.Count ?? 0,
-            LastMovementAtUtc: stat?.LastAtUtc);
+        return MapIngredientSummary(
+            ingredient,
+            stat is null ? 0m : Math.Round(stat.StockGrams, 3, MidpointRounding.AwayFromZero),
+            stat?.Count ?? 0,
+            stat?.LastAtUtc);
     }
 
     /// <summary>
@@ -306,16 +289,11 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
             .Take(safeLimit)
             .ToListAsync(ct);
 
-        var summary = new IngredientSummary(
-            Id: ingredient.Id,
-            Name: ingredient.Name,
-            EnergyKcalPer100G: ingredient.EnergyKcalPer100G,
-            ProteinGramsPer100G: ingredient.ProteinGramsPer100G,
-            FatGramsPer100G: ingredient.FatGramsPer100G,
-            CarbohydrateGramsPer100G: ingredient.CarbohydrateGramsPer100G,
-            CurrentStockGrams: stat is null ? 0m : Math.Round(stat.StockGrams, 3, MidpointRounding.AwayFromZero),
-            MovementCount: stat?.Count ?? 0,
-            LastMovementAtUtc: stat?.LastAtUtc);
+        var summary = MapIngredientSummary(
+            ingredient,
+            stat is null ? 0m : Math.Round(stat.StockGrams, 3, MidpointRounding.AwayFromZero),
+            stat?.Count ?? 0,
+            stat?.LastAtUtc);
 
         return new IngredientMovementHistory(summary, movements);
     }
@@ -499,6 +477,26 @@ public sealed class NutritionService(KmsDbContext db, CareScope scope)
             .OrderByDescending(x => x.EffectiveFrom)
             .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(ct);
+
+    private static IngredientSummary MapIngredientSummary(
+        Ingredient x, decimal currentStockGrams, int movementCount, DateTime? lastMovementAtUtc)
+    {
+        var status = AllergenCatalog.GetDeclarationStatus(x.DeclaredAllergens);
+        return new IngredientSummary(
+            Id: x.Id,
+            Name: x.Name,
+            EnergyKcalPer100G: x.EnergyKcalPer100G,
+            ProteinGramsPer100G: x.ProteinGramsPer100G,
+            FatGramsPer100G: x.FatGramsPer100G,
+            CarbohydrateGramsPer100G: x.CarbohydrateGramsPer100G,
+            DeclaredAllergens: x.DeclaredAllergens,
+            AllergenStatus: status,
+            AllergenStatusLabel: AllergenCatalog.DescribeDeclarationStatus(status),
+            DeclaredAllergenLabels: AllergenCatalog.DescribeDeclaredAllergens(x.DeclaredAllergens),
+            CurrentStockGrams: currentStockGrams,
+            MovementCount: movementCount,
+            LastMovementAtUtc: lastMovementAtUtc);
+    }
 
     private static NutritionTargetSummary MapTarget(NutritionTarget row, AgeGroup group, bool isActive) =>
         new(
