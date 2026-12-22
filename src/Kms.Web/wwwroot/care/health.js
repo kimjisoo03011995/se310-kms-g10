@@ -8,7 +8,7 @@
         profile: null,
         studentAlerts: null,
         chart: null,
-        activeIndicator: "WeightForAge",
+        activeSeriesKey: "WeightForAge",
         chartInstance: null,
         alertQueue: null
     };
@@ -275,11 +275,19 @@
         state.studentAlerts = alerts;
         state.chart = chart;
 
-        // Pick sensible default indicator based on child's age if current tab doesn't fit
-        if (state.activeIndicator === "WeightForHeight" && chart.currentAge.completedMonths >= 61) {
-            state.activeIndicator = "BodyMassIndexForAge";
-        } else if (state.activeIndicator === "BodyMassIndexForAge" && chart.currentAge.completedMonths <= 60) {
-            state.activeIndicator = "WeightForHeight";
+        // Pick sensible default series tab based on child's age if current tab doesn't fit and has no points
+        const currentSeries = chart.series.find((s) => s.seriesKey === state.activeSeriesKey);
+        const currentSeriesHasPoints = Boolean(currentSeries?.dataPoints?.length);
+        if (!currentSeriesHasPoints) {
+            if ((state.activeSeriesKey === "WeightForLength" || state.activeSeriesKey === "WeightForHeight") && chart.currentAge.completedMonths >= 61) {
+                state.activeSeriesKey = "BodyMassIndexForAge";
+            } else if (state.activeSeriesKey === "BodyMassIndexForAge" && chart.currentAge.completedMonths <= 60) {
+                state.activeSeriesKey = chart.currentAge.completedMonths < 24 ? "WeightForLength" : "WeightForHeight";
+            } else if (state.activeSeriesKey === "WeightForLength" && chart.currentAge.completedMonths >= 24 && chart.currentAge.completedMonths <= 60) {
+                state.activeSeriesKey = "WeightForHeight";
+            } else if (state.activeSeriesKey === "WeightForHeight" && chart.currentAge.completedMonths < 24) {
+                state.activeSeriesKey = "WeightForLength";
+            }
         }
 
         renderStudentBanner();
@@ -310,8 +318,10 @@
         badges.push(`<span class="badge badge-who">Chuẩn áp dụng: ${escapeHtml(chart.activeReferenceVersion)}</span>`);
         if (chart.currentAge.completedMonths >= 61) {
             badges.push(`<span class="badge badge-who">Đánh giá: WFA · HFA · BMI/Tuổi</span>`);
+        } else if (chart.currentAge.completedMonths < 24) {
+            badges.push(`<span class="badge badge-who">Đánh giá: WFA · HFA · WFL (&lt;24t)</span>`);
         } else {
-            badges.push(`<span class="badge badge-who">Đánh giá: WFA · HFA · WFH</span>`);
+            badges.push(`<span class="badge badge-who">Đánh giá: WFA · HFA · WFH (24–60t)</span>`);
         }
         if (p.allergies.length > 0) {
             badges.push(`<span class="badge badge-warn">⚠ ${p.allergies.length} dị ứng</span>`);
@@ -347,21 +357,23 @@
 
         // Update tab active states
         document.querySelectorAll("#indicator-tabs .tab-button").forEach((btn) => {
-            btn.setAttribute("aria-selected", btn.dataset.indicator === state.activeIndicator ? "true" : "false");
+            btn.setAttribute("aria-selected", btn.dataset.seriesKey === state.activeSeriesKey ? "true" : "false");
         });
 
-        const series = chartData.series.find((s) => s.indicator === state.activeIndicator) || chartData.series[0];
+        const series = chartData.series.find((s) => s.seriesKey === state.activeSeriesKey) || chartData.series[0];
         if (!series) return;
 
         const sourcesText = series.referenceSources.length > 0
             ? series.referenceSources.map((v) => `<span class="badge badge-who">${escapeHtml(v)}</span>`).join(" ")
             : `<span class="badge badge-danger">Chưa nạp dữ liệu chuẩn WHO</span>`;
 
-        const transitionAlert = chartData.currentAge.completedMonths >= 61 && series.indicator === "WeightForHeight"
-            ? `<div style="margin-top:.35rem"><strong>Lưu ý mốc 60–61 tháng:</strong> Trẻ đã đạt ${chartData.currentAge.completedMonths} tháng tuổi. Từ mốc 61 tháng, bộ chuẩn WHO-2007 không dùng WFH mà chuyển sang <strong>BMI theo tuổi (BMI-for-Age)</strong>.</div>`
-            : chartData.currentAge.completedMonths >= 61 && series.indicator === "BodyMassIndexForAge"
+        const transitionAlert = chartData.currentAge.completedMonths >= 61 && (series.seriesKey === "WeightForHeight" || series.seriesKey === "WeightForLength")
+            ? `<div style="margin-top:.35rem"><strong>Lưu ý mốc 60–61 tháng:</strong> Trẻ đã đạt ${chartData.currentAge.completedMonths} tháng tuổi. Từ mốc 61 tháng, bộ chuẩn WHO-2007 không dùng WFL/WFH mà chuyển sang <strong>BMI theo tuổi (BMI-for-Age)</strong>.</div>`
+            : chartData.currentAge.completedMonths >= 61 && series.seriesKey === "BodyMassIndexForAge"
                 ? `<div style="margin-top:.35rem"><strong>Chuyển đổi chuẩn WHO-2007:</strong> Trẻ từ 61 tháng tuổi dùng chỉ số BMI theo tuổi thay thế cho WFH của WHO-2006.</div>`
-                : "";
+                : (series.seriesKey === "WeightForLength" || series.seriesKey === "WeightForHeight")
+                    ? `<div style="margin-top:.35rem"><strong>Tách chuẩn theo mốc 24 tháng:</strong> Các lần đo &lt; 24 tháng nằm trên tab <strong>WFL (WHO-2006-WFL)</strong>; các lần đo 24–60 tháng nằm trên tab <strong>WFH (WHO-2006)</strong> để đường cong khớp tuyệt đối với Z-score.</div>`
+                    : "";
 
         $("chart-reference-callout").innerHTML = `
             <div><strong>Nguồn tham chiếu:</strong> ${sourcesText} &nbsp;|&nbsp; <strong>Trục hoành:</strong> ${escapeHtml(series.axisUnit)} &nbsp;|&nbsp; <strong>Đơn vị đo:</strong> ${escapeHtml(series.measurementUnit)}</div>
@@ -415,7 +427,17 @@
             fill: false
         });
 
-        const studentPoints = (series.dataPoints || []).map((pt) => ({
+        const allowedVersions = new Set((series.referenceSources || []).map((v) => String(v).toUpperCase()));
+        const isStatureSeries = series.seriesKey === "WeightForLength" || series.seriesKey === "WeightForHeight";
+        const plottablePoints = (series.dataPoints || []).filter((pt) => {
+            if (pt.status === "NotApplicable") return false;
+            if (isStatureSeries && allowedVersions.size > 0 && pt.referenceVersion) {
+                return allowedVersions.has(String(pt.referenceVersion).toUpperCase());
+            }
+            return true;
+        });
+
+        const studentPoints = plottablePoints.map((pt) => ({
             x: Number(pt.axisDisplayValue),
             y: Number(pt.measuredValue),
             meta: pt
@@ -450,9 +472,11 @@
             }
         ];
 
-        const axisLabelX = series.axis === "StatureInMillimeters"
-            ? "Chiều cao / Chiều dài chuẩn hóa (cm)"
-            : "Tuổi tròn (tháng)";
+        const axisLabelX = series.seriesKey === "WeightForLength"
+            ? "Chiều dài nằm chuẩn hóa (cm)"
+            : series.seriesKey === "WeightForHeight"
+                ? "Chiều cao đứng chuẩn hóa (cm)"
+                : "Tuổi tròn (tháng)";
         const axisLabelY = `${series.indicatorLabel} (${series.measurementUnit})`;
 
         state.chartInstance = new window.Chart(canvas.getContext("2d"), {
@@ -871,9 +895,9 @@
     });
 
     $("indicator-tabs").addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-indicator]");
+        const btn = e.target.closest("[data-series-key]");
         if (!btn) return;
-        state.activeIndicator = btn.dataset.indicator;
+        state.activeSeriesKey = btn.dataset.seriesKey;
         renderGrowthChart();
     });
 

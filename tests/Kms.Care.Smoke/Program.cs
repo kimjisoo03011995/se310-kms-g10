@@ -122,7 +122,7 @@ var ageGroupChoi = new AgeGroup { Code = "CCHOI", Name = "Chồi Smoke", Minimum
 var ageGroupLa = new AgeGroup { Code = "CLA", Name = "Lá Care Test", MinimumCompletedMonths = 60, MaximumCompletedMonths = 72, CapacityLimit = 20 };
 
 long roomAId = 0, roomA2Id = 0, roomBId = 0;
-long studentAId = 0, studentA2Id = 0, studentBId = 0;
+long studentAId = 0, studentA2Id = 0, studentBId = 0, studentCId = 0;
 GrowthReference? temporarilyRemovedRef = null;
 var createdIngredientIds = new List<long>();
 var createdTargetIds = new List<long>();
@@ -348,9 +348,9 @@ try
 
     // 7. Growth Chart verification
     var chartB = await health.GetStudentGrowthChartAsync(guardianB.Id, studentB.Id);
-    Check(chartB.HasTransition60To61 && chartB.Series.Count == 4,
-        "Student B chart should flag 60-61 transition and return 4 indicator series.");
-    var wfaSeries = chartB.Series.Single(x => x.Indicator == GrowthIndicator.WeightForAge);
+    Check(chartB.HasTransition60To61 && chartB.Series.Count == 5,
+        "Student B chart should flag 60-61 transition and return 5 indicator series (WFA, HFA, WFL, WFH, BMI).");
+    var wfaSeries = chartB.Series.Single(x => x.SeriesKey == HealthService.SeriesKeyWeightForAge);
     Check(wfaSeries.ReferenceSources.Contains(WhoGrowthReferenceCatalog.Who2006Version) &&
           wfaSeries.ReferenceSources.Contains(WhoGrowthReferenceCatalog.Who2007Version),
         "WFA chart series must list both WHO-2006 and WHO-2007 reference sources.");
@@ -361,6 +361,71 @@ try
           wfaSeries.DataPoints[0].ReferenceVersion == WhoGrowthReferenceCatalog.Who2006Version &&
           wfaSeries.DataPoints[1].ReferenceVersion == WhoGrowthReferenceCatalog.Who2007Version,
         "WFA data points must include both 60m WHO-2006 and 61m WHO-2007 measurements.");
+    var wflSeriesB = chartB.Series.Single(x => x.SeriesKey == HealthService.SeriesKeyWeightForLength);
+    var wfhSeriesB = chartB.Series.Single(x => x.SeriesKey == HealthService.SeriesKeyWeightForHeight);
+    var bmiSeries = chartB.Series.Single(x => x.SeriesKey == HealthService.SeriesKeyBodyMassIndexForAge);
+    Check(wflSeriesB.DataPoints.Count == 0 && wfhSeriesB.DataPoints.Count == 1 && bmiSeries.DataPoints.Count == 1,
+        "For 60m/61m child, WFL should have 0 points, WFH should contain 60m point, and BMI-for-Age should contain 61m point.");
+
+    // 7b. Cross-24-month WFL/WFH chart pairing test (25m child with recumbent measurement at 23m AND standing measurement at 25m)
+    var studentC = new Student { Code = "HS2026CARE04", FullName = "Bé Chi 25m Care Smoke", DateOfBirth = day.AddMonths(-25), Sex = ChildSex.Male };
+    db.Students.Add(studentC);
+    await Flush();
+    studentCId = studentC.Id;
+
+    // Use 12.1 kg at 87.0 cm for both: WHO-2006-WFL median is 11.9916 kg (Z > 0), while WHO-2006 WFH median is 12.1645 kg (Z < 0).
+    // Plotting the 23m point on the WFH curve would contradict its positive Z-score; splitting WFL and WFH guarantees visual & Z-score agreement.
+    var m23Eval = await health.RecordGrowth(healthStaff.Id, studentC.Id, studentC.DateOfBirth.AddMonths(23), 12.1m, 87.0m, StatureMethod.RecumbentLength);
+    var m25Eval = await health.RecordGrowth(healthStaff.Id, studentC.Id, day, 12.1m, 87.0m, StatureMethod.StandingHeight);
+    var m23Wfl = m23Eval.Assessments.Single(x => x.Indicator == GrowthIndicator.WeightForHeight);
+    var m25Wfh = m25Eval.Assessments.Single(x => x.Indicator == GrowthIndicator.WeightForHeight);
+    Check(m23Wfl.ReferenceVersion == WhoGrowthReferenceCatalog.Who2006WflVersion && m23Wfl.ZScore > 0m,
+        $"23m measurement must be scored with WHO-2006-WFL (Z > 0), got {m23Wfl.ReferenceVersion} Z={m23Wfl.ZScore}.");
+    Check(m25Wfh.ReferenceVersion == WhoGrowthReferenceCatalog.Who2006Version && m25Wfh.ZScore < 0m,
+        $"25m measurement must be scored with WHO-2006 WFH (Z < 0), got {m25Wfh.ReferenceVersion} Z={m25Wfh.ZScore}.");
+
+    var chartC = await health.GetStudentGrowthChartAsync(healthStaff.Id, studentC.Id);
+    var wflSeriesC = chartC.Series.Single(x => x.SeriesKey == HealthService.SeriesKeyWeightForLength);
+    var wfhSeriesC = chartC.Series.Single(x => x.SeriesKey == HealthService.SeriesKeyWeightForHeight);
+
+    Check(wflSeriesC.ReferenceSources.SequenceEqual([WhoGrowthReferenceCatalog.Who2006WflVersion]) &&
+          wflSeriesC.CurvePoints.Count > 0 &&
+          wflSeriesC.CurvePoints.All(c => c.ReferenceVersion == WhoGrowthReferenceCatalog.Who2006WflVersion),
+        "WFL series curves must come exclusively from WHO-2006-WFL.");
+    Check(wflSeriesC.DataPoints.Count == 1 &&
+          wflSeriesC.DataPoints[0].GrowthRecordId == m23Eval.GrowthRecordId &&
+          wflSeriesC.DataPoints[0].Age.CompletedMonths == 23 &&
+          wflSeriesC.DataPoints[0].ReferenceVersion == WhoGrowthReferenceCatalog.Who2006WflVersion &&
+          wflSeriesC.DataPoints[0].ZScore == m23Wfl.ZScore,
+        "WFL series must contain ONLY the 23m measurement paired with its WHO-2006-WFL Z-score.");
+    var wflCurve870 = wflSeriesC.CurvePoints.Single(c => c.AxisValue == 870);
+    Check(Math.Sign(wflSeriesC.DataPoints[0].MeasuredValue - wflCurve870.Sd0) == Math.Sign(wflSeriesC.DataPoints[0].ZScore!.Value),
+        $"23m point position relative to WFL 0SD ({wflCurve870.Sd0}) must match Z-score sign ({wflSeriesC.DataPoints[0].ZScore}).");
+
+    Check(wfhSeriesC.ReferenceSources.SequenceEqual([WhoGrowthReferenceCatalog.Who2006Version]) &&
+          wfhSeriesC.CurvePoints.Count > 0 &&
+          wfhSeriesC.CurvePoints.All(c => c.ReferenceVersion == WhoGrowthReferenceCatalog.Who2006Version),
+        "WFH series curves must come exclusively from WHO-2006.");
+    Check(wfhSeriesC.DataPoints.Count == 1 &&
+          wfhSeriesC.DataPoints[0].GrowthRecordId == m25Eval.GrowthRecordId &&
+          wfhSeriesC.DataPoints[0].Age.CompletedMonths == 25 &&
+          wfhSeriesC.DataPoints[0].ReferenceVersion == WhoGrowthReferenceCatalog.Who2006Version &&
+          wfhSeriesC.DataPoints[0].ZScore == m25Wfh.ZScore,
+        "WFH series must contain ONLY the 25m measurement paired with its WHO-2006 Z-score.");
+    var wfhCurve870 = wfhSeriesC.CurvePoints.Single(c => c.AxisValue == 870);
+    Check(Math.Sign(wfhSeriesC.DataPoints[0].MeasuredValue - wfhCurve870.Sd0) == Math.Sign(wfhSeriesC.DataPoints[0].ZScore!.Value),
+        $"25m point position relative to WFH 0SD ({wfhCurve870.Sd0}) must match Z-score sign ({wfhSeriesC.DataPoints[0].ZScore}).");
+
+    // Also confirm Student A (36m child with 18m WFL and 36m WFH records) splits WFL vs WFH cleanly
+    var chartA = await health.GetStudentGrowthChartAsync(guardianA.Id, studentA.Id);
+    var wflSeriesA = chartA.Series.Single(x => x.SeriesKey == HealthService.SeriesKeyWeightForLength);
+    var wfhSeriesA = chartA.Series.Single(x => x.SeriesKey == HealthService.SeriesKeyWeightForHeight);
+    Check(wflSeriesA.DataPoints.Count == 1 && wflSeriesA.DataPoints[0].Age.CompletedMonths == 18 &&
+          wflSeriesA.DataPoints.All(p => p.ReferenceVersion == WhoGrowthReferenceCatalog.Who2006WflVersion),
+        "Student A WFL series must contain only the 18m WHO-2006-WFL measurement.");
+    Check(wfhSeriesA.DataPoints.Count >= 1 &&
+          wfhSeriesA.DataPoints.All(p => p.Age.CompletedMonths >= 24 && p.ReferenceVersion == WhoGrowthReferenceCatalog.Who2006Version),
+        "Student A WFH series must contain only >=24m WHO-2006 measurements.");
 
     // 8. Alert queue & health staff verification
     var pendingQueue = await health.GetPendingGrowthAlertsAsync(healthStaff.Id, includeVerified: false);
@@ -724,7 +789,7 @@ finally
         await db.Ingredients.Where(x => createdIngredientIds.Contains(x.Id)).ExecuteDeleteAsync();
     }
 
-    var studentIds = new[] { studentAId, studentA2Id, studentBId }.Where(id => id > 0).ToArray();
+    var studentIds = new[] { studentAId, studentA2Id, studentBId, studentCId }.Where(id => id > 0).ToArray();
     var userIds = new[] { healthStaff.Id, principal.Id, teacherA.Id, teacherB.Id, guardianA.Id, guardianB.Id, outsider.Id }
         .Where(id => id > 0).ToArray();
     var roomIds = new[] { roomAId, roomA2Id, roomBId }.Where(id => id > 0).ToArray();
