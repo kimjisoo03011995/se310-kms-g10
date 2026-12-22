@@ -61,7 +61,7 @@ if (app.Configuration.GetValue<bool>("Setup:SeedWho"))
 {
     await using var whoScope = app.Services.CreateAsyncScope();
     var seeded = await whoScope.ServiceProvider.GetRequiredService<WhoGrowthSeeder>().SeedAsync();
-    Console.WriteLine($"WHO growth references ready: inserted={seeded.InsertedCount}, existing={seeded.ExistingCount}, total={seeded.TotalCatalogCount}.");
+    Console.WriteLine($"WHO growth references ready: inserted={seeded.InsertedCount}, updated={seeded.UpdatedCount}, existing={seeded.ExistingCount}, total={seeded.TotalCatalogCount}.");
     return;
 }
 app.UseStaticFiles();
