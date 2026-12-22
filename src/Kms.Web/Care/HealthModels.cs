@@ -128,6 +128,7 @@ public sealed record GrowthChartDataPoint(
     string? StatusNote);
 
 public sealed record GrowthChartIndicatorSeries(
+    string SeriesKey,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] GrowthIndicator Indicator,
     string IndicatorLabel,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] GrowthReferenceAxis Axis,

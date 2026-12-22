@@ -13,6 +13,12 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
     public const string StatusOutOfReferenceRange = "OutOfReferenceRange";
     public const string StatusMissingReference = "MissingReference";
 
+    public const string SeriesKeyWeightForAge = "WeightForAge";
+    public const string SeriesKeyHeightForAge = "HeightForAge";
+    public const string SeriesKeyWeightForLength = "WeightForLength";
+    public const string SeriesKeyWeightForHeight = "WeightForHeight";
+    public const string SeriesKeyBodyMassIndexForAge = "BodyMassIndexForAge";
+
     public const string VerificationOutcomeVerified = "Verified";
     public const string VerificationOutcomeResolved = "Resolved";
     public const string VerificationOutcomeFalsePositive = "FalsePositive";
@@ -622,19 +628,37 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
             .GroupBy(x => x.Indicator)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        var seriesList = new List<GrowthChartIndicatorSeries>(selectedIndicators.Length);
+        var seriesSpecs = new List<(string SeriesKey, GrowthIndicator Indicator, string Label, string? RequiredVersion)>();
         foreach (var ind in selectedIndicators)
         {
+            if (ind == GrowthIndicator.WeightForHeight)
+            {
+                seriesSpecs.Add((SeriesKeyWeightForLength, GrowthIndicator.WeightForHeight, "Cân nặng theo chiều dài (WFL · 0–23 tháng)", WhoGrowthReferenceCatalog.Who2006WflVersion));
+                seriesSpecs.Add((SeriesKeyWeightForHeight, GrowthIndicator.WeightForHeight, "Cân nặng theo chiều cao (WFH · 24–60 tháng)", WhoGrowthReferenceCatalog.Who2006Version));
+            }
+            else
+            {
+                var key = ind switch
+                {
+                    GrowthIndicator.WeightForAge => SeriesKeyWeightForAge,
+                    GrowthIndicator.HeightForAge => SeriesKeyHeightForAge,
+                    GrowthIndicator.BodyMassIndexForAge => SeriesKeyBodyMassIndexForAge,
+                    _ => ind.ToString()
+                };
+                seriesSpecs.Add((key, ind, DescribeIndicator(ind), null));
+            }
+        }
+
+        var seriesList = new List<GrowthChartIndicatorSeries>(seriesSpecs.Count);
+        foreach (var (seriesKey, ind, seriesLabel, requiredVersion) in seriesSpecs)
+        {
             var rawRefs = refsByIndicator.TryGetValue(ind, out var rList) ? rList : [];
-            var wfhCurveVersion = currentAge.CompletedMonths < 24
-                ? WhoGrowthReferenceCatalog.Who2006WflVersion
-                : WhoGrowthReferenceCatalog.Who2006Version;
             var filteredRefs = ind switch
             {
                 GrowthIndicator.WeightForAge or GrowthIndicator.HeightForAge =>
                     rawRefs.Where(x => x.Axis == GrowthReferenceAxis.AgeInMonths && x.AxisValue <= ageChartUpperMonth).ToList(),
                 GrowthIndicator.WeightForHeight =>
-                    rawRefs.Where(x => x.Version == wfhCurveVersion && x.Axis == GrowthReferenceAxis.StatureInMillimeters).ToList(),
+                    rawRefs.Where(x => x.Version == requiredVersion && x.Axis == GrowthReferenceAxis.StatureInMillimeters).ToList(),
                 GrowthIndicator.BodyMassIndexForAge =>
                     rawRefs.Where(x => x.Version == WhoGrowthReferenceCatalog.Who2007Version && x.Axis == GrowthReferenceAxis.AgeInMonths && x.AxisValue <= Math.Max(78, ageChartUpperMonth)).ToList(),
                 _ => rawRefs
@@ -696,12 +720,12 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
                 {
                     // Skip plotting points on an indicator that does not apply to that age bracket,
                     // except when the user explicitly queried a single indicator so they can see the transition note.
-                    if (!indicator.HasValue)
+                    if (!indicator.HasValue || (ind == GrowthIndicator.WeightForHeight && seriesKey != SeriesKeyWeightForHeight))
                         continue;
 
                     var naReason = ind == GrowthIndicator.WeightForHeight
-                        ? "WFH chỉ áp dụng theo WHO-2006 (0–60 tháng); từ 61 tháng chuyển sang BMI theo tuổi (WHO-2007)."
-                        : "BMI theo tuổi dùng thay WFH từ 61 tháng theo WHO-2007; giai đoạn 0–60 tháng dùng WFH (WHO-2006).";
+                        ? "WFL/WFH chỉ áp dụng theo WHO-2006 (0–60 tháng); từ 61 tháng chuyển sang BMI theo tuổi (WHO-2007)."
+                        : "BMI theo tuổi dùng thay WFH từ 61 tháng theo WHO-2007; giai đoạn 0–60 tháng dùng WFL/WFH (WHO-2006).";
                     dataPoints.Add(new GrowthChartDataPoint(
                         GrowthRecordId: item.Row.Id,
                         MeasuredOn: item.Row.MeasuredOn,
@@ -722,6 +746,17 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
                         Status: StatusNotApplicable,
                         StatusNote: naReason));
                     continue;
+                }
+
+                // Pair WFL (< 24 months, WHO-2006-WFL) and WFH (24–60 months, WHO-2006) points strictly
+                // with the matching reference curve version used to calculate their Z-scores.
+                if (requiredVersion is not null)
+                {
+                    var pointVersion = item.Assessments.TryGetValue(ind, out var assessedForVersion)
+                        ? assessedForVersion.ReferenceVersion
+                        : WhoGrowthReferenceCatalog.SelectVersionForIndicator(item.Age.CompletedMonths, ind);
+                    if (!string.Equals(pointVersion, requiredVersion, StringComparison.OrdinalIgnoreCase))
+                        continue;
                 }
 
                 if (item.Assessments.TryGetValue(ind, out var detail))
@@ -777,10 +812,11 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
                 }
             }
 
-            var refNote = BuildSeriesReferenceNote(ind, referenceSources, curvePoints.Count > 0);
+            var refNote = BuildSeriesReferenceNote(seriesKey, ind, referenceSources, curvePoints.Count > 0);
             seriesList.Add(new GrowthChartIndicatorSeries(
+                SeriesKey: seriesKey,
                 Indicator: ind,
-                IndicatorLabel: DescribeIndicator(ind),
+                IndicatorLabel: seriesLabel,
                 Axis: axis,
                 AxisUnit: axisUnit,
                 MeasurementUnit: measurementUnit,
@@ -1975,17 +2011,19 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
     }
 
     private static string BuildSeriesReferenceNote(
-        GrowthIndicator indicator, IReadOnlyList<string> referenceSources, bool hasCurveData)
+        string seriesKey, GrowthIndicator indicator, IReadOnlyList<string> referenceSources, bool hasCurveData)
     {
-        var baseNote = indicator switch
+        var baseNote = (seriesKey, indicator) switch
         {
-            GrowthIndicator.WeightForAge =>
+            (_, GrowthIndicator.WeightForAge) =>
                 "Nguồn chuẩn: WHO-2006 (0–60 tháng) nối tiếp WHO-2007 (từ 61 tháng) theo tuổi tròn (tháng).",
-            GrowthIndicator.HeightForAge =>
+            (_, GrowthIndicator.HeightForAge) =>
                 "Nguồn chuẩn: WHO-2006 (0–23 tháng chiều dài nằm, 24–60 tháng chiều cao đứng, quy đổi ±0.7 cm khi khác phương pháp) nối tiếp WHO-2007 (từ 61 tháng).",
-            GrowthIndicator.WeightForHeight =>
-                "Nguồn chuẩn: WHO-2006-WFL (0–23 tháng, chiều dài nằm 45.0–110.0 cm) và WHO-2006 WFH (24–60 tháng, chiều cao đứng 65.0–120.0 cm). Từ 61 tháng chuyển sang biểu đồ BMI theo tuổi (WHO-2007).",
-            GrowthIndicator.BodyMassIndexForAge =>
+            (SeriesKeyWeightForLength, GrowthIndicator.WeightForHeight) =>
+                "Nguồn chuẩn: WHO-2006-WFL (0–23 tháng, chiều dài nằm chuẩn hóa 45.0–110.0 cm). Biểu đồ này chỉ hiển thị các lần đo < 24 tháng được chấm theo chuẩn WFL.",
+            (SeriesKeyWeightForHeight, GrowthIndicator.WeightForHeight) =>
+                "Nguồn chuẩn: WHO-2006 WFH (24–60 tháng, chiều cao đứng chuẩn hóa 65.0–120.0 cm). Biểu đồ này chỉ hiển thị các lần đo 24–60 tháng được chấm theo chuẩn WFH; từ 61 tháng chuyển sang BMI theo tuổi (WHO-2007).",
+            (_, GrowthIndicator.BodyMassIndexForAge) =>
                 "Nguồn chuẩn: WHO-2007 (áp dụng từ 61 tháng trở lên, thay thế WFH khi chuyển tiếp qua mốc 60–61 tháng).",
             _ => string.Empty
         };
