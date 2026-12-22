@@ -1,0 +1,269 @@
+.workspace-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+}
+
+.tab-panel {
+    display: grid;
+    gap: 1rem;
+}
+
+.full-span {
+    flex: 1 0 100%;
+}
+
+.menu-header-card > h2,
+#menu-avg-title,
+#ing-form-title,
+#active-targets-title {
+    /* keep default panel header style, highlight main section headers */
+}
+
+#menu-selector-title,
+#portions-title {
+    background: var(--accent);
+    color: #fff;
+}
+
+.allergy-panel {
+    margin-top: .85rem;
+    padding: .75rem .9rem;
+    border-radius: var(--radius);
+    border: 1px solid #c3e2c3;
+    background: #f2faf2;
+    color: #245725;
+}
+
+.allergy-panel[data-has-warning="true"] {
+    border-color: #efc5c3;
+    background: #fff2f0;
+    color: #8a201b;
+}
+
+.allergy-warning-list {
+    margin: .5rem 0 0;
+    padding-left: 1.15rem;
+    display: grid;
+    gap: .45rem;
+}
+
+.metric-cards {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .75rem;
+}
+
+.metric-card {
+    padding: .75rem .85rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fcfcfc;
+    display: grid;
+    gap: .3rem;
+}
+
+.metric-card[data-status="InRange"] {
+    border-color: #b7ddb7;
+    background: #f3fbf3;
+}
+
+.metric-card[data-status="BelowMin"] {
+    border-color: #edc984;
+    background: #fff9eb;
+}
+
+.metric-card[data-status="AboveMax"] {
+    border-color: #eab3b0;
+    background: #fff1f0;
+}
+
+.metric-card .metric-label {
+    color: var(--muted);
+    font-size: .88rem;
+    font-weight: 700;
+}
+
+.metric-card .metric-value {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.metric-card .metric-target {
+    font-size: .85rem;
+    color: var(--muted);
+}
+
+/* Table cell highlights for out-of-range nutrition values */
+.cell-in-range {
+    background: #f4fbf4;
+}
+
+.cell-below-min {
+    background: #fff7e2;
+    color: #7c4d08;
+    font-weight: 600;
+}
+
+.cell-above-max {
+    background: #ffecea;
+    color: #8f1f19;
+    font-weight: 600;
+}
+
+.cell-sub {
+    display: block;
+    font-size: .82rem;
+    font-weight: 400;
+    color: var(--muted);
+    margin-top: .15rem;
+}
+
+.portion-editor {
+    display: grid;
+    gap: .75rem;
+}
+
+.ingredient-builder {
+    display: grid;
+    gap: .5rem;
+    padding: .75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fff;
+}
+
+.builder-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    flex-wrap: wrap;
+}
+
+.ingredient-rows {
+    display: grid;
+    gap: .45rem;
+}
+
+.ingredient-row {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) minmax(8rem, 10rem) auto;
+    gap: .5rem;
+    align-items: center;
+}
+
+.live-preview {
+    padding: .5rem .7rem;
+    border-radius: var(--radius);
+    background: #eef5fb;
+    color: #24527a;
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.days-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .85rem;
+}
+
+.day-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fcfcfc;
+    padding: .75rem .85rem;
+    display: grid;
+    gap: .6rem;
+    align-content: start;
+}
+
+.day-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding-bottom: .45rem;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+}
+
+.portion-card {
+    padding: .55rem .65rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fff;
+    display: grid;
+    gap: .35rem;
+}
+
+.portion-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.portion-ing-list {
+    margin: 0;
+    padding-left: 1.05rem;
+    font-size: .88rem;
+    color: var(--muted);
+}
+
+.nutrition-two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    align-items: start;
+}
+
+.targets-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: .75rem;
+}
+
+.target-card {
+    padding: .75rem .85rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fcfcfc;
+    display: grid;
+    gap: .4rem;
+}
+
+.target-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+.stock-zero {
+    color: #9e2620;
+    font-weight: 700;
+}
+
+@media (max-width: 64rem) {
+    .metric-cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .days-grid,
+    .nutrition-two-col {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 36rem) {
+    .metric-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ingredient-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

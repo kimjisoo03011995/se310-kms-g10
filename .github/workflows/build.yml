@@ -83,8 +83,11 @@ jobs:
                     (SELECT COUNT(*) FROM camera_devices), (SELECT COUNT(*) FROM fee_schedules),
                     (SELECT COUNT(*) FROM growth_references), (SELECT COUNT(*) FROM student_allergies),
                     (SELECT COUNT(*) FROM vaccination_records), (SELECT COUNT(*) FROM health_records),
+                    (SELECT COUNT(*) FROM ingredients), (SELECT COUNT(*) FROM ingredient_movements),
+                    (SELECT COUNT(*) FROM nutrition_targets), (SELECT COUNT(*) FROM weekly_menus),
+                    (SELECT COUNT(*) FROM menu_portions),
                     (SELECT COUNT(*) FROM students WHERE FullName='Edited before reseed');")
-          test "$counts" = "$(printf '10\t9\t2\t3\t2\t2\t2\t2\t5\t906\t3\t3\t2\t1')"
+          test "$counts" = "$(printf '10\t9\t2\t3\t2\t2\t2\t2\t5\t906\t3\t3\t2\t12\t12\t5\t5\t30\t1')"
       - name: Check attendance, camera and care route authentication
         run: |
           dotnet run --project src/Kms.Web --configuration Release --no-build --urls http://localhost:5080 &
@@ -107,3 +110,9 @@ jobs:
           esac
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/suc-khoe)" = 302
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/care)" = 302
+          case "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/api/care/nutrition/overview)" in
+            401|302) ;;
+            *) exit 1 ;;
+          esac
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/thuc-don)" = 302
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/dinh-duong)" = 302

@@ -36,6 +36,8 @@ builder.Services.AddHostedService<CameraExportWorker>();
 builder.Services.AddScoped<CareScope>();
 builder.Services.AddScoped<WhoGrowthSeeder>();
 builder.Services.AddScoped<HealthService>();
+builder.Services.AddScoped<NutritionService>();
+builder.Services.AddScoped<MenuPlanningService>();
 
 var app = builder.Build();
 if (app.Configuration.GetValue<bool>("Push:GenerateKeys"))
@@ -69,6 +71,7 @@ app.MapRazorPages();
 app.MapAttendance();
 app.MapCamera();
 app.MapHealth();
+app.MapNutrition();
 app.MapHealthChecks("/health");
 
 app.Run();

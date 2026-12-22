@@ -36,6 +36,7 @@ internal static class SchoolDemoSeed
                 await tx.CommitAsync();
 
                 await SeedCareDemo(serviceScope.ServiceProvider, db, attendance, seeded);
+                await SeedNutritionDemo(serviceScope.ServiceProvider, db, attendance, seeded);
                 Console.WriteLine("G10 demo data ready: g10-bgh, g10-gv-a, g10-gv-b, g10-baomau, g10-ph-a, g10-ph-b, g10-don-ho, g10-ketoan, g10-camera, g10-yte.");
             }
             finally
@@ -157,7 +158,7 @@ internal static class SchoolDemoSeed
                     TuitionAmount = 1000000, DailyMealAmount = 30000 });
         }
         await db.SaveChangesAsync();
-        return new SeededSchoolContext(healthStaff.Id, year, studentsBySection["A"], studentsBySection["B"]);
+        return new SeededSchoolContext(healthStaff.Id, year, groups, studentsBySection["A"], studentsBySection["B"]);
     }
 
     private static async Task SeedCareDemo(
@@ -251,6 +252,171 @@ internal static class SchoolDemoSeed
             await health.RecordGrowth(actor, studentId, measuredOn, weightKg, statureCm, method);
     }
 
+    private static async Task SeedNutritionDemo(
+        IServiceProvider services, KmsDbContext db, AttendanceScope attendance, SeededSchoolContext ctx)
+    {
+        var nutrition = services.GetRequiredService<NutritionService>();
+        var menus = services.GetRequiredService<MenuPlanningService>();
+        var healthStaffId = ctx.HealthStaffId;
+        var today = attendance.Today;
+        var daysSinceMonday = ((int)today.DayOfWeek + 6) % 7;
+        var currentMonday = today.AddDays(-daysSinceMonday);
+        var tuesday = currentMonday.AddDays(1);
+
+        // 1. 12 nguyên liệu phổ biến kèm tồn kho ban đầu (idempotent theo tên nguyên liệu)
+        var ingredientDefs = new (string Name, decimal Kcal, decimal P, decimal L, decimal G, decimal InitialStockGrams)[]
+        {
+            ("Gạo tẻ", 350m, 8.0m, 1.0m, 77.0m, 20000m),
+            ("Thịt thăn heo", 143m, 21.0m, 6.5m, 0.0m, 8000m),
+            ("Thịt ức gà", 165m, 23.0m, 8.0m, 0.0m, 6000m),
+            ("Tôm biển tươi", 90m, 19.0m, 1.5m, 0.0m, 3000m),
+            ("Trứng gà", 155m, 13.0m, 11.0m, 1.0m, 4000m),
+            ("Sữa bò tươi", 62m, 3.2m, 3.5m, 4.5m, 12000m),
+            ("Dầu ăn thực vật", 900m, 0.0m, 100.0m, 0.0m, 4000m),
+            ("Dầu đậu phộng", 884m, 0.0m, 98.0m, 0.0m, 1500m),
+            ("Bí đỏ", 26m, 1.0m, 0.1m, 5.5m, 5000m),
+            ("Cà rốt", 41m, 1.0m, 0.2m, 8.8m, 4000m),
+            ("Rau cải ngọt", 18m, 2.0m, 0.2m, 2.0m, 4000m),
+            ("Chuối chín", 89m, 1.1m, 0.3m, 20.5m, 5000m)
+        };
+
+        var ingMap = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        foreach (var def in ingredientDefs)
+        {
+            var existing = await db.Ingredients.AsNoTracking().SingleOrDefaultAsync(x => x.Name == def.Name);
+            long ingId;
+            if (existing is null)
+            {
+                var created = await nutrition.CreateIngredientAsync(healthStaffId, def.Name, def.Kcal, def.P, def.L, def.G);
+                ingId = created.Id;
+            }
+            else
+            {
+                ingId = existing.Id;
+            }
+            ingMap[def.Name] = ingId;
+
+            if (!await db.IngredientMovements.AsNoTracking().AnyAsync(x => x.IngredientId == ingId))
+            {
+                await nutrition.RecordIngredientMovementAsync(
+                    healthStaffId, ingId, def.InitialStockGrams, "Nhập tồn kho đầu kỳ demo");
+            }
+        }
+
+        // 2. Định mức dinh dưỡng (nutrition_targets) cho TẤT CẢ 5 nhóm tuổi trong DB
+        var targetDefs = new (string Code, int MinKcal, int MaxKcal, decimal MinP, decimal MaxP, decimal MinL, decimal MaxL, decimal MinG, decimal MaxG)[]
+        {
+            ("GNHATRE", 550, 650, 13m, 20m, 30m, 40m, 45m, 55m),
+            ("GNHO",    600, 700, 13m, 20m, 30m, 40m, 45m, 55m),
+            ("GMAM",    615, 726, 13m, 20m, 25m, 35m, 50m, 60m),
+            ("GCHOI",   650, 760, 13m, 20m, 25m, 35m, 50m, 60m),
+            ("GLA",     680, 800, 13m, 20m, 25m, 35m, 50m, 60m)
+        };
+
+        var targetEffective = ctx.Year.StartsOn <= currentMonday ? ctx.Year.StartsOn : currentMonday;
+        foreach (var t in targetDefs)
+        {
+            if (!ctx.AgeGroups.TryGetValue(t.Code, out var group))
+                continue;
+            if (!await db.NutritionTargets.AsNoTracking().AnyAsync(x => x.AgeGroupId == group.Id && x.EffectiveFrom == targetEffective))
+            {
+                await nutrition.UpsertNutritionTargetAsync(
+                    healthStaffId, group.Id, targetEffective,
+                    t.MinKcal, t.MaxKcal, t.MinP, t.MaxP, t.MinL, t.MaxL, t.MinG, t.MaxG);
+            }
+        }
+
+        // 3. Một thực đơn tuần mẫu đã công bố cho MỖI nhóm tuổi (Thứ 2 đạt chuẩn InRange, Thứ 3 ngoài ngưỡng + trùng dị ứng)
+        PortionIngredientInput Ing(string name, decimal grams) => new(ingMap[name], grams);
+
+        await EnsureWeeklyMenuDemo(db, menus, healthStaffId, ctx.AgeGroups["GNHATRE"].Id, currentMonday,
+        [
+            (currentMonday, MealSlot.Breakfast, "Cháo thịt heo bí đỏ", [Ing("Gạo tẻ", 40), Ing("Thịt thăn heo", 35), Ing("Bí đỏ", 30), Ing("Dầu ăn thực vật", 8)]),
+            (currentMonday, MealSlot.Lunch, "Cháo ức gà cà rốt", [Ing("Gạo tẻ", 45), Ing("Thịt ức gà", 35), Ing("Cà rốt", 30), Ing("Dầu ăn thực vật", 8)]),
+            (currentMonday, MealSlot.AfternoonSnack, "Sữa tươi & chuối nghiền", [Ing("Sữa bò tươi", 80), Ing("Chuối chín", 30)]),
+            (tuesday, MealSlot.Breakfast, "Cháo trắng bí đỏ (thiếu năng lượng)", [Ing("Gạo tẻ", 45), Ing("Bí đỏ", 30)]),
+            (tuesday, MealSlot.Lunch, "Cháo tôm biển rau cải", [Ing("Gạo tẻ", 45), Ing("Tôm biển tươi", 25), Ing("Rau cải ngọt", 25)]),
+            (tuesday, MealSlot.AfternoonSnack, "Chuối chín", [Ing("Chuối chín", 60)])
+        ]);
+
+        await EnsureWeeklyMenuDemo(db, menus, healthStaffId, ctx.AgeGroups["GNHO"].Id, currentMonday,
+        [
+            (currentMonday, MealSlot.Breakfast, "Cháo thịt heo cà rốt", [Ing("Gạo tẻ", 45), Ing("Thịt thăn heo", 35), Ing("Cà rốt", 30), Ing("Dầu ăn thực vật", 8)]),
+            (currentMonday, MealSlot.Lunch, "Cơm nát ức gà bí đỏ", [Ing("Gạo tẻ", 45), Ing("Thịt ức gà", 40), Ing("Bí đỏ", 35), Ing("Dầu ăn thực vật", 8)]),
+            (currentMonday, MealSlot.AfternoonSnack, "Sữa tươi & chuối chín", [Ing("Sữa bò tươi", 100), Ing("Chuối chín", 30)]),
+            (tuesday, MealSlot.Breakfast, "Cháo trứng rau cải (thiếu năng lượng)", [Ing("Gạo tẻ", 45), Ing("Trứng gà", 30), Ing("Rau cải ngọt", 30)]),
+            (tuesday, MealSlot.Lunch, "Cơm nát tôm bí đỏ", [Ing("Gạo tẻ", 45), Ing("Tôm biển tươi", 30), Ing("Bí đỏ", 30)]),
+            (tuesday, MealSlot.AfternoonSnack, "Chuối chín", [Ing("Chuối chín", 60)])
+        ]);
+
+        // GMAM (Lớp Mầm A - Bé An dị ứng Đậu phộng & Tôm biển)
+        await EnsureWeeklyMenuDemo(db, menus, healthStaffId, ctx.AgeGroups["GMAM"].Id, currentMonday,
+        [
+            (currentMonday, MealSlot.Breakfast, "Cháo thịt heo rau cải", [Ing("Gạo tẻ", 45), Ing("Thịt thăn heo", 35), Ing("Rau cải ngọt", 30), Ing("Dầu ăn thực vật", 6)]),
+            (currentMonday, MealSlot.Lunch, "Cơm ức gà kho cà rốt", [Ing("Gạo tẻ", 55), Ing("Thịt ức gà", 40), Ing("Cà rốt", 35), Ing("Dầu ăn thực vật", 6)]),
+            (currentMonday, MealSlot.AfternoonSnack, "Sữa tươi & chuối chín", [Ing("Sữa bò tươi", 100), Ing("Chuối chín", 40)]),
+            (tuesday, MealSlot.Breakfast, "Cháo tôm biển dầu đậu phộng", [Ing("Gạo tẻ", 55), Ing("Tôm biển tươi", 40), Ing("Dầu đậu phộng", 15)]),
+            (tuesday, MealSlot.Lunch, "Cơm trứng chiên dầu đậu phộng & canh bí đỏ", [Ing("Gạo tẻ", 65), Ing("Trứng gà", 60), Ing("Bí đỏ", 40), Ing("Dầu đậu phộng", 18)]),
+            (tuesday, MealSlot.AfternoonSnack, "Sữa tươi & chuối chín", [Ing("Sữa bò tươi", 120), Ing("Chuối chín", 50)])
+        ]);
+
+        await EnsureWeeklyMenuDemo(db, menus, healthStaffId, ctx.AgeGroups["GCHOI"].Id, currentMonday,
+        [
+            (currentMonday, MealSlot.Breakfast, "Cháo thịt heo bí đỏ", [Ing("Gạo tẻ", 50), Ing("Thịt thăn heo", 35), Ing("Bí đỏ", 35), Ing("Dầu ăn thực vật", 6)]),
+            (currentMonday, MealSlot.Lunch, "Cơm ức gà kho cà rốt", [Ing("Gạo tẻ", 60), Ing("Thịt ức gà", 45), Ing("Cà rốt", 35), Ing("Dầu ăn thực vật", 6)]),
+            (currentMonday, MealSlot.AfternoonSnack, "Sữa tươi & chuối chín", [Ing("Sữa bò tươi", 100), Ing("Chuối chín", 45)]),
+            (tuesday, MealSlot.Breakfast, "Cháo thịt heo rau cải (thiếu năng lượng)", [Ing("Gạo tẻ", 45), Ing("Thịt thăn heo", 30), Ing("Rau cải ngọt", 30)]),
+            (tuesday, MealSlot.Lunch, "Cơm tôm biển canh bí đỏ", [Ing("Gạo tẻ", 55), Ing("Tôm biển tươi", 35), Ing("Bí đỏ", 35)]),
+            (tuesday, MealSlot.AfternoonSnack, "Chuối chín", [Ing("Chuối chín", 60)])
+        ]);
+
+        // GLA (Lớp Lá B - Bé Bình dị ứng Sữa bò)
+        await EnsureWeeklyMenuDemo(db, menus, healthStaffId, ctx.AgeGroups["GLA"].Id, currentMonday,
+        [
+            (currentMonday, MealSlot.Breakfast, "Cháo thịt heo bí đỏ", [Ing("Gạo tẻ", 50), Ing("Thịt thăn heo", 40), Ing("Bí đỏ", 40), Ing("Dầu ăn thực vật", 7)]),
+            (currentMonday, MealSlot.Lunch, "Cơm ức gà cà rốt & canh rau cải", [Ing("Gạo tẻ", 60), Ing("Thịt ức gà", 45), Ing("Cà rốt", 40), Ing("Rau cải ngọt", 30), Ing("Dầu ăn thực vật", 7)]),
+            (currentMonday, MealSlot.AfternoonSnack, "Trứng gà luộc & chuối chín", [Ing("Trứng gà", 40), Ing("Chuối chín", 60)]),
+            (tuesday, MealSlot.Breakfast, "Cháo trứng sữa bò tươi", [Ing("Gạo tẻ", 55), Ing("Trứng gà", 55), Ing("Sữa bò tươi", 150), Ing("Dầu ăn thực vật", 12)]),
+            (tuesday, MealSlot.Lunch, "Cơm thịt heo chiên & canh cà rốt", [Ing("Gạo tẻ", 70), Ing("Thịt thăn heo", 60), Ing("Cà rốt", 40), Ing("Dầu ăn thực vật", 15)]),
+            (tuesday, MealSlot.AfternoonSnack, "Sữa bò tươi & chuối chín", [Ing("Sữa bò tươi", 150), Ing("Chuối chín", 60)])
+        ]);
+    }
+
+    private static async Task EnsureWeeklyMenuDemo(
+        KmsDbContext db,
+        MenuPlanningService menus,
+        long actor,
+        long ageGroupId,
+        DateOnly weekStartsOn,
+        (DateOnly ServesOn, MealSlot Slot, string DishName, PortionIngredientInput[] Ingredients)[] portions)
+    {
+        var existing = await db.WeeklyMenus.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.AgeGroupId == ageGroupId && x.WeekStartsOn == weekStartsOn);
+        long menuId;
+        if (existing is null)
+        {
+            var created = await menus.CreateWeeklyMenuAsync(actor, ageGroupId, weekStartsOn);
+            menuId = created.Id;
+        }
+        else
+        {
+            menuId = existing.Id;
+        }
+
+        if (!await db.MenuPortions.AsNoTracking().AnyAsync(x => x.WeeklyMenuId == menuId))
+        {
+            foreach (var p in portions)
+                await menus.AddPortionAsync(actor, menuId, p.ServesOn, p.Slot, p.DishName, p.Ingredients);
+        }
+
+        var isPublished = await db.WeeklyMenus.AsNoTracking()
+            .Where(x => x.Id == menuId)
+            .Select(x => x.PublishedAtUtc != null)
+            .SingleAsync();
+        if (!isPublished)
+            await menus.SetPublishStatusAsync(actor, menuId, publish: true);
+    }
+
     private static async Task Assign(KmsDbContext db, long room, long staff, SchoolYear year, ClassStaffRole role)
     {
         if (!await db.ClassAssignments.AnyAsync(x => x.ClassroomId == room && x.StaffUserId == staff && x.StartsOn == year.StartsOn))
@@ -258,7 +424,8 @@ internal static class SchoolDemoSeed
                 StartsOn = year.StartsOn, EndsOn = year.EndsOn, Role = role });
     }
 
-    private sealed record SeededSchoolContext(long HealthStaffId, SchoolYear Year, Student StudentA, Student StudentB);
+    private sealed record SeededSchoolContext(
+        long HealthStaffId, SchoolYear Year, Dictionary<string, AgeGroup> AgeGroups, Student StudentA, Student StudentB);
 
     private sealed record DemoClass(string Section, string RoomName, string AgeGroup, int Capacity, int MonthsAtStart,
         ChildSex Sex, string ChildName, KmsUser Teacher, KmsUser Guardian);

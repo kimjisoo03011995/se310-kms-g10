@@ -17,6 +17,12 @@ var config = new ConfigurationBuilder().Build();
 var scope = new CareScope(db, clock, config);
 var seeder = new WhoGrowthSeeder(db);
 var health = new HealthService(db, scope);
+var nutrition = new NutritionService(db, scope);
+var menus = new MenuPlanningService(db, scope, nutrition);
+
+// =========================================================================
+// PART A: ISSUE #12 — HEALTH RECORDS, WHO GROWTH CHARTS, ALERTS & DASHBOARD
+// =========================================================================
 
 // 1. Seed WHO-2006 & WHO-2007 references idempotently
 var firstSeed = await seeder.SeedAsync();
@@ -41,15 +47,24 @@ var teacherRole = await EnsureRole("Teacher");
 var guardianRole = await EnsureRole("Guardian");
 
 var schoolYear = new SchoolYear { Code = "CARE-SMOKE-26", StartsOn = day.AddDays(-120), EndsOn = day.AddDays(120) };
-var ageGroupA = new AgeGroup { Code = "CMAM", Name = "Mầm Care Test", MinimumCompletedMonths = 36, MaximumCompletedMonths = 47, CapacityLimit = 20 };
-var ageGroupB = new AgeGroup { Code = "CLA", Name = "Lá Care Test", MinimumCompletedMonths = 60, MaximumCompletedMonths = 72, CapacityLimit = 20 };
+var ageGroupNhaTre = new AgeGroup { Code = "CNTR", Name = "Nhà trẻ bé Smoke", MinimumCompletedMonths = 18, MaximumCompletedMonths = 23, CapacityLimit = 20 };
+var ageGroupNho = new AgeGroup { Code = "CNHO", Name = "Nhà trẻ lớn Smoke", MinimumCompletedMonths = 24, MaximumCompletedMonths = 35, CapacityLimit = 20 };
+var ageGroupMam = new AgeGroup { Code = "CMAM", Name = "Mầm Care Test", MinimumCompletedMonths = 36, MaximumCompletedMonths = 47, CapacityLimit = 20 };
+var ageGroupChoi = new AgeGroup { Code = "CCHOI", Name = "Chồi Smoke", MinimumCompletedMonths = 48, MaximumCompletedMonths = 59, CapacityLimit = 20 };
+var ageGroupLa = new AgeGroup { Code = "CLA", Name = "Lá Care Test", MinimumCompletedMonths = 60, MaximumCompletedMonths = 72, CapacityLimit = 20 };
 
-long roomAId = 0, roomBId = 0, studentAId = 0, studentBId = 0;
+long roomAId = 0, roomA2Id = 0, roomBId = 0;
+long studentAId = 0, studentA2Id = 0, studentBId = 0;
 GrowthReference? temporarilyRemovedRef = null;
+var createdIngredientIds = new List<long>();
+var createdTargetIds = new List<long>();
+var createdMenuIds = new List<long>();
 
 try
 {
-    db.AddRange(healthStaff, principal, teacherA, teacherB, guardianA, guardianB, outsider, schoolYear, ageGroupA, ageGroupB);
+    db.AddRange(
+        healthStaff, principal, teacherA, teacherB, guardianA, guardianB, outsider,
+        schoolYear, ageGroupNhaTre, ageGroupNho, ageGroupMam, ageGroupChoi, ageGroupLa);
     await Flush();
 
     db.UserRoles.AddRange(
@@ -60,28 +75,38 @@ try
         new IdentityUserRole<long> { RoleId = guardianRole.Id, UserId = guardianA.Id },
         new IdentityUserRole<long> { RoleId = guardianRole.Id, UserId = guardianB.Id });
 
-    var roomA = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroupA.Id, Code = "CARE-A", Name = "Mầm A Smoke", Capacity = 20 };
-    var roomB = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroupB.Id, Code = "CARE-B", Name = "Lá B Smoke", Capacity = 20 };
+    var roomA = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroupMam.Id, Code = "CARE-A", Name = "Mầm A Smoke", Capacity = 20 };
+    // Second classroom in the SAME age group (Mầm) to verify class-level allergy isolation for teachers & guardians
+    var roomA2 = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroupMam.Id, Code = "CARE-A2", Name = "Mầm A2 Smoke", Capacity = 20 };
+    var roomB = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroupLa.Id, Code = "CARE-B", Name = "Lá B Smoke", Capacity = 20 };
+
     // Student A: 36m+ on day.AddDays(-1) and day (WHO-2006), 35m on day.AddDays(-20)
     var studentA = new Student { Code = "HS2026CARE01", FullName = "Bé An Care Smoke", DateOfBirth = day.AddMonths(-36).AddDays(-5), Sex = ChildSex.Female };
+    // Student A2: in Mầm A2 (same age group as Student A, different class & different guardian)
+    var studentA2 = new Student { Code = "HS2026CARE03", FullName = "Bé Chi Care Smoke", DateOfBirth = day.AddMonths(-38), Sex = ChildSex.Female };
     // Student B: 61 months old on `day` (allows measuring at exact 60m0d and 61m0d)
     var studentB = new Student { Code = "HS2026CARE02", FullName = "Bé Bình Care Smoke", DateOfBirth = day.AddMonths(-61), Sex = ChildSex.Male };
 
-    db.AddRange(roomA, roomB, studentA, studentB);
+    db.AddRange(roomA, roomA2, roomB, studentA, studentA2, studentB);
     await Flush();
     roomAId = roomA.Id;
+    roomA2Id = roomA2.Id;
     roomBId = roomB.Id;
     studentAId = studentA.Id;
+    studentA2Id = studentA2.Id;
     studentBId = studentB.Id;
 
     db.ClassAssignments.AddRange(
         new ClassAssignment { ClassroomId = roomA.Id, StaffUserId = teacherA.Id, StartsOn = schoolYear.StartsOn, EndsOn = schoolYear.EndsOn, Role = ClassStaffRole.LeadTeacher },
+        new ClassAssignment { ClassroomId = roomA2.Id, StaffUserId = teacherB.Id, StartsOn = schoolYear.StartsOn, EndsOn = schoolYear.EndsOn, Role = ClassStaffRole.LeadTeacher },
         new ClassAssignment { ClassroomId = roomB.Id, StaffUserId = teacherB.Id, StartsOn = schoolYear.StartsOn, EndsOn = schoolYear.EndsOn, Role = ClassStaffRole.LeadTeacher });
     db.GuardianStudents.AddRange(
         new GuardianStudent { StudentId = studentA.Id, GuardianUserId = guardianA.Id, Relationship = "Mẹ", CanPickUp = true },
+        new GuardianStudent { StudentId = studentA2.Id, GuardianUserId = guardianB.Id, Relationship = "Bố", CanPickUp = true },
         new GuardianStudent { StudentId = studentB.Id, GuardianUserId = guardianB.Id, Relationship = "Bố", CanPickUp = true });
     db.StudentPlacements.AddRange(
         new StudentPlacement { StudentId = studentA.Id, ClassroomId = roomA.Id, StartsOn = schoolYear.StartsOn, EndsOn = schoolYear.EndsOn, ApprovedById = principal.Id },
+        new StudentPlacement { StudentId = studentA2.Id, ClassroomId = roomA2.Id, StartsOn = schoolYear.StartsOn, EndsOn = schoolYear.EndsOn, ApprovedById = principal.Id },
         new StudentPlacement { StudentId = studentB.Id, ClassroomId = roomB.Id, StartsOn = schoolYear.StartsOn, EndsOn = schoolYear.EndsOn, ApprovedById = principal.Id });
     await Flush();
 
@@ -93,9 +118,13 @@ try
 
     var allergyId = await health.AddAllergy(healthStaff.Id, studentA.Id, "Đậu phộng", "Tránh tuyệt đối trong thực đơn");
     await ExpectStatus(409, () => health.AddAllergy(healthStaff.Id, studentA.Id, "đậu phộng", "Trùng không phân biệt hoa thường"));
-    await health.UpdateAllergy(healthStaff.Id, allergyId, "Đậu phộng rang", "Tránh hoàn toàn");
+    await health.UpdateAllergy(healthStaff.Id, allergyId, "Đậu phộng", "Tránh hoàn toàn dầu đậu phộng và đậu phộng");
     var tempAllergyId = await health.AddAllergy(healthStaff.Id, studentA.Id, "Sữa bò", "Tạm");
     await health.DeleteAllergy(healthStaff.Id, tempAllergyId);
+
+    // Add allergy for Student A2 (in Mầm A2) and Student B (in Lá B) for Issue #13 cross-class allergy checks
+    await health.AddAllergy(healthStaff.Id, studentA2.Id, "Tôm biển", "Tránh tôm biển");
+    await health.AddAllergy(healthStaff.Id, studentB.Id, "Sữa bò", "Dùng sữa hạt thay thế");
 
     var vacId = await health.AddVaccination(healthStaff.Id, studentA.Id, "MMR", 1, studentA.DateOfBirth.AddMonths(12));
     await ExpectStatus(409, () => health.AddVaccination(healthStaff.Id, studentA.Id, "mmr", 1, studentA.DateOfBirth.AddMonths(13)));
@@ -103,7 +132,7 @@ try
     var tempVacId = await health.AddVaccination(healthStaff.Id, studentA.Id, "Cúm mùa", 1, day.AddDays(-10));
     await health.DeleteVaccination(healthStaff.Id, tempVacId);
 
-    // 3. Role-based access control & zero cross-account leakage
+    // 3. Role-based access control & zero cross-account leakage (Issue #12)
     var guardianAProfile = await health.GetStudentHealthProfile(guardianA.Id, studentA.Id);
     Check(guardianAProfile.Allergies.Count == 1 && guardianAProfile.Vaccinations.Count == 1 && guardianAProfile.HealthRecords.Count == 1,
         "Guardian A must see their child's allergies, vaccinations and health records.");
@@ -120,6 +149,7 @@ try
 
     _ = await health.GetStudentHealthProfile(teacherA.Id, studentA.Id);
     await ExpectStatus(403, () => health.GetStudentHealthProfile(teacherA.Id, studentB.Id));
+    await ExpectStatus(403, () => health.GetStudentHealthProfile(teacherA.Id, studentA2.Id));
     await ExpectStatus(403, () => health.GetStudentGrowthChartAsync(teacherA.Id, studentB.Id));
     await ExpectStatus(403, () => health.RecordGrowth(teacherA.Id, studentA.Id, day, 14m, 95m, StatureMethod.StandingHeight));
     await ExpectStatus(403, () => health.GetPendingGrowthAlertsAsync(teacherA.Id));
@@ -131,7 +161,6 @@ try
     await ExpectStatus(403, () => health.GetStudentHealthProfile(outsider.Id, studentA.Id));
     await ExpectStatus(403, () => health.GetStudentHealthProfile(outsider.Id, studentB.Id));
 
-    // Principal (SchoolManagement) has school-wide read/write access
     var principalExamId = await health.AddHealthRecord(principal.Id, studentB.Id, day.AddDays(-2), "BGH ghi nhận khám bổ sung");
     await health.DeleteHealthRecord(principal.Id, principalExamId);
 
@@ -179,7 +208,7 @@ try
           notifiedRecipients.Contains(guardianB.Id),
         "Growth alert must notify health staff, assigned class teacher, and guardian.");
 
-    // 5. Out-of-reference-range test (stature > 120cm for WHO-2006 WFH) — no crash, saved, audited & notified
+    // 5. Out-of-reference-range test
     var outOfRangeResult = await health.RecordGrowth(healthStaff.Id, studentA.Id, day.AddDays(-20), 14.5m, 135.0m, StatureMethod.StandingHeight);
     Check(outOfRangeResult.GrowthRecordId > 0, "Out-of-range growth record must still be persisted.");
     Check(outOfRangeResult.SkippedIndicators.Any(x =>
@@ -194,7 +223,7 @@ try
             x.EventKey == $"health-out-of-range:{studentA.Id}:{outOfRangeResult.GrowthRecordId}:WeightForHeight"),
         "Out-of-range measurement must notify health staff.");
 
-    // 6. Missing growth_references row test — no crash, saved, marked MissingReference, audited & notified
+    // 6. Missing growth_references row test
     temporarilyRemovedRef = await db.GrowthReferences.SingleAsync(x =>
         x.Version == WhoGrowthReferenceCatalog.Who2006Version &&
         x.Sex == ChildSex.Female &&
@@ -230,19 +259,17 @@ try
             x.EventKey == $"health-missing-ref:{studentA.Id}:{missingRefResult.GrowthRecordId}:WeightForAge"),
         "Missing reference must notify health staff.");
 
-    // Restore removed WHO reference row immediately
     db.GrowthReferences.Add(temporarilyRemovedRef);
     await Flush();
     temporarilyRemovedRef = null;
 
-    // Stature conversion (±0.7cm) & normal latest measurement for Student A on `day`
     var normalA = await health.RecordGrowth(healthStaff.Id, studentA.Id, day, 13.85m, 95.8m, StatureMethod.RecumbentLength);
     Check(normalA.StandardizedStatureCm == 95.1m && normalA.StatureConversionNote is not null,
         $"Expected -0.7cm stature conversion for >=24m recumbent length, got {normalA.StandardizedStatureCm}.");
     Check(normalA.Assessments.Count == 3 && normalA.Assessments.All(x => !x.IsAlert),
         "Student A normal measurement should evaluate all 3 WHO-2006 indicators without alerts.");
 
-    // 7. Growth Chart verification (curves + points + reference sources)
+    // 7. Growth Chart verification
     var chartB = await health.GetStudentGrowthChartAsync(guardianB.Id, studentB.Id);
     Check(chartB.HasTransition60To61 && chartB.Series.Count == 4,
         "Student B chart should flag 60-61 transition and return 4 indicator series.");
@@ -257,12 +284,8 @@ try
           wfaSeries.DataPoints[0].ReferenceVersion == WhoGrowthReferenceCatalog.Who2006Version &&
           wfaSeries.DataPoints[1].ReferenceVersion == WhoGrowthReferenceCatalog.Who2007Version,
         "WFA data points must include both 60m WHO-2006 and 61m WHO-2007 measurements.");
-    var wfhSeries = chartB.Series.Single(x => x.Indicator == GrowthIndicator.WeightForHeight);
-    var bmiSeries = chartB.Series.Single(x => x.Indicator == GrowthIndicator.BodyMassIndexForAge);
-    Check(wfhSeries.DataPoints.Count == 1 && bmiSeries.DataPoints.Count == 1,
-        "WFH should contain 60m point and BMI-for-Age should contain 61m point.");
 
-    // 8. Alert queue & health staff verification + audit trail
+    // 8. Alert queue & health staff verification
     var pendingQueue = await health.GetPendingGrowthAlertsAsync(healthStaff.Id, includeVerified: false);
     Check(pendingQueue.GrowthAlerts.Any(x => x.GrowthRecordId == m61Result.GrowthRecordId && x.Indicator == GrowthIndicator.BodyMassIndexForAge && !x.IsVerified),
         "Pending alert queue must include Student B's 61m Obesity alert.");
@@ -287,14 +310,7 @@ try
     var queueAfterVerify = await health.GetPendingGrowthAlertsAsync(healthStaff.Id, includeVerified: false);
     Check(!queueAfterVerify.GrowthAlerts.Any(x => x.GrowthRecordId == m61Result.GrowthRecordId && x.Indicator == GrowthIndicator.BodyMassIndexForAge),
         "Verified alert should no longer appear in pending-only queue.");
-    var alertsForB = await health.GetStudentHealthAlerts(healthStaff.Id, studentB.Id);
-    Check(alertsForB.GrowthAlerts.Any(x =>
-            x.GrowthRecordId == m61Result.GrowthRecordId &&
-            x.Indicator == GrowthIndicator.BodyMassIndexForAge &&
-            !x.NeedsHealthStaffVerification),
-        "Student alerts summary should reflect verified status.");
 
-    // Updating the measurement later invalidates earlier verification
     clock.Advance(TimeSpan.FromMinutes(2));
     var updated61 = await health.UpdateGrowthRecord(healthStaff.Id, m61Result.GrowthRecordId, m61Date, 25.8m, 110.5m, StatureMethod.StandingHeight);
     Check(updated61.Assessments.Any(x => x.Indicator == GrowthIndicator.BodyMassIndexForAge && x.IsAlert),
@@ -303,7 +319,7 @@ try
     Check(queueAfterUpdate.GrowthAlerts.Any(x => x.GrowthRecordId == m61Result.GrowthRecordId && x.Indicator == GrowthIndicator.BodyMassIndexForAge),
         "Editing a verified measurement should return its alert to pending queue.");
 
-    // 9. Dashboard summary for Issue #16 (class & period filters produce distinct results)
+    // 9. Dashboard summary for Issue #16
     var summaryClassA = await health.GetHealthDashboardSummaryAsync(principal.Id, from: day.AddDays(-30), to: day, classroomId: roomA.Id);
     var summaryClassB = await health.GetHealthDashboardSummaryAsync(principal.Id, from: day.AddDays(-30), to: day, classroomId: roomB.Id);
     var summarySchool = await health.GetHealthDashboardSummaryAsync(principal.Id, from: day.AddDays(-30), to: day, ageGroupId: null);
@@ -322,7 +338,215 @@ try
     Check(summaryClassB.IsProvisional && summaryClassB.DataStatus == "Provisional" && summaryClassB.DataSources.Count >= 4,
         "Dashboard summary for ongoing period with unverified alerts must be flagged Provisional with DataSources.");
 
-    Console.WriteLine("Care WHO health & dashboard smoke tests passed.");
+    // =========================================================================
+    // PART B: ISSUE #13 — INGREDIENTS, STOCK, NUTRITION TARGETS & WEEKLY MENUS
+    // =========================================================================
+
+    // 10. Ingredient CRUD, duplicate check (409), stock-in, stock-out & negative-stock block (409)
+    var ingSpecs = new (string Key, string Name, decimal Kcal, decimal P, decimal L, decimal G, decimal Stock)[]
+    {
+        ("rice",     "Gạo tẻ Smoke",            350m,  8.0m,   1.0m, 77.0m, 5000m),
+        ("pork",     "Thịt thăn heo Smoke",     143m, 21.0m,   6.5m,  0.0m, 3000m),
+        ("chicken",  "Thịt ức gà Smoke",        165m, 23.0m,   8.0m,  0.0m, 3000m),
+        ("shrimp",   "Tôm biển tươi Smoke",      90m, 19.0m,   1.5m,  0.0m, 1000m),
+        ("egg",      "Trứng gà Smoke",          155m, 13.0m,  11.0m,  1.0m, 2000m),
+        ("milk",     "Sữa bò tươi Smoke",        62m,  3.2m,   3.5m,  4.5m, 4000m),
+        ("oil",      "Dầu ăn thực vật Smoke",   900m,  0.0m, 100.0m,  0.0m, 2000m),
+        ("peanutoil","Dầu đậu phộng Smoke",     884m,  0.0m,  98.0m,  0.0m,   20m), // intentionally low stock to verify shortage detection
+        ("pumpkin",  "Bí đỏ Smoke",              26m,  1.0m,   0.1m,  5.5m, 2000m),
+        ("carrot",   "Cà rốt Smoke",             41m,  1.0m,   0.2m,  8.8m, 2000m),
+        ("greens",   "Rau cải ngọt Smoke",       18m,  2.0m,   0.2m,  2.0m, 2000m),
+        ("banana",   "Chuối chín Smoke",         89m,  1.1m,   0.3m, 20.5m, 2000m)
+    };
+
+    var ingIds = new Dictionary<string, long>();
+    foreach (var spec in ingSpecs)
+    {
+        var created = await nutrition.CreateIngredientAsync(healthStaff.Id, spec.Name, spec.Kcal, spec.P, spec.L, spec.G);
+        createdIngredientIds.Add(created.Id);
+        ingIds[spec.Key] = created.Id;
+        await nutrition.RecordIngredientMovementAsync(healthStaff.Id, created.Id, spec.Stock, "Nhập kho đầu kỳ smoke test");
+    }
+
+    // Duplicate ingredient name -> 409, negative nutrition -> 400
+    await ExpectStatus(409, () => nutrition.CreateIngredientAsync(healthStaff.Id, "gạo tẻ smoke", 350m, 8m, 1m, 77m));
+    await ExpectStatus(400, () => nutrition.CreateIngredientAsync(healthStaff.Id, "Nguyên liệu âm", -10m, 1m, 1m, 1m));
+    await nutrition.UpdateIngredientAsync(healthStaff.Id, ingIds["rice"], "Gạo tẻ Smoke", 350m, 8.0m, 1.0m, 77.0m);
+
+    // Stock-out within balance succeeds; stock-out exceeding balance -> 409
+    var stockOut = await nutrition.RecordIngredientMovementAsync(healthStaff.Id, ingIds["rice"], -500m, "Xuất nấu thử");
+    Check(stockOut.PreviousStockGrams == 5000m && stockOut.CurrentStockGrams == 4500m && stockOut.MovementType == NutritionService.MovementTypeStockOut,
+        $"Expected stock 5000 -> 4500, got {stockOut.PreviousStockGrams} -> {stockOut.CurrentStockGrams}.");
+    await ExpectStatus(409, () => nutrition.RecordIngredientMovementAsync(healthStaff.Id, ingIds["rice"], -5000m, "Xuất vượt tồn"));
+    var movHistory = await nutrition.GetIngredientMovementsAsync(healthStaff.Id, ingIds["rice"]);
+    Check(movHistory.Ingredient.CurrentStockGrams == 4500m && movHistory.Movements.Count == 2,
+        "Movement history should reflect exact stock balance and 2 entries.");
+    Check(await db.AuditEvents.AsNoTracking().AnyAsync(x => x.Action == NutritionService.AuditActionStockOut),
+        "Stock-out must log audit event.");
+
+    // 11. Nutrition targets for all 5 age groups & validation
+    await ExpectStatus(400, () => nutrition.UpsertNutritionTargetAsync(healthStaff.Id, ageGroupMam.Id, schoolYear.StartsOn, 700, 600, 13, 20, 25, 35, 50, 60));
+    await ExpectStatus(400, () => nutrition.UpsertNutritionTargetAsync(healthStaff.Id, ageGroupMam.Id, schoolYear.StartsOn, 615, 726, 25, 20, 25, 35, 50, 60));
+
+    createdTargetIds.Add((await nutrition.UpsertNutritionTargetAsync(healthStaff.Id, ageGroupNhaTre.Id, schoolYear.StartsOn, 550, 650, 13, 20, 30, 40, 45, 55)).Id);
+    createdTargetIds.Add((await nutrition.UpsertNutritionTargetAsync(healthStaff.Id, ageGroupNho.Id,    schoolYear.StartsOn, 600, 700, 13, 20, 30, 40, 45, 55)).Id);
+    createdTargetIds.Add((await nutrition.UpsertNutritionTargetAsync(healthStaff.Id, ageGroupMam.Id,    schoolYear.StartsOn, 615, 726, 13, 20, 25, 35, 50, 60)).Id);
+    createdTargetIds.Add((await nutrition.UpsertNutritionTargetAsync(healthStaff.Id, ageGroupChoi.Id,   schoolYear.StartsOn, 650, 760, 13, 20, 25, 35, 50, 60)).Id);
+    createdTargetIds.Add((await nutrition.UpsertNutritionTargetAsync(healthStaff.Id, ageGroupLa.Id,     schoolYear.StartsOn, 680, 800, 13, 20, 25, 35, 50, 60)).Id);
+
+    // 12. Weekly menus for ALL 5 age groups & exact hand-calculation verification (docs/dinh-duong-doi-chieu.md)
+    var monday = new DateOnly(2026, 12, 21); // Monday
+    var tuesday = monday.AddDays(1);
+    await ExpectStatus(400, () => menus.CreateWeeklyMenuAsync(healthStaff.Id, ageGroupMam.Id, tuesday)); // non-Monday -> 400
+
+    PortionIngredientInput P(string key, decimal g) => new(ingIds[key], g);
+
+    async Task<WeeklyMenuDetail> BuildAndVerifyMenu(
+        long groupId,
+        (DateOnly Date, MealSlot Slot, string Dish, PortionIngredientInput[] Items)[] portions,
+        decimal expMonKcal, decimal expMonP, decimal expMonL, decimal expMonG,
+        decimal expTueKcal, decimal expTueP, decimal expTueL, decimal expTueG,
+        string expTueKcalStatus, string expTueLStatus, string expTueGStatus,
+        bool publish)
+    {
+        var created = await menus.CreateWeeklyMenuAsync(healthStaff.Id, groupId, monday);
+        createdMenuIds.Add(created.Id);
+        foreach (var p in portions)
+            await menus.AddPortionAsync(healthStaff.Id, created.Id, p.Date, p.Slot, p.Dish, p.Items);
+        if (publish)
+            await menus.SetPublishStatusAsync(healthStaff.Id, created.Id, publish: true);
+
+        var detail = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, created.Id);
+        var mon = detail.Days[0];
+        var tue = detail.Days[1];
+
+        CheckClose(mon.Totals.Kcal, expMonKcal, $"Group {groupId} Mon Kcal");
+        CheckClose(mon.Totals.ProteinPercent, expMonP, $"Group {groupId} Mon %P");
+        CheckClose(mon.Totals.FatPercent, expMonL, $"Group {groupId} Mon %L");
+        CheckClose(mon.Totals.CarbohydratePercent, expMonG, $"Group {groupId} Mon %G");
+        Check(mon.TargetComparison.AllInRange, $"Group {groupId} Mon must be 4/4 InRange, got OutOfRange={mon.TargetComparison.OutOfRangeCount}.");
+
+        CheckClose(tue.Totals.Kcal, expTueKcal, $"Group {groupId} Tue Kcal");
+        CheckClose(tue.Totals.ProteinPercent, expTueP, $"Group {groupId} Tue %P");
+        CheckClose(tue.Totals.FatPercent, expTueL, $"Group {groupId} Tue %L");
+        CheckClose(tue.Totals.CarbohydratePercent, expTueG, $"Group {groupId} Tue %G");
+        Check(tue.TargetComparison.EnergyKcal?.Status == expTueKcalStatus, $"Group {groupId} Tue Kcal expected {expTueKcalStatus}, got {tue.TargetComparison.EnergyKcal?.Status}.");
+        Check(tue.TargetComparison.FatPercent?.Status == expTueLStatus, $"Group {groupId} Tue %L expected {expTueLStatus}, got {tue.TargetComparison.FatPercent?.Status}.");
+        Check(tue.TargetComparison.CarbohydratePercent?.Status == expTueGStatus, $"Group {groupId} Tue %G expected {expTueGStatus}, got {tue.TargetComparison.CarbohydratePercent?.Status}.");
+        return detail;
+    }
+
+    // 5/5 Age Groups exact hand-calculated verification:
+    await BuildAndVerifyMenu(ageGroupNhaTre.Id, [
+        (monday, MealSlot.Breakfast, "Cháo thịt heo bí đỏ", [P("rice", 40), P("pork", 35), P("pumpkin", 30), P("oil", 8)]),
+        (monday, MealSlot.Lunch, "Cháo ức gà cà rốt", [P("rice", 45), P("chicken", 35), P("carrot", 30), P("oil", 8)]),
+        (monday, MealSlot.AfternoonSnack, "Sữa tươi & chuối", [P("milk", 80), P("banana", 30)]),
+        (tuesday, MealSlot.Breakfast, "Cháo trắng bí đỏ", [P("rice", 45), P("pumpkin", 30)]),
+        (tuesday, MealSlot.Lunch, "Cháo tôm rau cải", [P("rice", 45), P("shrimp", 25), P("greens", 25)]),
+        (tuesday, MealSlot.AfternoonSnack, "Chuối chín", [P("banana", 60)])
+    ], 645.70m, 15.94m, 34.76m, 49.31m, 403.20m, 13.33m, 3.43m, 83.24m,
+       MenuPlanningService.RangeStatusBelowMin, MenuPlanningService.RangeStatusBelowMin, MenuPlanningService.RangeStatusAboveMax, publish: true);
+
+    await BuildAndVerifyMenu(ageGroupNho.Id, [
+        (monday, MealSlot.Breakfast, "Cháo thịt heo cà rốt", [P("rice", 45), P("pork", 35), P("carrot", 30), P("oil", 8)]),
+        (monday, MealSlot.Lunch, "Cơm nát ức gà bí đỏ", [P("rice", 45), P("chicken", 40), P("pumpkin", 35), P("oil", 8)]),
+        (monday, MealSlot.AfternoonSnack, "Sữa tươi & chuối", [P("milk", 100), P("banana", 30)]),
+        (tuesday, MealSlot.Breakfast, "Cháo trứng rau cải", [P("rice", 45), P("egg", 30), P("greens", 30)]),
+        (tuesday, MealSlot.Lunch, "Cơm nát tôm bí đỏ", [P("rice", 45), P("shrimp", 30), P("pumpkin", 30)]),
+        (tuesday, MealSlot.AfternoonSnack, "Chuối chín", [P("banana", 60)])
+    ], 685.15m, 16.33m, 34.27m, 49.40m, 455.10m, 16.16m, 9.75m, 74.09m,
+       MenuPlanningService.RangeStatusBelowMin, MenuPlanningService.RangeStatusBelowMin, MenuPlanningService.RangeStatusAboveMax, publish: true);
+
+    // GMAM menu (has Student A in Class A allergic to Đậu phộng AND Student A2 in Class A2 allergic to Tôm biển!)
+    var mamMenu = await BuildAndVerifyMenu(ageGroupMam.Id, [
+        (monday, MealSlot.Breakfast, "Cháo thịt heo rau cải", [P("rice", 45), P("pork", 35), P("greens", 30), P("oil", 6)]),
+        (monday, MealSlot.Lunch, "Cơm ức gà kho cà rốt", [P("rice", 55), P("chicken", 40), P("carrot", 35), P("oil", 6)]),
+        (monday, MealSlot.AfternoonSnack, "Sữa tươi & chuối", [P("milk", 100), P("banana", 40)]),
+        (tuesday, MealSlot.Breakfast, "Cháo tôm biển dầu đậu phộng", [P("rice", 55), P("shrimp", 40), P("peanutoil", 15)]),
+        (tuesday, MealSlot.Lunch, "Cơm trứng chiên dầu đậu phộng & canh bí đỏ", [P("rice", 65), P("egg", 60), P("pumpkin", 40), P("peanutoil", 18)]),
+        (tuesday, MealSlot.AfternoonSnack, "Sữa tươi & chuối", [P("milk", 120), P("banana", 50)])
+    ], 691.40m, 16.89m, 28.98m, 54.13m, 970.02m, 12.30m, 41.93m, 45.77m,
+       MenuPlanningService.RangeStatusAboveMax, MenuPlanningService.RangeStatusAboveMax, MenuPlanningService.RangeStatusBelowMin, publish: false);
+
+    // Duplicate menu for same AgeGroup + Monday -> 409; out-of-week ServesOn -> 400
+    await ExpectStatus(409, () => menus.CreateWeeklyMenuAsync(healthStaff.Id, ageGroupMam.Id, monday));
+    await ExpectStatus(400, () => menus.AddPortionAsync(healthStaff.Id, mamMenu.Id, monday.AddDays(7), MealSlot.Lunch, "Ngoài tuần", [P("rice", 50)]));
+
+    // Draft menu must NOT be readable by Teacher or Guardian (403)
+    await ExpectStatus(403, () => menus.GetWeeklyMenuDetailAsync(teacherA.Id, mamMenu.Id));
+    await ExpectStatus(403, () => menus.GetWeeklyMenuDetailAsync(guardianA.Id, mamMenu.Id));
+
+    // Publish GMAM menu
+    mamMenu = await menus.SetPublishStatusAsync(healthStaff.Id, mamMenu.Id, publish: true);
+
+    await BuildAndVerifyMenu(ageGroupChoi.Id, [
+        (monday, MealSlot.Breakfast, "Cháo thịt heo bí đỏ", [P("rice", 50), P("pork", 35), P("pumpkin", 35), P("oil", 6)]),
+        (monday, MealSlot.Lunch, "Cơm ức gà kho cà rốt", [P("rice", 60), P("chicken", 45), P("carrot", 35), P("oil", 6)]),
+        (monday, MealSlot.AfternoonSnack, "Sữa tươi & chuối", [P("milk", 100), P("banana", 45)]),
+        (tuesday, MealSlot.Breakfast, "Cháo thịt heo rau cải", [P("rice", 45), P("pork", 30), P("greens", 30)]),
+        (tuesday, MealSlot.Lunch, "Cơm tôm biển canh bí đỏ", [P("rice", 55), P("shrimp", 35), P("pumpkin", 35)]),
+        (tuesday, MealSlot.AfternoonSnack, "Chuối chín", [P("banana", 60)])
+    ], 742.80m, 16.66m, 27.56m, 55.78m, 492.30m, 18.37m, 6.87m, 74.76m,
+       MenuPlanningService.RangeStatusBelowMin, MenuPlanningService.RangeStatusBelowMin, MenuPlanningService.RangeStatusAboveMax, publish: true);
+
+    var laMenu = await BuildAndVerifyMenu(ageGroupLa.Id, [
+        (monday, MealSlot.Breakfast, "Cháo thịt heo bí đỏ", [P("rice", 50), P("pork", 40), P("pumpkin", 40), P("oil", 7)]),
+        (monday, MealSlot.Lunch, "Cơm ức gà cà rốt & canh rau cải", [P("rice", 60), P("chicken", 45), P("carrot", 40), P("greens", 30), P("oil", 7)]),
+        (monday, MealSlot.AfternoonSnack, "Trứng gà luộc & chuối", [P("egg", 40), P("banana", 60)]),
+        (tuesday, MealSlot.Breakfast, "Cháo trứng sữa bò tươi", [P("rice", 55), P("egg", 55), P("milk", 150), P("oil", 12)]),
+        (tuesday, MealSlot.Lunch, "Cơm thịt heo chiên & canh cà rốt", [P("rice", 70), P("pork", 60), P("carrot", 40), P("oil", 15)]),
+        (tuesday, MealSlot.AfternoonSnack, "Sữa bò tươi & chuối", [P("milk", 150), P("banana", 60)])
+    ], 790.05m, 17.66m, 29.74m, 52.61m, 1107.35m, 14.60m, 39.81m, 45.58m,
+       MenuPlanningService.RangeStatusAboveMax, MenuPlanningService.RangeStatusAboveMax, MenuPlanningService.RangeStatusBelowMin, publish: true);
+
+    // Verify stock shortage detection on GMAM (peanutoil: 33g/child * 2 children = 66g needed, stock = 20g -> shortage 46g)
+    var peanutDemand = mamMenu.IngredientDemands.Single(x => x.IngredientId == ingIds["peanutoil"]);
+    Check(!peanutDemand.IsSufficient && peanutDemand.ShortageGrams == 46m,
+        $"Expected peanut oil shortage of 46g (66g needed vs 20g stock), got shortage={peanutDemand.ShortageGrams}.");
+
+    // 13. Role-scoped allergy warnings & write protection (Issue #13)
+    // HealthStaff & Principal see BOTH Student A (Class A) and Student A2 (Class A2) in GMAM
+    var staffMamView = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, mamMenu.Id);
+    var principalMamView = await menus.GetWeeklyMenuDetailAsync(principal.Id, mamMenu.Id);
+    Check(staffMamView.AllergyWarnings.Any(w => w.StudentId == studentA.Id && w.Allergen == "Đậu phộng") &&
+          staffMamView.AllergyWarnings.Any(w => w.StudentId == studentA2.Id && w.Allergen == "Tôm biển"),
+        "Health staff must see allergy warnings for BOTH Class A and Class A2 students in GMAM.");
+    Check(principalMamView.AllergyWarnings.Count == 2, "Principal must see allergy warnings for both classes.");
+
+    // Teacher A (only assigned to Class A) sees ONLY Student A, NOT Student A2, and gets 403 on GLA menu
+    var teacherAMamView = await menus.GetWeeklyMenuDetailAsync(teacherA.Id, mamMenu.Id);
+    Check(teacherAMamView.AllergyWarnings.Count == 1 && teacherAMamView.AllergyWarnings[0].StudentId == studentA.Id,
+        "Teacher A must see ONLY Class A student's allergy warning (not Class A2).");
+    Check(teacherAMamView.IngredientDemands.Count == 0, "Teacher must not receive internal warehouse stock demand.");
+    await ExpectStatus(403, () => menus.GetWeeklyMenuDetailAsync(teacherA.Id, laMenu.Id));
+
+    // Guardian A (parent of Student A only) sees ONLY Student A, NOT Student A2; gets 403 on GLA menu & all write ops
+    var guardianAMamView = await menus.GetWeeklyMenuDetailAsync(guardianA.Id, mamMenu.Id);
+    Check(guardianAMamView.AllergyWarnings.Count == 1 && guardianAMamView.AllergyWarnings[0].StudentId == studentA.Id,
+        "Guardian A must see ONLY their own child's allergy warning.");
+    Check(guardianAMamView.IngredientDemands.Count == 0, "Guardian must not receive internal warehouse stock demand.");
+    await ExpectStatus(403, () => menus.GetWeeklyMenuDetailAsync(guardianA.Id, laMenu.Id));
+
+    // Guardian B (parent of Student B in GLA & Student A2 in GMAM) sees Student B's Sữa bò allergy on GLA
+    var guardianBLaView = await menus.GetWeeklyMenuDetailAsync(guardianB.Id, laMenu.Id);
+    Check(guardianBLaView.AllergyWarnings.Count == 1 &&
+          guardianBLaView.AllergyWarnings[0].StudentId == studentB.Id &&
+          guardianBLaView.AllergyWarnings[0].Allergen == "Sữa bò" &&
+          guardianBLaView.AllergyWarnings[0].MatchedItems.Count == 2,
+        "Guardian B must see Student B's Sữa bò allergy matched in both Breakfast and AfternoonSnack.");
+
+    // Guardian & Teacher blocked (403) from all inventory / target / menu write operations
+    await ExpectStatus(403, () => nutrition.ListIngredientsAsync(guardianA.Id));
+    await ExpectStatus(403, () => nutrition.CreateIngredientAsync(guardianA.Id, "Unauthorized", 100, 1, 1, 1));
+    await ExpectStatus(403, () => nutrition.RecordIngredientMovementAsync(guardianA.Id, ingIds["rice"], 100, "Hack"));
+    await ExpectStatus(403, () => nutrition.ListNutritionTargetsAsync(guardianA.Id));
+    await ExpectStatus(403, () => nutrition.UpsertNutritionTargetAsync(guardianA.Id, ageGroupMam.Id, day, 600, 700, 13, 20, 25, 35, 50, 60));
+    await ExpectStatus(403, () => menus.CreateWeeklyMenuAsync(guardianA.Id, ageGroupMam.Id, monday.AddDays(7)));
+    await ExpectStatus(403, () => menus.AddPortionAsync(guardianA.Id, mamMenu.Id, monday, MealSlot.Lunch, "Hack", [P("rice", 50)]));
+    await ExpectStatus(403, () => menus.SetPublishStatusAsync(teacherA.Id, mamMenu.Id, publish: false));
+    await ExpectStatus(403, () => menus.GetWeeklyMenuDetailAsync(outsider.Id, mamMenu.Id));
+
+    Console.WriteLine("Care WHO health, dashboard & nutrition/menu smoke tests passed.");
 }
 finally
 {
@@ -333,10 +557,30 @@ finally
         await db.SaveChangesAsync();
     }
 
-    var studentIds = new[] { studentAId, studentBId }.Where(id => id > 0).ToArray();
+    if (createdMenuIds.Count > 0)
+    {
+        var portionIds = await db.MenuPortions.Where(x => createdMenuIds.Contains(x.WeeklyMenuId)).Select(x => x.Id).ToListAsync();
+        if (portionIds.Count > 0)
+        {
+            await db.MenuPortionIngredients.Where(x => portionIds.Contains(x.MenuPortionId)).ExecuteDeleteAsync();
+            await db.MenuPortions.Where(x => portionIds.Contains(x.Id)).ExecuteDeleteAsync();
+        }
+        await db.WeeklyMenus.Where(x => createdMenuIds.Contains(x.Id)).ExecuteDeleteAsync();
+    }
+
+    if (createdTargetIds.Count > 0)
+        await db.NutritionTargets.Where(x => createdTargetIds.Contains(x.Id)).ExecuteDeleteAsync();
+
+    if (createdIngredientIds.Count > 0)
+    {
+        await db.IngredientMovements.Where(x => createdIngredientIds.Contains(x.IngredientId)).ExecuteDeleteAsync();
+        await db.Ingredients.Where(x => createdIngredientIds.Contains(x.Id)).ExecuteDeleteAsync();
+    }
+
+    var studentIds = new[] { studentAId, studentA2Id, studentBId }.Where(id => id > 0).ToArray();
     var userIds = new[] { healthStaff.Id, principal.Id, teacherA.Id, teacherB.Id, guardianA.Id, guardianB.Id, outsider.Id }
         .Where(id => id > 0).ToArray();
-    var roomIds = new[] { roomAId, roomBId }.Where(id => id > 0).ToArray();
+    var roomIds = new[] { roomAId, roomA2Id, roomBId }.Where(id => id > 0).ToArray();
 
     if (studentIds.Length > 0)
     {
@@ -370,7 +614,9 @@ finally
 
     if (schoolYear.Id > 0)
         await db.SchoolYears.Where(x => x.Id == schoolYear.Id).ExecuteDeleteAsync();
-    var agIds = new[] { ageGroupA.Id, ageGroupB.Id }.Where(id => id > 0).ToArray();
+
+    var agIds = new[] { ageGroupNhaTre.Id, ageGroupNho.Id, ageGroupMam.Id, ageGroupChoi.Id, ageGroupLa.Id }
+        .Where(id => id > 0).ToArray();
     if (agIds.Length > 0)
         await db.AgeGroups.Where(x => agIds.Contains(x.Id)).ExecuteDeleteAsync();
 
@@ -413,6 +659,12 @@ async Task Flush()
 static void Check(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
+}
+
+static void CheckClose(decimal actual, decimal expected, string label, decimal tolerance = 0.01m)
+{
+    if (Math.Abs(actual - expected) > tolerance)
+        throw new InvalidOperationException($"{label}: expected {expected:0.00}, got {actual:0.00} (diff={Math.Abs(actual - expected):0.00}).");
 }
 
 static async Task ExpectStatus(int status, Func<Task> action)

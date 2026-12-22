@@ -1,0 +1,394 @@
+@page "/thuc-don"
+@addTagHelper Microsoft.AspNetCore.Mvc.TagHelpers.ScriptTagHelper, Microsoft.AspNetCore.Mvc.TagHelpers
+@addTagHelper Microsoft.AspNetCore.Mvc.TagHelpers.LinkTagHelper, Microsoft.AspNetCore.Mvc.TagHelpers
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{
+    var tokens = Antiforgery.GetAndStoreTokens(HttpContext);
+}
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="nutrition-token" content="@tokens.RequestToken">
+    <title>Dinh dưỡng, Thực đơn theo khối &amp; Nguyên liệu | KMS</title>
+    <link rel="stylesheet" href="/attendance/attendance.css" asp-append-version="true">
+    <link rel="stylesheet" href="/care/health.css" asp-append-version="true">
+    <link rel="stylesheet" href="/care/nutrition.css" asp-append-version="true">
+    <script src="/care/nutrition.js" asp-append-version="true" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#workspace">Đến nội dung chính</a>
+<div class="workspace">
+    <aside class="sidebar">
+        <a class="brand brand-link" href="/">
+            <span class="brand-mark" aria-hidden="true">K</span>
+            <div><strong>KMS</strong><small>Quản lý mầm non</small></div>
+        </a>
+        <nav class="sidebar-nav" aria-label="Điều hướng phân hệ dinh dưỡng">
+            <a href="/"><span aria-hidden="true">⌂</span> Trang chủ</a>
+            <a href="/attend"><span aria-hidden="true">✓</span> Điểm danh</a>
+            <a href="/so-lien-lac"><span aria-hidden="true">✉</span> Sổ liên lạc</a>
+            <a href="/suc-khoe"><span aria-hidden="true">♥</span> Sức khỏe &amp; WHO</a>
+            <a href="#workspace" aria-current="location"><span aria-hidden="true">◈</span> Dinh dưỡng &amp; Thực đơn</a>
+            <a href="/camera"><span aria-hidden="true">◉</span> Camera nội bộ</a>
+            <a href="#panel-menus" data-switch-tab="menus"><span aria-hidden="true">▦</span> Thực đơn tuần</a>
+            <a id="nav-tab-ingredients" href="#panel-ingredients" data-switch-tab="ingredients" hidden><span aria-hidden="true">◫</span> Kho nguyên liệu</a>
+            <a id="nav-tab-targets" href="#panel-targets" data-switch-tab="targets" hidden><span aria-hidden="true">◎</span> Định mức theo khối</a>
+        </nav>
+        <div class="sidebar-role" id="role-label" hidden></div>
+    </aside>
+
+    <main id="workspace" tabindex="-1">
+        <header class="topbar">
+            <p id="workspace-date">Đang tải dữ liệu dinh dưỡng...</p>
+            <div class="topbar-actions">
+                <button id="refresh" class="button button-secondary" type="button">
+                    <span aria-hidden="true">↻</span> Cập nhật
+                </button>
+                <form method="post" action="/Account/Login?handler=Logout" class="inline-form">
+                    @Html.AntiForgeryToken()
+                    <button class="button button-secondary" type="submit">Đăng xuất</button>
+                </form>
+            </div>
+        </header>
+
+        <div class="page-body">
+            <header class="page-intro">
+                <div>
+                    <h1>Dinh dưỡng, Thực đơn theo khối &amp; Nguyên liệu</h1>
+                    <p id="workspace-description">Lập thực đơn tuần theo khối tuổi, tính năng lượng Kcal &amp; tỷ lệ P:L:G đối chiếu định mức, kiểm tra tồn kho và cảnh báo dị ứng theo phạm vi quyền.</p>
+                </div>
+            </header>
+
+            <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+
+            <div class="workspace-tabs" role="tablist" aria-label="Phân mục dinh dưỡng">
+                <button type="button" class="tab-button" id="tab-btn-menus" data-tab="menus" role="tab" aria-selected="true">
+                    1. Thực đơn tuần &amp; Đánh giá dinh dưỡng
+                </button>
+                <button type="button" class="tab-button" id="tab-btn-ingredients" data-tab="ingredients" role="tab" aria-selected="false" hidden>
+                    2. Kho nguyên liệu
+                </button>
+                <button type="button" class="tab-button" id="tab-btn-targets" data-tab="targets" role="tab" aria-selected="false" hidden>
+                    3. Định mức theo khối
+                </button>
+            </div>
+
+            <!-- ===================== TAB 1: WEEKLY MENUS ===================== -->
+            <div id="panel-menus" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-menus">
+                <section class="panel" aria-labelledby="menu-selector-title">
+                    <h2 id="menu-selector-title">Chọn khối tuổi &amp; Thực đơn tuần</h2>
+                    <div class="fields selector-fields">
+                        <label>Khối tuổi
+                            <select id="menu-age-group-filter">
+                                <option value="">Tất cả khối trong phạm vi</option>
+                            </select>
+                        </label>
+                        <label>Thực đơn tuần
+                            <select id="menu-select"></select>
+                        </label>
+                    </div>
+
+                    <form id="create-menu-form" class="fields editor-box" hidden>
+                        <label>Khối tuổi lập thực đơn
+                            <select id="new-menu-age-group" required></select>
+                        </label>
+                        <label>Ngày Thứ 2 bắt đầu tuần
+                            <input id="new-menu-week" type="date" required>
+                        </label>
+                        <div class="actions">
+                            <button type="submit" class="button">+ Tạo thực đơn tuần (Nháp)</button>
+                        </div>
+                        <p class="row-detail full-span">Chọn đúng ngày Thứ 2 của tuần (ví dụ: 21/12/2026). Mỗi khối có tối đa 1 thực đơn cho mỗi tuần.</p>
+                    </form>
+
+                    <p id="no-menus-note" class="empty-state" hidden>Chưa có thực đơn tuần nào trong phạm vi hiển thị.</p>
+                </section>
+
+                <div id="menu-detail-workspace" hidden>
+                    <section class="panel menu-header-card" aria-labelledby="menu-title">
+                        <div class="student-banner-head">
+                            <div>
+                                <h2 id="menu-title">—</h2>
+                                <p id="menu-meta" class="row-detail">—</p>
+                            </div>
+                            <div class="badge-group" id="menu-header-actions">
+                                <span id="menu-status-badge" class="badge">—</span>
+                                <button id="menu-publish-btn" type="button" class="button" hidden>Công bố thực đơn</button>
+                                <button id="menu-unpublish-btn" type="button" class="button button-secondary" hidden>Chuyển về nháp</button>
+                            </div>
+                        </div>
+
+                        <div id="menu-allergy-panel" class="allergy-panel" role="region" aria-label="Cảnh báo dị ứng"></div>
+                    </section>
+
+                    <section class="panel" aria-labelledby="menu-avg-title">
+                        <h2 id="menu-avg-title">Tổng hợp dinh dưỡng trung bình ngày &amp; Đối chiếu định mức khối</h2>
+                        <p id="menu-target-note" class="panel-note">—</p>
+                        <div id="menu-avg-cards" class="metric-cards"></div>
+                    </section>
+
+                    <section class="panel" aria-labelledby="daily-table-title">
+                        <h2 id="daily-table-title">Phân tích Kcal &amp; tỷ lệ P : L : G từng ngày trong tuần</h2>
+                        <p class="panel-note">Hệ số quy đổi chuẩn: 4 kcal/g Đạm (Protein), 9 kcal/g Béo (Lipid), 4 kcal/g Bột đường (Glucid). Các chỉ tiêu ngoài định mức của khối được đánh dấu nổi bật <strong>Thiếu</strong> hoặc <strong>Vượt định mức</strong>.</p>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Ngày</th>
+                                        <th>Số món</th>
+                                        <th>Tổng Kcal</th>
+                                        <th>Đạm · Protein (g &amp; %)</th>
+                                        <th>Béo · Lipid (g &amp; %)</th>
+                                        <th>Bột đường · Glucid (g &amp; %)</th>
+                                        <th>Đánh giá định mức</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="daily-nutrition-body"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="panel" aria-labelledby="portions-title">
+                        <h2 id="portions-title">Chi tiết món ăn &amp; định lượng nguyên liệu theo ngày</h2>
+
+                        <form id="portion-form" class="editor-box portion-editor" hidden>
+                            <input type="hidden" id="portion-edit-id">
+                            <div class="editor-header">
+                                <strong id="portion-form-title">Thêm món ăn vào thực đơn tuần</strong>
+                                <span class="row-detail">Chọn ngày thuộc tuần, bữa ăn, tên món và khai báo định lượng từng nguyên liệu (gram/trẻ).</span>
+                            </div>
+                            <div class="fields form-grid">
+                                <label>Ngày phục vụ
+                                    <select id="portion-date" required></select>
+                                </label>
+                                <label>Bữa ăn
+                                    <select id="portion-slot" required>
+                                        <option value="Breakfast">Bữa sáng (Breakfast)</option>
+                                        <option value="Lunch">Bữa trưa (Lunch)</option>
+                                        <option value="AfternoonSnack">Bữa xế / phụ (AfternoonSnack)</option>
+                                    </select>
+                                </label>
+                                <label class="full-width">Tên món ăn
+                                    <input id="portion-dish" type="text" maxlength="120" placeholder="VD: Cơm trắng, thịt heo kho trứng, canh bí đỏ" required>
+                                </label>
+                            </div>
+
+                            <div class="ingredient-builder">
+                                <div class="builder-head">
+                                    <strong>Định lượng nguyên liệu (gram / trẻ)</strong>
+                                    <button id="add-ingredient-row-btn" type="button" class="button button-secondary button-sm">+ Thêm dòng nguyên liệu</button>
+                                </div>
+                                <div id="portion-ingredient-rows" class="ingredient-rows"></div>
+                                <div id="portion-live-preview" class="live-preview">Ước tính món: 0 kcal · P: 0g (0%) · L: 0g (0%) · G: 0g (0%)</div>
+                            </div>
+
+                            <div class="actions">
+                                <button id="portion-submit-btn" type="submit" class="button">Lưu món ăn</button>
+                                <button id="portion-cancel-btn" type="button" class="button button-secondary" hidden>Hủy sửa</button>
+                            </div>
+                        </form>
+
+                        <div id="days-portions-grid" class="days-grid"></div>
+                    </section>
+
+                    <section id="menu-demand-panel" class="panel" aria-labelledby="demand-title" hidden>
+                        <h2 id="demand-title">Dự trù nhu cầu nguyên liệu cả tuần &amp; Đối chiếu tồn kho</h2>
+                        <p id="demand-summary-note" class="panel-note">—</p>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Nguyên liệu</th>
+                                        <th>Tổng định lượng / trẻ (g)</th>
+                                        <th>Số trẻ thuộc khối</th>
+                                        <th>Dự kiến cần (g)</th>
+                                        <th>Tồn kho hiện tại (g)</th>
+                                        <th>Thiếu kho (g)</th>
+                                        <th>Trạng thái</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="demand-table-body"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- ===================== TAB 2: INGREDIENTS & STOCK ===================== -->
+            <div id="panel-ingredients" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-ingredients" hidden>
+                <div class="nutrition-two-col">
+                    <section class="panel" aria-labelledby="ing-form-title">
+                        <h2 id="ing-form-title">Thêm / Cập nhật nguyên liệu</h2>
+                        <form id="ingredient-form" class="fields form-grid">
+                            <input type="hidden" id="ing-edit-id">
+                            <label class="full-width">Tên nguyên liệu
+                                <input id="ing-name" type="text" maxlength="120" placeholder="VD: Gạo tẻ, Thịt thăn heo, Dầu đậu phộng..." required>
+                            </label>
+                            <label>Năng lượng (kcal / 100g)
+                                <input id="ing-kcal" type="number" step="0.1" min="0" max="10000" required>
+                            </label>
+                            <label>Đạm · Protein (g / 100g)
+                                <input id="ing-protein" type="number" step="0.1" min="0" max="100" required>
+                            </label>
+                            <label>Béo · Lipid (g / 100g)
+                                <input id="ing-fat" type="number" step="0.1" min="0" max="100" required>
+                            </label>
+                            <label>Bột đường · Glucid (g / 100g)
+                                <input id="ing-carb" type="number" step="0.1" min="0" max="100" required>
+                            </label>
+                            <div class="actions full-width">
+                                <button id="ing-submit-btn" type="submit" class="button">Lưu nguyên liệu</button>
+                                <button id="ing-cancel-btn" type="button" class="button button-secondary" hidden>Hủy sửa</button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section class="panel" aria-labelledby="mov-form-title">
+                        <h2 id="mov-form-title">Ghi phiếu Nhập / Xuất kho</h2>
+                        <p class="panel-note">Xuất kho được khóa giao dịch (<code>FOR UPDATE</code>) để bảo đảm không bao giờ làm âm tồn kho.</p>
+                        <form id="movement-form" class="fields form-grid">
+                            <label class="full-width">Nguyên liệu
+                                <select id="mov-ingredient" required></select>
+                            </label>
+                            <label>Loại phiếu
+                                <select id="mov-type" required>
+                                    <option value="in">Nhập kho (+ gram)</option>
+                                    <option value="out">Xuất kho (- gram)</option>
+                                </select>
+                            </label>
+                            <label>Số lượng (gram)
+                                <input id="mov-grams" type="number" step="1" min="0.001" max="99999999" placeholder="VD: 5000" required>
+                            </label>
+                            <label class="full-width">Lý do nhập / xuất kho
+                                <input id="mov-reason" type="text" maxlength="200" placeholder="VD: Nhập đầu tuần từ NCC VietGAP / Xuất nấu bữa trưa..." required>
+                            </label>
+                            <div class="actions full-width">
+                                <button type="submit" class="button">Ghi phiếu kho</button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+
+                <section class="panel" aria-labelledby="ing-list-title">
+                    <h2 id="ing-list-title">Danh mục nguyên liệu &amp; Tồn kho hiện tại</h2>
+                    <div class="fields selector-fields">
+                        <label>Tìm nguyên liệu
+                            <input id="ing-search" type="search" placeholder="Nhập tên nguyên liệu..." autocomplete="off">
+                        </label>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Nguyên liệu</th>
+                                    <th>Kcal / 100g</th>
+                                    <th>Đạm (g)</th>
+                                    <th>Béo (g)</th>
+                                    <th>Bột đường (g)</th>
+                                    <th>Tồn hiện tại (g)</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ingredients-table-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="movement-history-panel" class="panel" aria-labelledby="mov-history-title" hidden>
+                    <h2 id="mov-history-title">Lịch sử biến động kho</h2>
+                    <p id="mov-history-meta" class="panel-note">—</p>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Thời gian</th>
+                                    <th>Loại</th>
+                                    <th>Biến động (g)</th>
+                                    <th>Lý do</th>
+                                    <th>Người ghi nhận</th>
+                                </tr>
+                            </thead>
+                            <tbody id="movement-history-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <!-- ===================== TAB 3: NUTRITION TARGETS ===================== -->
+            <div id="panel-targets" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-targets" hidden>
+                <section class="panel" aria-labelledby="active-targets-title">
+                    <h2 id="active-targets-title">Định mức dinh dưỡng đang hiệu lực theo khối tuổi</h2>
+                    <p id="targets-asof-note" class="panel-note">—</p>
+                    <div id="active-targets-grid" class="targets-grid"></div>
+                </section>
+
+                <section class="panel" aria-labelledby="target-form-title">
+                    <h2 id="target-form-title">Cấu hình / Cập nhật định mức theo khối</h2>
+                    <form id="target-form" class="fields form-grid">
+                        <input type="hidden" id="target-edit-id">
+                        <label>Khối tuổi
+                            <select id="target-age-group" required></select>
+                        </label>
+                        <label>Áp dụng từ ngày
+                            <input id="target-effective-from" type="date" required>
+                        </label>
+                        <label>Năng lượng tối thiểu (Min Kcal)
+                            <input id="target-min-kcal" type="number" min="1" max="10000" step="1" placeholder="VD: 615" required>
+                        </label>
+                        <label>Năng lượng tối đa (Max Kcal)
+                            <input id="target-max-kcal" type="number" min="1" max="10000" step="1" placeholder="VD: 726" required>
+                        </label>
+                        <label>% Đạm tối thiểu (Min Protein %)
+                            <input id="target-min-p" type="number" min="0" max="100" step="0.1" placeholder="VD: 13" required>
+                        </label>
+                        <label>% Đạm tối đa (Max Protein %)
+                            <input id="target-max-p" type="number" min="0" max="100" step="0.1" placeholder="VD: 20" required>
+                        </label>
+                        <label>% Béo tối thiểu (Min Lipid %)
+                            <input id="target-min-f" type="number" min="0" max="100" step="0.1" placeholder="VD: 25" required>
+                        </label>
+                        <label>% Béo tối đa (Max Lipid %)
+                            <input id="target-max-f" type="number" min="0" max="100" step="0.1" placeholder="VD: 35" required>
+                        </label>
+                        <label>% Bột đường tối thiểu (Min Glucid %)
+                            <input id="target-min-c" type="number" min="0" max="100" step="0.1" placeholder="VD: 52" required>
+                        </label>
+                        <label>% Bột đường tối đa (Max Glucid %)
+                            <input id="target-max-c" type="number" min="0" max="100" step="0.1" placeholder="VD: 60" required>
+                        </label>
+                        <div class="actions full-width">
+                            <button id="target-submit-btn" type="submit" class="button">Lưu định mức khối</button>
+                            <button id="target-cancel-btn" type="button" class="button button-secondary" hidden>Hủy sửa</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="panel" aria-labelledby="targets-history-title">
+                    <h2 id="targets-history-title">Lịch sử định mức dinh dưỡng</h2>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Khối tuổi</th>
+                                    <th>Áp dụng từ</th>
+                                    <th>Năng lượng (Kcal)</th>
+                                    <th>Đạm (% P)</th>
+                                    <th>Béo (% L)</th>
+                                    <th>Bột đường (% G)</th>
+                                    <th>Trạng thái</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody id="targets-history-body"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+</div>
+</body>
+</html>

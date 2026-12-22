@@ -208,6 +208,60 @@ public sealed class CareScope(KmsDbContext db, TimeProvider clock, IConfiguratio
         }
     }
 
+    public async Task<IDbContextTransaction> LockIngredient(long ingredientId, CancellationToken ct)
+    {
+        var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        try
+        {
+            var rows = await db.Database.SqlQuery<long>(
+                $"SELECT Id AS Value FROM ingredients WHERE Id = {ingredientId} FOR UPDATE").ToListAsync(ct);
+            if (rows.Count != 1)
+                throw new CareFailure(404, "Không tìm thấy nguyên liệu.");
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
+    public async Task<IDbContextTransaction> LockAgeGroup(long ageGroupId, CancellationToken ct)
+    {
+        var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        try
+        {
+            var rows = await db.Database.SqlQuery<long>(
+                $"SELECT Id AS Value FROM age_groups WHERE Id = {ageGroupId} FOR UPDATE").ToListAsync(ct);
+            if (rows.Count != 1)
+                throw new CareFailure(404, "Không tìm thấy khối tuổi.");
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
+    public async Task<IDbContextTransaction> LockWeeklyMenu(long weeklyMenuId, CancellationToken ct)
+    {
+        var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        try
+        {
+            var rows = await db.Database.SqlQuery<long>(
+                $"SELECT Id AS Value FROM weekly_menus WHERE Id = {weeklyMenuId} FOR UPDATE").ToListAsync(ct);
+            if (rows.Count != 1)
+                throw new CareFailure(404, "Không tìm thấy thực đơn tuần.");
+            return transaction;
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
+    }
+
     public static string Text(string? value, int max, string label)
     {
         var result = value?.Trim();
