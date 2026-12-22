@@ -18,13 +18,81 @@ var scope = new CareScope(db, clock, config);
 var seeder = new WhoGrowthSeeder(db);
 var health = new HealthService(db, scope);
 
-// 1. Seed WHO-2006 & WHO-2007 references idempotently
+// 1. Seed verbatim official WHO-2006, WHO-2006-WFL & WHO-2007 references idempotently
 var firstSeed = await seeder.SeedAsync();
-Check(firstSeed.TotalCatalogCount == 906, $"Expected 906 WHO reference rows in catalog, got {firstSeed.TotalCatalogCount}.");
-Check(firstSeed.InsertedCount + firstSeed.ExistingCount == 906, "WHO seed counts should sum to catalog size.");
+Check(firstSeed.TotalCatalogCount == 1088, $"Expected 1088 official WHO reference rows in catalog, got {firstSeed.TotalCatalogCount}.");
+Check(firstSeed.InsertedCount + firstSeed.ExistingCount == 1088, "WHO seed counts should sum to catalog size.");
 var secondSeed = await seeder.SeedAsync();
-Check(secondSeed.InsertedCount == 0 && secondSeed.ExistingCount == 906,
-    $"WHO seed must be idempotent; second run inserted {secondSeed.InsertedCount}.");
+Check(secondSeed.InsertedCount == 0 && secondSeed.UpdatedCount == 0 && secondSeed.ExistingCount == 1088,
+    $"WHO seed must be idempotent; second run inserted={secondSeed.InsertedCount}, updated={secondSeed.UpdatedCount}.");
+
+// 1b. Independent verification against official WHO published LMS & Z-score tables (24m, 60-61m, WFL/WFH)
+async Task VerifyOfficialWhoRow(
+    string version, ChildSex sex, GrowthIndicator ind, GrowthReferenceAxis axis, int axisVal,
+    decimal expL, decimal expM, decimal expS,
+    decimal expSd3Neg, decimal expSd2Neg, decimal expSd0, decimal expSd2Pos, decimal expSd3Pos, decimal sdTolerance)
+{
+    var row = await db.GrowthReferences.AsNoTracking().SingleAsync(x =>
+        x.Version == version && x.Sex == sex && x.Indicator == ind && x.Axis == axis && x.AxisValue == axisVal);
+    Check(row.L == expL && row.M == expM && row.S == expS,
+        $"Official WHO LMS mismatch for {version}/{sex}/{ind}/{axisVal}: expected ({expL}, {expM}, {expS}), got ({row.L}, {row.M}, {row.S}).");
+
+    void CheckSd(decimal z, decimal published)
+    {
+        var computed = HealthService.CalculateWhoSdValue(row.L, row.M, row.S, z);
+        Check(Math.Abs(computed - published) <= sdTolerance,
+            $"WHO SD mismatch for {version}/{sex}/{ind}/{axisVal} at Z={z}: published={published}, computed={computed}.");
+    }
+    CheckSd(-3m, expSd3Neg);
+    CheckSd(-2m, expSd2Neg);
+    CheckSd(0m, expSd0);
+    CheckSd(2m, expSd2Pos);
+    CheckSd(3m, expSd3Pos);
+}
+
+// 24 months (WHO-2006 official tables)
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Male, GrowthIndicator.WeightForAge, GrowthReferenceAxis.AgeInMonths, 24,
+    -0.0137m, 12.1515m, 0.11426m, 8.6m, 9.7m, 12.2m, 15.3m, 17.1m, 0.06m);
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Female, GrowthIndicator.WeightForAge, GrowthReferenceAxis.AgeInMonths, 24,
+    -0.2941m, 11.4775m, 0.1239m, 8.1m, 9.0m, 11.5m, 14.8m, 17.0m, 0.06m);
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Male, GrowthIndicator.HeightForAge, GrowthReferenceAxis.AgeInMonths, 24,
+    1m, 87.1161m, 0.03507m, 78.0m, 81.0m, 87.1m, 93.2m, 96.3m, 0.06m);
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Female, GrowthIndicator.HeightForAge, GrowthReferenceAxis.AgeInMonths, 24,
+    1m, 85.7153m, 0.03764m, 76.0m, 79.3m, 85.7m, 92.2m, 95.4m, 0.06m);
+
+// 24m boys WFA threshold check around published SD2neg = 9.7 kg
+var wfa24Boys = await db.GrowthReferences.AsNoTracking().SingleAsync(x =>
+    x.Version == "WHO-2006" && x.Sex == ChildSex.Male && x.Indicator == GrowthIndicator.WeightForAge && x.AxisValue == 24);
+var zBelow2 = HealthService.CalculateWhoZScore(9.6m, wfa24Boys.L, wfa24Boys.M, wfa24Boys.S);
+var zAbove2 = HealthService.CalculateWhoZScore(9.8m, wfa24Boys.L, wfa24Boys.M, wfa24Boys.S);
+Check(zBelow2 < -2m && HealthService.ClassifyAlertCategory(GrowthIndicator.WeightForAge, zBelow2) == "Underweight",
+    $"Expected 9.6 kg at 24m boy to be Underweight (Z < -2), got Z={zBelow2}.");
+Check(zAbove2 > -2m && HealthService.ClassifyAlertCategory(GrowthIndicator.WeightForAge, zAbove2) == HealthService.AlertCategoryNormal,
+    $"Expected 9.8 kg at 24m boy to be Normal (Z > -2), got Z={zAbove2}.");
+
+// 60 -> 61 months transition (WHO-2006 vs WHO-2007 official tables)
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Male, GrowthIndicator.WeightForAge, GrowthReferenceAxis.AgeInMonths, 60,
+    -0.1506m, 18.3366m, 0.13517m, 12.4m, 14.1m, 18.3m, 24.2m, 27.9m, 0.06m);
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Male, GrowthIndicator.HeightForAge, GrowthReferenceAxis.AgeInMonths, 60,
+    1m, 109.9638m, 0.04214m, 96.1m, 100.7m, 110.0m, 119.2m, 123.9m, 0.06m);
+await VerifyOfficialWhoRow("WHO-2007", ChildSex.Male, GrowthIndicator.WeightForAge, GrowthReferenceAxis.AgeInMonths, 61,
+    -0.2026m, 18.5057m, 0.12988m, 12.718m, 14.367m, 18.506m, 24.165m, 27.770m, 0.01m);
+await VerifyOfficialWhoRow("WHO-2007", ChildSex.Male, GrowthIndicator.HeightForAge, GrowthReferenceAxis.AgeInMonths, 61,
+    1m, 110.2647m, 0.04164m, 96.490m, 101.082m, 110.265m, 119.448m, 124.039m, 0.01m);
+await VerifyOfficialWhoRow("WHO-2007", ChildSex.Male, GrowthIndicator.BodyMassIndexForAge, GrowthReferenceAxis.AgeInMonths, 61,
+    -0.7387m, 15.2641m, 0.0839m, 12.118m, 13.031m, 15.264m, 18.259m, 20.166m, 0.01m);
+await VerifyOfficialWhoRow("WHO-2007", ChildSex.Female, GrowthIndicator.BodyMassIndexForAge, GrowthReferenceAxis.AgeInMonths, 61,
+    -0.8886m, 15.2441m, 0.09692m, 11.770m, 12.748m, 15.244m, 18.858m, 21.340m, 0.01m);
+
+// Length/Height-based indicators (WHO-2006-WFL 0-2y vs WHO-2006 WFH 2-5y)
+await VerifyOfficialWhoRow("WHO-2006-WFL", ChildSex.Male, GrowthIndicator.WeightForHeight, GrowthReferenceAxis.StatureInMillimeters, 850,
+    -0.3521m, 11.5007m, 0.08181m, 9.1m, 9.8m, 11.5m, 13.6m, 14.9m, 0.06m);
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Male, GrowthIndicator.WeightForHeight, GrowthReferenceAxis.StatureInMillimeters, 850,
+    -0.3521m, 11.6707m, 0.08156m, 9.2m, 10.0m, 11.7m, 13.8m, 15.1m, 0.06m);
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Male, GrowthIndicator.WeightForHeight, GrowthReferenceAxis.StatureInMillimeters, 1100,
+    -0.3521m, 18.5158m, 0.088m, 14.4m, 15.6m, 18.5m, 22.2m, 24.4m, 0.06m);
+await VerifyOfficialWhoRow("WHO-2006", ChildSex.Female, GrowthIndicator.WeightForHeight, GrowthReferenceAxis.StatureInMillimeters, 950,
+    -0.3833m, 13.8914m, 0.08975m, 10.8m, 11.7m, 13.9m, 16.7m, 18.5m, 0.06m);
 
 var healthStaff = User("care-health");
 var principal = User("care-principal");
@@ -235,12 +303,20 @@ try
     await Flush();
     temporarilyRemovedRef = null;
 
+    // Verify < 24 months uses WHO-2006-WFL (Weight-for-Length), while >= 24 months uses WHO-2006 (Weight-for-Height)
+    var infant18m = await health.RecordGrowth(healthStaff.Id, studentA.Id, studentA.DateOfBirth.AddMonths(18), 10.2m, 80.5m, StatureMethod.RecumbentLength);
+    Check(infant18m.Age.CompletedMonths == 18 &&
+          infant18m.Assessments.Any(x => x.Indicator == GrowthIndicator.WeightForHeight && x.ReferenceVersion == WhoGrowthReferenceCatalog.Who2006WflVersion),
+        "Child < 24 months must evaluate WeightForHeight using official WHO-2006-WFL table.");
+
     // Stature conversion (±0.7cm) & normal latest measurement for Student A on `day`
     var normalA = await health.RecordGrowth(healthStaff.Id, studentA.Id, day, 13.85m, 95.8m, StatureMethod.RecumbentLength);
     Check(normalA.StandardizedStatureCm == 95.1m && normalA.StatureConversionNote is not null,
         $"Expected -0.7cm stature conversion for >=24m recumbent length, got {normalA.StandardizedStatureCm}.");
-    Check(normalA.Assessments.Count == 3 && normalA.Assessments.All(x => !x.IsAlert),
-        "Student A normal measurement should evaluate all 3 WHO-2006 indicators without alerts.");
+    Check(normalA.Assessments.Count == 3 &&
+          normalA.Assessments.All(x => !x.IsAlert) &&
+          normalA.Assessments.Any(x => x.Indicator == GrowthIndicator.WeightForHeight && x.ReferenceVersion == WhoGrowthReferenceCatalog.Who2006Version),
+        "Student A normal measurement (>= 24m) should evaluate all 3 WHO-2006 indicators without alerts.");
 
     // 7. Growth Chart verification (curves + points + reference sources)
     var chartB = await health.GetStudentGrowthChartAsync(guardianB.Id, studentB.Id);

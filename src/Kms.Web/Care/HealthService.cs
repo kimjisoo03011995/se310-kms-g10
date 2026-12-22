@@ -626,12 +626,15 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         foreach (var ind in selectedIndicators)
         {
             var rawRefs = refsByIndicator.TryGetValue(ind, out var rList) ? rList : [];
+            var wfhCurveVersion = currentAge.CompletedMonths < 24
+                ? WhoGrowthReferenceCatalog.Who2006WflVersion
+                : WhoGrowthReferenceCatalog.Who2006Version;
             var filteredRefs = ind switch
             {
                 GrowthIndicator.WeightForAge or GrowthIndicator.HeightForAge =>
                     rawRefs.Where(x => x.Axis == GrowthReferenceAxis.AgeInMonths && x.AxisValue <= ageChartUpperMonth).ToList(),
                 GrowthIndicator.WeightForHeight =>
-                    rawRefs.Where(x => x.Version == WhoGrowthReferenceCatalog.Who2006Version && x.Axis == GrowthReferenceAxis.StatureInMillimeters).ToList(),
+                    rawRefs.Where(x => x.Version == wfhCurveVersion && x.Axis == GrowthReferenceAxis.StatureInMillimeters).ToList(),
                 GrowthIndicator.BodyMassIndexForAge =>
                     rawRefs.Where(x => x.Version == WhoGrowthReferenceCatalog.Who2007Version && x.Axis == GrowthReferenceAxis.AgeInMonths && x.AxisValue <= Math.Max(78, ageChartUpperMonth)).ToList(),
                 _ => rawRefs
@@ -745,11 +748,12 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
                 }
                 else
                 {
-                    var inBounds = WhoGrowthReferenceCatalog.IsWithinAxisBounds(item.Version, ind, axis, axisValue, out var bounds);
+                    var effectiveVersion = WhoGrowthReferenceCatalog.SelectVersionForIndicator(item.Age.CompletedMonths, ind);
+                    var inBounds = WhoGrowthReferenceCatalog.IsWithinAxisBounds(effectiveVersion, ind, axis, axisValue, out var bounds);
                     var status = inBounds ? StatusMissingReference : StatusOutOfReferenceRange;
                     var note = inBounds
-                        ? $"Thiếu dòng tham chiếu {item.Version} trong cơ sở dữ liệu cho mốc {ToAxisDisplayValue(axis, axisValue)} {axisUnit}. Cần nhân viên y tế xác minh."
-                        : BuildOutOfRangeReason(item.Version, ind, axis, axisValue, item.StandardizedCm, bounds);
+                        ? $"Thiếu dòng tham chiếu {effectiveVersion} trong cơ sở dữ liệu cho mốc {ToAxisDisplayValue(axis, axisValue)} {axisUnit}. Cần nhân viên y tế xác minh."
+                        : BuildOutOfRangeReason(effectiveVersion, ind, axis, axisValue, item.StandardizedCm, bounds);
 
                     dataPoints.Add(new GrowthChartDataPoint(
                         GrowthRecordId: item.Row.Id,
@@ -763,7 +767,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
                         StatureMethod: item.Row.StatureMethod,
                         StatureMethodLabel: DescribeStatureMethod(item.Row.StatureMethod),
                         StatureConversionNote: item.ConversionNote,
-                        ReferenceVersion: item.Version,
+                        ReferenceVersion: effectiveVersion,
                         ZScore: null,
                         AlertCategory: null,
                         AlertLabel: inBounds ? "Thiếu dữ liệu chuẩn WHO" : "Ngoài khoảng tham chiếu WHO",
@@ -1552,13 +1556,14 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         foreach (var target in targets)
         {
             var resourceKey = AlertResourceKey(record.Id, target.Indicator);
+            var targetVersion = WhoGrowthReferenceCatalog.SelectVersionForIndicator(age.CompletedMonths, target.Indicator);
 
             // Special case (b): measurement axis is outside the valid WHO reference catalog bounds.
             if (!WhoGrowthReferenceCatalog.IsWithinAxisBounds(
-                    referenceVersion, target.Indicator, target.Axis, target.AxisValue, out var bounds))
+                    targetVersion, target.Indicator, target.Axis, target.AxisValue, out var bounds))
             {
                 var outOfRangeReason = BuildOutOfRangeReason(
-                    referenceVersion, target.Indicator, target.Axis, target.AxisValue, standardizedStatureCm, bounds);
+                    targetVersion, target.Indicator, target.Axis, target.AxisValue, standardizedStatureCm, bounds);
                 skipped.Add(new GrowthIndicatorNote(target.Indicator, StatusOutOfReferenceRange, outOfRangeReason));
 
                 scope.Audit(actor, AuditActionGrowthOutOfRange, AuditResourceGrowthAssessment,
@@ -1575,7 +1580,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
 
             var reference = await db.GrowthReferences.AsNoTracking()
                 .SingleOrDefaultAsync(x =>
-                    x.Version == referenceVersion
+                    x.Version == targetVersion
                     && x.Sex == student.Sex
                     && x.Indicator == target.Indicator
                     && x.Axis == target.Axis
@@ -1585,7 +1590,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
             if (reference is null)
             {
                 var missingReason =
-                    $"Thiếu dữ liệu chuẩn {referenceVersion} trong bảng growth_references cho chỉ số {DescribeIndicator(target.Indicator)} " +
+                    $"Thiếu dữ liệu chuẩn {targetVersion} trong bảng growth_references cho chỉ số {DescribeIndicator(target.Indicator)} " +
                     $"(giới tính {student.Sex}, trục {target.Axis}={target.AxisValue}). Cần nhân viên y tế kiểm tra nguồn WHO và xác minh.";
                 skipped.Add(new GrowthIndicatorNote(target.Indicator, StatusMissingReference, missingReason));
 
@@ -1717,20 +1722,21 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
             if (evaluated.Contains(target.Indicator))
                 continue;
 
+            var targetVersion = WhoGrowthReferenceCatalog.SelectVersionForIndicator(age.CompletedMonths, target.Indicator);
             if (!WhoGrowthReferenceCatalog.IsWithinAxisBounds(
-                    referenceVersion, target.Indicator, target.Axis, target.AxisValue, out var bounds))
+                    targetVersion, target.Indicator, target.Axis, target.AxisValue, out var bounds))
             {
                 skipped.Add(new GrowthIndicatorNote(
                     target.Indicator,
                     StatusOutOfReferenceRange,
-                    BuildOutOfRangeReason(referenceVersion, target.Indicator, target.Axis, target.AxisValue, standardizedStatureCm, bounds)));
+                    BuildOutOfRangeReason(targetVersion, target.Indicator, target.Axis, target.AxisValue, standardizedStatureCm, bounds)));
             }
             else
             {
                 skipped.Add(new GrowthIndicatorNote(
                     target.Indicator,
                     StatusMissingReference,
-                    $"Thiếu dòng tham chiếu {referenceVersion} cho chỉ số {DescribeIndicator(target.Indicator)} (giới tính {sex}, trục {target.Axis}={target.AxisValue}). Cần nhân viên y tế xác minh."));
+                    $"Thiếu dòng tham chiếu {targetVersion} cho chỉ số {DescribeIndicator(target.Indicator)} (giới tính {sex}, trục {target.Axis}={target.AxisValue}). Cần nhân viên y tế xác minh."));
             }
         }
 
@@ -1978,7 +1984,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
             GrowthIndicator.HeightForAge =>
                 "Nguồn chuẩn: WHO-2006 (0–23 tháng chiều dài nằm, 24–60 tháng chiều cao đứng, quy đổi ±0.7 cm khi khác phương pháp) nối tiếp WHO-2007 (từ 61 tháng).",
             GrowthIndicator.WeightForHeight =>
-                "Nguồn chuẩn: WHO-2006 (áp dụng 0–60 tháng, chiều cao/chiều dài 45.0–120.0 cm). Từ 61 tháng chuyển sang biểu đồ BMI theo tuổi (WHO-2007).",
+                "Nguồn chuẩn: WHO-2006-WFL (0–23 tháng, chiều dài nằm 45.0–110.0 cm) và WHO-2006 WFH (24–60 tháng, chiều cao đứng 65.0–120.0 cm). Từ 61 tháng chuyển sang biểu đồ BMI theo tuổi (WHO-2007).",
             GrowthIndicator.BodyMassIndexForAge =>
                 "Nguồn chuẩn: WHO-2007 (áp dụng từ 61 tháng trở lên, thay thế WFH khi chuyển tiếp qua mốc 60–61 tháng).",
             _ => string.Empty
