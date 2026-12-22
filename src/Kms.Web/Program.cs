@@ -1,5 +1,6 @@
 using Kms.Web.Attendance;
 using Kms.Web.Camera;
+using Kms.Web.Care;
 using Kms.Web.Data;
 using Kms.Web.School;
 using Microsoft.AspNetCore.Identity;
@@ -32,6 +33,9 @@ builder.Services.AddScoped<CameraScope>();
 builder.Services.AddSingleton<INvrAdapter, SimulatedNvrAdapter>();
 builder.Services.AddScoped<CameraService>();
 builder.Services.AddHostedService<CameraExportWorker>();
+builder.Services.AddScoped<CareScope>();
+builder.Services.AddScoped<WhoGrowthSeeder>();
+builder.Services.AddScoped<HealthService>();
 
 var app = builder.Build();
 if (app.Configuration.GetValue<bool>("Push:GenerateKeys"))
@@ -51,12 +55,20 @@ if (app.Configuration.GetValue<bool>("Setup:SeedDemo"))
     await SchoolDemoSeed.Run(app.Services, app.Environment, app.Configuration);
     return;
 }
+if (app.Configuration.GetValue<bool>("Setup:SeedWho"))
+{
+    await using var whoScope = app.Services.CreateAsyncScope();
+    var seeded = await whoScope.ServiceProvider.GetRequiredService<WhoGrowthSeeder>().SeedAsync();
+    Console.WriteLine($"WHO growth references ready: inserted={seeded.InsertedCount}, updated={seeded.UpdatedCount}, existing={seeded.ExistingCount}, total={seeded.TotalCatalogCount}.");
+    return;
+}
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
 app.MapAttendance();
 app.MapCamera();
+app.MapHealth();
 app.MapHealthChecks("/health");
 
 app.Run();

@@ -27,6 +27,7 @@ dotnet run --project src/Kms.Web --urls http://localhost:5080
 | `g10-don-ho` | Tài khoản để phụ huynh chọn khi đăng ký đón hộ. Quyền đón có hiệu lực sau khi phụ huynh tạo ủy quyền cho trẻ. |
 | `g10-ketoan` | Có biểu phí mẫu 1.000.000 đ học phí và 30.000 đ mỗi ngày ăn. Lập hóa đơn và xác nhận thu ngay trên web. |
 | `g10-camera` | Xem tác vụ trích xuất camera đã được ban giám hiệu duyệt. Hai lớp dùng kênh NVR giả lập. |
+| `g10-yte` | Nhân viên y tế & dinh dưỡng (`HealthNutritionStaff`). Đã nạp bảng chuẩn WHO-2006/2007 và hồ sơ khám, dị ứng, tiêm chủng, số đo tăng trưởng mẫu (gồm mốc 60–61 tháng và cảnh báo chờ xác minh) tại `/suc-khoe`. |
 
 Lệnh chạy lại cùng năm học sẽ bổ sung dữ liệu gốc còn thiếu và giữ kết quả đã nhập. Dùng lại mật khẩu ban đầu cho các tài khoản đã tạo. Muốn chạy lại từ đầu, tạo một database demo mới và áp migration. Mỗi máy có thể chọn database và mật khẩu riêng, cùng dùng tên tài khoản và kịch bản ở trên.
 
@@ -46,7 +47,7 @@ try {
 dotnet run --project src/Kms.Web --urls http://localhost:5080
 ```
 
-Tên vai trò mặc định là `SchoolManagement`, `Teacher`, `Caregiver`, `Accountant` và `Guardian`. Nếu nhóm cấu hình tên ban giám hiệu riêng, đặt đồng nhất `Attendance__ManagementRole` và `Camera__ManagementRole`. Tạo tài khoản nhân viên và phân lớp trong mục **Tuyển sinh**. Phụ huynh tự đăng ký ở màn hình đăng nhập, rồi liên kết với trẻ khi hồ sơ được duyệt.
+Tên vai trò mặc định là `SchoolManagement`, `Teacher`, `Caregiver`, `Accountant`, `Guardian`, `CameraTechnician` và `HealthNutritionStaff`. Nếu nhóm cấu hình tên ban giám hiệu riêng, đặt đồng nhất `Attendance__ManagementRole`, `Camera__ManagementRole` và `Care__ManagementRole`. Tạo tài khoản nhân viên và phân lớp trong mục **Tuyển sinh**. Phụ huynh tự đăng ký ở màn hình đăng nhập, rồi liên kết với trẻ khi hồ sơ được duyệt.
 
 ## Trình tự trình bày
 

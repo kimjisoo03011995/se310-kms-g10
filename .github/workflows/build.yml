@@ -54,6 +54,7 @@ jobs:
       - run: dotnet run --project tests/Kms.Attendance.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Journal.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Camera.Smoke --configuration Release
+      - run: dotnet run --project tests/Kms.Care.Smoke --configuration Release
       - name: Verify repeatable demo seed on a separate MySQL database
         env:
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
@@ -69,17 +70,22 @@ jobs:
             dotnet run --project src/Kms.Web --configuration Release --no-build -- --environment Development --Setup:SeedDemo=true
           }
           seed
+          growth_before=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e "SELECT COUNT(*) FROM growth_records;")
           docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot kms_seed_demo -e \
             "UPDATE students SET FullName='Edited before reseed' WHERE Code LIKE 'G10DEMO%A';"
           seed
+          growth_after=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e "SELECT COUNT(*) FROM growth_records;")
+          test "$growth_before" -ge 3 && test "$growth_before" = "$growth_after"
           counts=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e \
             "SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM user_roles), (SELECT COUNT(*) FROM classrooms),
                     (SELECT COUNT(*) FROM class_assignments), (SELECT COUNT(*) FROM student_placements),
                     (SELECT COUNT(*) FROM guardian_students), (SELECT COUNT(*) FROM enrollment_applications),
                     (SELECT COUNT(*) FROM camera_devices), (SELECT COUNT(*) FROM fee_schedules),
+                    (SELECT COUNT(*) FROM growth_references), (SELECT COUNT(*) FROM student_allergies),
+                    (SELECT COUNT(*) FROM vaccination_records), (SELECT COUNT(*) FROM health_records),
                     (SELECT COUNT(*) FROM students WHERE FullName='Edited before reseed');")
-          test "$counts" = "$(printf '9	8	2	3	2	2	2	2	5	1')"
-      - name: Check attendance and camera route authentication
+          test "$counts" = "$(printf '10\t9\t2\t3\t2\t2\t2\t2\t5\t1088\t3\t3\t2\t1')"
+      - name: Check attendance, camera and care route authentication
         run: |
           dotnet run --project src/Kms.Web --configuration Release --no-build --urls http://localhost:5080 &
           app_pid=$!
@@ -95,3 +101,9 @@ jobs:
             *) exit 1 ;;
           esac
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/camera)" = 302
+          case "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/api/care/health/overview)" in
+            401|302) ;;
+            *) exit 1 ;;
+          esac
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/suc-khoe)" = 302
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/care)" = 302

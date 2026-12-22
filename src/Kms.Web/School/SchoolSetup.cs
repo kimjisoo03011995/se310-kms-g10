@@ -9,9 +9,13 @@ public static class SchoolSetup
     public const string Teacher = "Teacher";
     public const string Caregiver = "Caregiver";
     public const string Guardian = "Guardian";
+    public const string HealthNutritionStaff = "HealthNutritionStaff";
 
     public static string Management(IConfiguration config) =>
         config["Attendance:ManagementRole"] ?? "SchoolManagement";
+
+    public static string Health(IConfiguration config) =>
+        config["Care:HealthRole"] ?? HealthNutritionStaff;
 
     public static async Task Initialize(IServiceProvider services, IConfiguration config)
     {
@@ -30,7 +34,9 @@ public static class SchoolSetup
     {
         var roles = services.GetRequiredService<RoleManager<IdentityRole<long>>>();
         foreach (var role in new[] { Management(config), config["Camera:ManagementRole"] ?? "SchoolManagement",
-                     Accountant, Teacher, Caregiver, Guardian, config["Camera:TechnicianRole"] ?? "CameraTechnician" }
+                     config["Care:ManagementRole"] ?? "SchoolManagement",
+                     Accountant, Teacher, Caregiver, Guardian, Health(config),
+                     config["Camera:TechnicianRole"] ?? "CameraTechnician" }
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!await roles.RoleExistsAsync(role))
