@@ -1,0 +1,146 @@
+@page "/bao-cao"
+@model Kms.Web.Pages.ReportsModel
+@{
+    Layout = "_SchoolLayout";
+    ViewData["Title"] = "Báo cáo quản trị";
+    var data = Model.Snapshot!;
+}
+<style>
+    .kpi-value { font-size: 1.6rem; font-weight: 800; margin: .25rem 0; color: #075975; }
+    .badge { display: inline-block; font-size: .8rem; font-weight: 700; padding: .15rem .5rem; border-radius: .3rem; }
+    .badge-warn { background: #fff4d6; color: #7c4d00; border: 1px solid #e6c675; }
+    .badge-ok { background: #e2f5ee; color: #14765a; border: 1px solid #9bd4be; }
+    .bar { height: .45rem; background: #e2eef3; border-radius: .25rem; overflow: hidden; margin: .4rem 0; }
+    .bar > span { display: block; height: 100%; background: #075975; }
+    .btn-link { display: inline-block; text-decoration: none; border: 1px solid #075975; background: #fff; color: #075975; padding: .4rem .8rem; border-radius: .35rem; font-weight: 650; }
+</style>
+
+<h1>Báo cáo quản trị · Kỳ @data.Month.ToString("MM/yyyy")</h1>
+
+<section class="hide-print">
+    <form method="get" class="grid">
+        <label>Kỳ báo cáo
+            <input name="Period" type="month" value="@Model.MonthValue" required>
+        </label>
+        <label>Khối
+            <select name="AgeGroupId" onchange="const c=this.form.elements['ClassroomId']; if(c) c.value='';">
+                <option value="">Tất cả khối</option>
+                @foreach (var g in data.AgeGroups)
+                {
+                    <option value="@g.Id" selected="@(Model.AgeGroupId == g.Id)">@g.Name</option>
+                }
+            </select>
+        </label>
+        <label>Lớp
+            <select name="ClassroomId">
+                <option value="">Tất cả lớp</option>
+                @foreach (var c in data.Classrooms)
+                {
+                    <option value="@c.Id" selected="@(Model.ClassroomId == c.Id)">@c.Name</option>
+                }
+            </select>
+        </label>
+        <div class="actions">
+            <button type="submit">Lọc số liệu</button>
+            <a class="btn-link" asp-page="/Reports" asp-page-handler="Excel"
+               asp-route-Period="@Model.MonthValue" asp-route-AgeGroupId="@Model.AgeGroupId" asp-route-ClassroomId="@Model.ClassroomId">Tải Excel (.xlsx)</a>
+            <a class="btn-link" asp-page="/Reports" asp-page-handler="Pdf"
+               asp-route-Period="@Model.MonthValue" asp-route-AgeGroupId="@Model.AgeGroupId" asp-route-ClassroomId="@Model.ClassroomId">Tải PDF (.pdf)</a>
+        </div>
+    </form>
+</section>
+
+@if (data.IsProvisional)
+{
+    <p class="notice" role="status">
+        <strong>Số liệu tạm tính:</strong> @string.Join(" ", data.ProvisionalReasons)
+    </p>
+}
+else
+{
+    <p class="notice" role="status">
+        <strong>Đã chốt:</strong> Toàn bộ dữ liệu điểm danh, suất ăn, thu phí và thể lực trong bộ lọc đã hoàn tất.
+    </p>
+}
+
+<div class="grid">
+    <section>
+        <h2>Sĩ số</h2>
+        <p class="kpi-value">@data.EnrolledStudents / @data.TotalCapacity</p>
+        <div class="bar"><span style="width: @Math.Min(100m, data.OccupancyRatePercent).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
+        <p class="muted">@data.OccupancyRatePercent.ToString("0.0")% công suất · @data.AgeGroupLabel · @data.ClassroomLabel</p>
+    </section>
+
+    <section>
+        <h2>Chuyên cần <span class="badge @(data.AttendanceProvisional ? "badge-warn" : "badge-ok")">@(data.AttendanceProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
+        <p class="kpi-value">@data.AttendanceRatePercent.ToString("0.0")%</p>
+        <div class="bar"><span style="width: @Math.Min(100m, data.AttendanceRatePercent).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
+        <p class="muted">Có mặt: @data.PresentDays · Có phép: @data.ExcusedDays · Không phép: @data.UnexcusedDays · Chưa chốt sổ: @data.UnclosedAttendanceDays</p>
+    </section>
+
+    <section>
+        <h2>Doanh thu đã thu <span class="badge @(data.RevenueProvisional ? "badge-warn" : "badge-ok")">@(data.RevenueProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
+        <p class="kpi-value">@data.CollectedRevenue.ToString("N0") đ</p>
+        <div class="bar"><span style="width: @Math.Min(100m, data.CollectionRatePercent).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
+        <p class="muted">Tổng lập: @data.TotalBilled.ToString("N0") đ (@data.CollectionRatePercent.ToString("0.0")%) · Chưa thu: @data.UnpaidInvoices hóa đơn</p>
+    </section>
+
+    <section>
+        <h2>Thể lực WHO <span class="badge @(data.HealthProvisional ? "badge-warn" : "badge-ok")">@(data.HealthProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
+        <p class="kpi-value">@data.MeasuredStudents / @data.EnrolledStudents trẻ</p>
+        @if (data.MeasuredStudents == 0)
+        {
+            <p class="muted">Chưa có dữ liệu đo thể lực trong kỳ.</p>
+        }
+        else
+        {
+            <p class="muted">Cảnh báo cần theo dõi: @data.HealthAlerts</p>
+            @foreach (var kv in data.HealthBreakdown)
+            {
+                <p class="muted">@kv.Key: @kv.Value</p>
+            }
+        }
+    </section>
+</div>
+
+<section>
+    <h2>Đối chiếu theo lớp</h2>
+    @if (data.Classes.Count == 0)
+    {
+        <p class="muted">Không có lớp nào khớp bộ lọc đã chọn.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Lớp</th>
+                        <th>Khối</th>
+                        <th>Sĩ số</th>
+                        <th>Chuyên cần</th>
+                        <th>Đã thu</th>
+                        <th>Tổng lập</th>
+                        <th>Thể lực</th>
+                        <th>Trạng thái</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in data.Classes)
+                {
+                    <tr>
+                        <td>@row.ClassroomName</td>
+                        <td>@row.AgeGroupName</td>
+                        <td>@row.EnrolledStudents / @row.Capacity</td>
+                        <td>@row.PresentDays / @row.TotalAttendanceDays (@row.AttendanceRatePercent.ToString("0.0")%)</td>
+                        <td>@row.CollectedRevenue.ToString("N0") đ</td>
+                        <td>@row.TotalBilled.ToString("N0") đ</td>
+                        <td>@row.MeasuredStudents đo · @row.HealthAlerts CB</td>
+                        <td><span class="badge @(row.IsProvisional ? "badge-warn" : "badge-ok")">@(row.IsProvisional ? "Tạm tính" : "Đã chốt")</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
