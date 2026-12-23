@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using ClosedXML.Excel;
 using Kms.Web.Attendance;
+using Kms.Web.Care;
 using Kms.Web.Data;
 using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
@@ -94,7 +95,9 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
             .Select(x => new ReportFilterOption(x.Id, x.Name)).ToListAsync(ct);
 
         var allClassrooms = await (from room in db.Classrooms.AsNoTracking()
+                                   join year in db.SchoolYears.AsNoTracking() on room.SchoolYearId equals year.Id
                                    join groupItem in db.AgeGroups.AsNoTracking() on room.AgeGroupId equals groupItem.Id
+                                   where year.StartsOn <= monthEnd && year.EndsOn >= month
                                    orderby groupItem.MinimumCompletedMonths, room.Name
                                    select new
                                    {
@@ -121,11 +124,19 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
             : await db.StudentPlacements.AsNoTracking()
                 .Where(p => roomIds.Contains(p.ClassroomId) && p.StartsOn <= monthEnd &&
                             (p.EndsOn == null || p.EndsOn >= month))
-                .Select(p => new { p.ClassroomId, p.StudentId })
-                .Distinct()
+                .Select(p => new { p.Id, p.ClassroomId, p.StudentId, p.StartsOn, p.EndsOn })
                 .ToListAsync(ct);
 
         var studentIds = placements.Select(x => x.StudentId).Distinct().ToArray();
+
+        // Load every active placement in the period for these students so mid-month transfers resolve accurately on MeasuredOn.
+        var studentPeriodPlacements = studentIds.Length == 0
+            ? []
+            : await db.StudentPlacements.AsNoTracking()
+                .Where(p => studentIds.Contains(p.StudentId) && p.StartsOn <= monthEnd &&
+                            (p.EndsOn == null || p.EndsOn >= month))
+                .Select(p => new { p.Id, p.ClassroomId, p.StudentId, p.StartsOn, p.EndsOn })
+                .ToListAsync(ct);
 
         var attendance = roomIds.Length == 0
             ? []
@@ -163,26 +174,38 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
             ? []
             : await db.GrowthRecords.AsNoTracking()
                 .Where(g => studentIds.Contains(g.StudentId) && g.MeasuredOn >= month && g.MeasuredOn <= monthEnd)
-                .Select(g => new { g.Id, g.StudentId })
-                .ToListAsync(ct);
-        var growthIds = growthRecords.Select(x => x.Id).ToArray();
-        var assessments = growthIds.Length == 0
-            ? []
-            : await db.GrowthAssessments.AsNoTracking()
-                .Where(a => growthIds.Contains(a.GrowthRecordId))
-                .Select(a => new { a.GrowthRecordId, a.AlertCategory })
+                .Select(g => new { g.Id, g.StudentId, g.MeasuredOn })
                 .ToListAsync(ct);
 
-        var studentRooms = placements.GroupBy(x => x.StudentId)
-            .ToDictionary(g => g.Key, g => g.Select(x => x.ClassroomId).ToHashSet());
-        var growthStudentById = growthRecords.ToDictionary(x => x.Id, x => x.StudentId);
+        var selectedRoomSet = roomIds.ToHashSet();
+        var placementsByStudent = studentPeriodPlacements
+            .GroupBy(x => x.StudentId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.StartsOn).ThenByDescending(p => p.Id).ToList());
+
+        var growthRoomById = new Dictionary<long, long>();
+        foreach (var record in growthRecords)
+        {
+            if (!placementsByStudent.TryGetValue(record.StudentId, out var history)) continue;
+            var active = history.FirstOrDefault(p =>
+                p.StartsOn <= record.MeasuredOn && (p.EndsOn == null || p.EndsOn >= record.MeasuredOn));
+            if (active is not null && selectedRoomSet.Contains(active.ClassroomId))
+                growthRoomById[record.Id] = active.ClassroomId;
+        }
+
+        var matchedGrowthIds = growthRoomById.Keys.ToArray();
+        var assessments = matchedGrowthIds.Length == 0
+            ? []
+            : await db.GrowthAssessments.AsNoTracking()
+                .Where(a => matchedGrowthIds.Contains(a.GrowthRecordId))
+                .Select(a => new { a.GrowthRecordId, a.AlertCategory })
+                .ToListAsync(ct);
 
         var isCurrentOrFutureMonth = month >= new DateOnly(scope.Today.Year, scope.Today.Month, 1);
 
         var rows = new List<ReportClassRow>(selectedRooms.Count);
         foreach (var room in selectedRooms)
         {
-            var enrolled = placements.Count(x => x.ClassroomId == room.Id);
+            var enrolled = placements.Where(x => x.ClassroomId == room.Id).Select(x => x.StudentId).Distinct().Count();
             var roomAttendance = attendance.Where(x => x.ClassroomId == room.Id).ToList();
             var present = roomAttendance.Count(x => x.Status is AttendanceStatus.CheckedIn or AttendanceStatus.CheckedOut);
             var excused = roomAttendance.Count(x => x.Status == AttendanceStatus.Excused);
@@ -196,13 +219,11 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
             var unpaid = roomInvoices.Count(x => x.Status == InvoiceStatus.Unpaid);
 
             var measured = growthRecords
-                .Where(g => studentRooms.TryGetValue(g.StudentId, out var rids) && rids.Contains(room.Id))
+                .Where(g => growthRoomById.TryGetValue(g.Id, out var rid) && rid == room.Id)
                 .Select(g => g.StudentId).Distinct().Count();
             var alerts = assessments.Count(a =>
-                !string.IsNullOrWhiteSpace(a.AlertCategory) &&
-                !string.Equals(a.AlertCategory, "Normal", StringComparison.OrdinalIgnoreCase) &&
-                growthStudentById.TryGetValue(a.GrowthRecordId, out var sid) &&
-                studentRooms.TryGetValue(sid, out var rids) && rids.Contains(room.Id));
+                HealthService.IsAlertCategory(a.AlertCategory) &&
+                growthRoomById.TryGetValue(a.GrowthRecordId, out var rid) && rid == room.Id);
 
             var roomProvisional = isCurrentOrFutureMonth || unclosedDays > 0 || unpaid > 0 || (enrolled > 0 && measured == 0);
             rows.Add(new ReportClassRow(
@@ -220,14 +241,14 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
         var totalCollected = rows.Sum(x => x.CollectedRevenue);
         var totalBilled = rows.Sum(x => x.TotalBilled);
         var totalUnpaid = rows.Sum(x => x.UnpaidInvoices);
-        var totalMeasured = growthRecords.Select(x => x.StudentId).Distinct().Count();
+        var totalMeasured = growthRecords
+            .Where(g => growthRoomById.ContainsKey(g.Id))
+            .Select(g => g.StudentId).Distinct().Count();
         var breakdown = assessments
-            .GroupBy(a => string.IsNullOrWhiteSpace(a.AlertCategory) ? "Bình thường" : a.AlertCategory.Trim())
+            .GroupBy(a => HealthService.DescribeAlertCategory(a.AlertCategory))
             .OrderByDescending(g => g.Count())
             .ToDictionary(g => g.Key, g => g.Count());
-        var totalAlerts = assessments.Count(a =>
-            !string.IsNullOrWhiteSpace(a.AlertCategory) &&
-            !string.Equals(a.AlertCategory, "Normal", StringComparison.OrdinalIgnoreCase));
+        var totalAlerts = assessments.Count(a => HealthService.IsAlertCategory(a.AlertCategory));
 
         var attendanceProvisional = isCurrentOrFutureMonth || totalUnclosed > 0 ||
             (totalEnrolled > 0 && totalPresent + totalExcused + totalUnexcused == 0);

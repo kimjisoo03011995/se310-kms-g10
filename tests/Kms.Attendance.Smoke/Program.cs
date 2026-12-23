@@ -1,5 +1,6 @@
 using Kms.Web.Attendance;
 using Kms.Web.Data;
+using Kms.Web.School;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -137,7 +138,28 @@ try
         "Guardian sees the cutoff and actual settlement separately for each day");
     Assert((await arrival.GuardianLeaves(ids.Outsider, default)).Count == 0,
         "Other accounts cannot see guardian leave decisions");
-    Console.WriteLine("Attendance, meal snapshot and authorized pickup checks passed.");
+    db.AgeGroups.AddRange(
+        new AgeGroup { Code = "ATTNHO", Name = "Nhóm dưới 24 tháng", MinimumCompletedMonths = 18,
+            MaximumCompletedMonths = 23, CapacityLimit = 20 },
+        new AgeGroup { Code = "ATTLA", Name = "Nhóm 60–72 tháng", MinimumCompletedMonths = 60,
+            MaximumCompletedMonths = 72, CapacityLimit = 35 });
+    await Flush();
+    var enrollment = new EnrollmentService(db, scope, host);
+    var admissionDay = scope.Today;
+    await enrollment.Submit(ids.Guardian, ids.Guardian, schoolYear.Id,
+        "Trẻ đủ 18 tháng", admissionDay.AddMonths(-18), ChildSex.Female, false, null, default);
+    await Expect(400, () => enrollment.Submit(ids.Guardian, ids.Guardian, schoolYear.Id,
+        "Trẻ thiếu một ngày", admissionDay.AddMonths(-18).AddDays(1), ChildSex.Female, false, null, default));
+    var exactly24 = await enrollment.Submit(ids.Guardian, ids.Guardian, schoolYear.Id,
+        "Trẻ đủ 24 tháng", admissionDay.AddMonths(-24), ChildSex.Female, false, null, default);
+    await enrollment.Review(ids.Principal, exactly24.Id, ids.Room, true, null, default);
+    Assert(await db.Students.AnyAsync(x => x.EnrollmentApplicationId == exactly24.Id),
+        "At 24 months a child can be placed in the 24–35 month group.");
+    await enrollment.Submit(ids.Guardian, ids.Guardian, schoolYear.Id,
+        "Trẻ tròn 6 tuổi", admissionDay.AddYears(-6), ChildSex.Male, false, null, default);
+    await Expect(400, () => enrollment.Submit(ids.Guardian, ids.Guardian, schoolYear.Id,
+        "Trẻ hơn 6 tuổi một ngày", admissionDay.AddYears(-6).AddDays(-1), ChildSex.Male, false, null, default));
+    Console.WriteLine("Attendance, meal snapshot, authorized pickup and admission age bounds passed.");
 
     async Task<bool> ApproveOnce()
     {

@@ -220,6 +220,9 @@ public sealed class EnrollmentService(KmsDbContext db, AttendanceScope scope, IW
 
     private async Task<AgeGroup> GroupFor(DateOnly birth, DateOnly start, CancellationToken ct)
     {
+        if (start < birth.AddMonths(18) || start > birth.AddYears(6))
+            throw new AttendanceFailure(400, "Trẻ cần từ đủ 18 tháng đến ngày tròn 6 tuổi tại ngày nhập học.");
+
         var months = (start.Year - birth.Year) * 12 + start.Month - birth.Month;
         if (birth.AddMonths(months) > start) months--;
         return await db.AgeGroups.Where(x => x.MinimumCompletedMonths <= months && x.MaximumCompletedMonths >= months)

@@ -13,10 +13,10 @@
 
 | Chỉ tiêu | Bảng nguồn | Điều kiện gắn nhãn `Tạm tính` |
 |---|---|---|
-| Sĩ số | `student_placements`, `classrooms` | Luôn đối chiếu theo phân lớp hiệu lực trong kỳ |
+| Sĩ số | `student_placements`, `classrooms`, `school_years` | Chỉ tính lớp thuộc năm học giao với kỳ báo cáo (`StartsOn <= monthEnd && EndsOn >= month`) |
 | Chuyên cần | `attendance_records`, `meal_rosters` | Kỳ chưa kết thúc hoặc còn ngày có điểm danh chưa chốt `meal_rosters.ClosedAtUtc` |
 | Doanh thu đã thu | `fee_invoices`, `payments` | Kỳ chưa kết thúc hoặc còn hóa đơn `Unpaid` trong kỳ |
-| Thể lực WHO | `growth_records`, `growth_assessments` | Chưa có số đo hoặc chưa đo đủ sĩ số trong kỳ *(tự cập nhật khi `#12` bàn giao dữ liệu)* |
+| Thể lực WHO | `growth_records`, `growth_assessments`, `student_placements` | Đối chiếu phân lớp tại đúng ngày đo `MeasuredOn` (không cộng trùng khi chuyển lớp giữa kỳ); tạm tính nếu chưa đo đủ sĩ số trong kỳ |
 
 Mỗi lượt tải Excel (`.xlsx`, `ClosedXML`) và PDF (`.pdf`, `QuestPDF` Community) đều ghi nhận lịch sử vào bảng `audit_events` (`report.export.excel`, `report.export.pdf`, `ResourceType = "Report"`, `ResourceKey = "{yyyy-MM}|g:{ageGroupId}|c:{classroomId}"`).
 
