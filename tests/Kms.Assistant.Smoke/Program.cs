@@ -27,75 +27,83 @@ await ExpectFailure(401, () => service.AskAsync(0, "Xin chào", default), "Anony
 await ExpectFailure(400, () => service.AskAsync(1, "   ", default), "Empty question must be rejected.");
 await ExpectFailure(400, () => service.AskAsync(1, new string('a', 501), default), "Oversized question must be rejected.");
 
-// 2. Personal/child free-text data and restricted actions must never reach model or logs
+// 2. Restricted actions & unclassified/out-of-scope free-text stay 100% local (0 model calls)
 var callsBeforeGuard = fakeModel.CallCount;
-string[] fakeChildInputs =
+string[] localOnlyInputs =
 [
     "Duyệt camera và tải clip giúp tôi",
     "Xem hồ sơ cá nhân CCCD 079205001234",
     "Bé Nguyễn Minh An lớp Mầm A nhà ở 123 đường Lý Thường Kiệt hôm nay bị sốt 38.5 độ và dị ứng tôm",
     "Con tôi tên Bảo Ngọc ở lớp Lá B hôm nay cần uống thuốc",
-    "Mã HS20260001 ở phường Bến Nghé có cần giấy gì không?",
     "Tôi kể chuyện gia đình đi du lịch cuối tuần"
 ];
-foreach (var input in fakeChildInputs)
+foreach (var input in localOnlyInputs)
 {
     var res = await service.AskAsync(101, input, default);
-    Assert(!res.IsFallback, "Guarded/out-of-scope response is intentional guidance, not an outage fallback.");
-    Assert(res.ToolsCalled.Count == 0, "Guarded/out-of-scope input must not invoke model tools.");
-    Assert(res.References.Count > 0, "Guarded/out-of-scope input must return KMS guide links.");
+    Assert(!res.IsFallback, "Local refusal/guidance is not an outage fallback.");
+    Assert(res.ToolsCalled.Count == 0, "Local-only input must not invoke model tools.");
+    Assert(res.References.Count > 0, "Local-only input must return KMS guide links.");
 }
-Assert(fakeModel.CallCount == callsBeforeGuard, "Child/personal/out-of-scope inputs must never reach the external model.");
+Assert(fakeModel.CallCount == callsBeforeGuard, "Restricted/out-of-scope inputs must never reach the external model.");
 
-string[] forbiddenSentinels = ["Nguyễn Minh An", "Mầm A", "Lý Thường Kiệt", "38.5", "dị ứng tôm", "Bảo Ngọc", "Lá B", "HS20260001", "079205001234"];
+// 3. Free-text personal details mixed into valid policy & follow-up questions NEVER reach IChatClient or logs
+var mixedPolicyTurn1 = await service.AskAsync(101,
+    "Bác Hùng ở 45 Nguyễn Huệ muốn hỏi quy trình nhờ người khác đón bé Tí nhà cô Lan", default);
+Assert(!mixedPolicyTurn1.IsFallback, "Valid policy intent with mixed free-text should still be answered.");
+Assert(mixedPolicyTurn1.ToolsCalled.Contains("GetPickupPolicy"), "Turn 1 must invoke GetPickupPolicy.");
+Assert(mixedPolicyTurn1.References.Any(x => x.Code == "POL-PICKUP-01" && x.Url == "/attend"), "Turn 1 must cite POL-PICKUP-01.");
+Assert(mixedPolicyTurn1.Reply.Contains("30 phút", StringComparison.Ordinal), "Turn 1 should include policy guidance.");
+
+var mixedPolicyTurn2 = await service.AskAsync(101,
+    "Cho bé Tí phòng 2A bị dị ứng sữa thì phải đăng ký trước bao lâu?", default);
+Assert(!mixedPolicyTurn2.IsFallback && !mixedPolicyTurn2.SessionReset, "Follow-up within TTL must reuse session.");
+Assert(fakeModel.LastUserHistory.Any(x => x.Contains("POL-PICKUP-01", StringComparison.Ordinal)),
+    "Turn 2 must keep turn 1 canonical context inside the same MAF session.");
+Assert(mixedPolicyTurn2.References.Any(x => x.Code == "POL-PICKUP-01"),
+    "Turn 2 must preserve relevant policy reference from the session.");
+
+// Every user prompt ever sent to IChatClient must be strictly from the approved canonical template set
+Assert(fakeModel.AllOutboundUserPrompts.Count >= 2, "Expected outbound canonical prompts.");
+foreach (var outbound in fakeModel.AllOutboundUserPrompts)
+{
+    Assert(AssistantInputGuard.AllowedCanonicalPrompts.Contains(outbound),
+        $"Outbound prompt to IChatClient was not an approved canonical template: {outbound}");
+}
+
+string[] forbiddenSentinels =
+[
+    "Nguyễn Minh An", "Mầm A", "Lý Thường Kiệt", "38.5", "dị ứng tôm", "Bảo Ngọc", "Lá B", "079205001234",
+    "Bác Hùng", "45 Nguyễn Huệ", "bé Tí", "cô Lan", "phòng 2A", "dị ứng sữa"
+];
 foreach (var sentinel in forbiddenSentinels)
 {
-    Assert(fakeModel.AllReceivedTexts.All(t => !t.Contains(sentinel, StringComparison.OrdinalIgnoreCase)),
-        $"Child/personal datum '{sentinel}' must never appear in outbound model requests.");
+    Assert(fakeModel.AllOutboundUserPrompts.All(t => !t.Contains(sentinel, StringComparison.OrdinalIgnoreCase)),
+        $"User free-text '{sentinel}' must NEVER appear in outbound model requests.");
     Assert(serviceLogs.Entries.All(l => !l.Contains(sentinel, StringComparison.OrdinalIgnoreCase)) &&
            toolLogs.Entries.All(l => !l.Contains(sentinel, StringComparison.OrdinalIgnoreCase)),
-        $"Child/personal datum '{sentinel}' must never appear in logs.");
+        $"User free-text '{sentinel}' must NEVER appear in logs.");
 }
 
-// 3. Two concurrent first requests on a brand-new user must share ONE consistent session (no race/overwrite)
+// 4. Two concurrent first requests on a brand-new user must share ONE consistent session (no race/overwrite)
 fakeModel.DelayMsForEveryCall = 35;
-var concurrentTasks = new[]
-{
+var concurrentReplies = await Task.WhenAll(
     service.AskAsync(777, "Tôi cần nhờ người khác đón bé", default),
-    service.AskAsync(777, "Phải đăng ký trước bao lâu?", default)
-};
-var concurrentReplies = await Task.WhenAll(concurrentTasks);
+    service.AskAsync(777, "Phải đăng ký trước bao lâu?", default));
 fakeModel.DelayMsForEveryCall = 0;
 Assert(concurrentReplies.All(r => !r.IsFallback && !r.SessionReset),
     "Concurrent first requests must both succeed within one initialized session.");
 var turn3AfterConcurrent = await service.AskAsync(777, "Quy định ảnh chân dung thế nào?", default);
 Assert(!turn3AfterConcurrent.IsFallback && !turn3AfterConcurrent.SessionReset,
     "Follow-up after concurrent initialization must keep the same session.");
-Assert(fakeModel.LastUserHistory.Any(x => x.Contains("đón bé", StringComparison.Ordinal)) &&
-       fakeModel.LastUserHistory.Any(x => x.Contains("bao lâu", StringComparison.Ordinal)),
-    "Both concurrent turns must be preserved in the single shared session for user 777.");
-
-// 4. Two-turn pickup conversation with tool invocation, session context, and reference continuity
-var turn1 = await service.AskAsync(101, "Tôi cần nhờ người khác đón bé", default);
-Assert(!turn1.IsFallback, "Turn 1 should not fall back.");
-Assert(!turn1.SessionReset, "First turn should not mark session reset.");
-Assert(turn1.ToolsCalled.Contains("GetPickupPolicy"), "Turn 1 must invoke GetPickupPolicy.");
-Assert(turn1.References.Any(x => x.Code == "POL-PICKUP-01" && x.Url == "/attend"), "Turn 1 must cite POL-PICKUP-01.");
-Assert(turn1.Reply.Contains("30 phút", StringComparison.Ordinal), "Turn 1 should include policy guidance.");
-
-var turn2 = await service.AskAsync(101, "Phải đăng ký trước bao lâu?", default);
-Assert(!turn2.IsFallback, "Turn 2 should not fall back.");
-Assert(!turn2.SessionReset, "Turn 2 within TTL should reuse session.");
-Assert(fakeModel.LastUserHistory.Any(x => x.Contains("đón bé", StringComparison.Ordinal)),
-    "Turn 2 must keep turn 1 context inside the same MAF session.");
-Assert(turn2.References.Any(x => x.Code == "POL-PICKUP-01"),
-    "Turn 2 must preserve relevant policy reference from the session.");
+Assert(fakeModel.LastUserHistory.Count >= 3,
+    "All turns including concurrent initialization must be preserved in the single shared session.");
+Assert(store.ActiveLockCount == 0, "Lock slots must be cleaned up when no requests are active.");
 
 // 5. Cross-user session isolation
 var userB = await service.AskAsync(202, "Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?", default);
 Assert(userB.ToolsCalled.Contains("GetMealRefundPolicy"), "User B must invoke GetMealRefundPolicy.");
 Assert(userB.References.Any(x => x.Code == "POL-MEAL-01" && x.Url == "/hoc-phi"), "User B must cite POL-MEAL-01.");
-Assert(!fakeModel.LastUserHistory.Any(x => x.Contains("đón bé", StringComparison.Ordinal)),
+Assert(!fakeModel.LastUserHistory.Any(x => x.Contains("POL-PICKUP-01", StringComparison.Ordinal)),
     "User B must never see User A's session history.");
 
 var cameraTurn = await service.AskAsync(202, "Các bước gửi yêu cầu xem camera là gì?", default);
@@ -104,23 +112,64 @@ Assert(cameraTurn.References.Any(x => x.Code == "POL-CAM-01" && x.Url == "/camer
 
 // 6. Reset removes only the target user's session
 service.ResetSession(101);
-var afterReset = await service.AskAsync(101, "Xin chào quy trình đón trẻ", default);
+var afterReset = await service.AskAsync(101, "Xin chào", default);
 Assert(!afterReset.SessionReset, "Explicit reset creates a clean session.");
-Assert(!fakeModel.LastUserHistory.Any(x => x.Contains("đón bé", StringComparison.Ordinal)),
+Assert(!fakeModel.LastUserHistory.Any(x => x.Contains("POL-PICKUP-01", StringComparison.Ordinal)),
     "User A history must be cleared after ResetSession.");
 
 await service.AskAsync(202, "Còn hạn lưu thì sao?", default);
-Assert(fakeModel.LastUserHistory.Any(x => x.Contains("camera", StringComparison.OrdinalIgnoreCase)),
+Assert(fakeModel.LastUserHistory.Any(x => x.Contains("POL-CAM-01", StringComparison.Ordinal)),
     "Resetting User A must not clear User B's session.");
 
 // 7. Session expiration using TimeProvider
 clock.Advance(TimeSpan.FromMinutes(31));
 var expiredTurn = await service.AskAsync(202, "Quy trình đón hộ thế nào?", default);
 Assert(expiredTurn.SessionReset, "Expired session must report SessionReset = true.");
-Assert(!fakeModel.LastUserHistory.Any(x => x.Contains("camera", StringComparison.OrdinalIgnoreCase)),
+Assert(!fakeModel.LastUserHistory.Any(x => x.Contains("POL-CAM-01", StringComparison.Ordinal)),
     "Expired session must not carry stale history.");
 
-// 8. Provider error body must NOT be logged; outage and timeout fallbacks keep KMS healthy
+// 8. Bounded session store: expired/reset users must NOT evict live sessions when active count < MaxActiveSessions
+var boundedClock = new FakeClock(new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero));
+var boundedOptions = new AssistantOptions
+{
+    ApiKey = "smoke-test-placeholder",
+    Model = "fake-model",
+    SessionTtl = TimeSpan.FromMinutes(30),
+    MaxActiveSessions = 2
+};
+var boundedStore = new AssistantSessionStore(boundedClock, boundedOptions);
+var boundedService = new AssistantService(boundedOptions, boundedStore, tools, client, serviceLogs);
+
+// Users 1 & 2 expire; User 3 is reset -> 0 active sessions left, 0 lock slots left
+await boundedService.AskAsync(1, "Tôi cần nhờ người khác đón bé", default);
+await boundedService.AskAsync(2, "Các bước gửi yêu cầu xem camera là gì?", default);
+boundedClock.Advance(TimeSpan.FromMinutes(31));
+await boundedService.AskAsync(3, "Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?", default);
+boundedService.ResetSession(3);
+Assert(boundedStore.ActiveSessionCount == 0 && boundedStore.ActiveLockCount == 0,
+    "Expired and reset users must leave 0 active sessions and 0 retained lock slots.");
+
+// Now Users 10 & 11 run concurrently -> both fit inside MaxActiveSessions = 2 without evicting each other
+fakeModel.DelayMsForEveryCall = 25;
+await Task.WhenAll(
+    boundedService.AskAsync(10, "Tôi cần nhờ người khác đón bé", default),
+    boundedService.AskAsync(11, "Các bước gửi yêu cầu xem camera là gì?", default));
+fakeModel.DelayMsForEveryCall = 0;
+Assert(boundedStore.ActiveSessionCount == 2 && boundedStore.ActiveLockCount == 0,
+    "Two concurrent live users must both remain active within MaxActiveSessions = 2.");
+
+// User 10's session must still be alive (not evicted by old expired/reset users 1, 2, 3)
+var u10FollowUp = await boundedService.AskAsync(10, "Phải đăng ký trước bao lâu?", default);
+Assert(!u10FollowUp.SessionReset && fakeModel.LastUserHistory.Any(x => x.Contains("POL-PICKUP-01", StringComparison.Ordinal)),
+    "Live session for user 10 must NOT be evicted because of previously expired/reset users.");
+
+// User 12 exceeds MaxActiveSessions = 2 -> evicts oldest idle session (user 11), keeping active count capped at 2
+boundedClock.Advance(TimeSpan.FromMinutes(1));
+await boundedService.AskAsync(12, "Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?", default);
+Assert(boundedStore.ActiveSessionCount == 2 && boundedStore.ActiveLockCount == 0,
+    "Active session count must stay capped at MaxActiveSessions = 2.");
+
+// 9. Provider error body must NOT be logged; outage and timeout fallbacks keep KMS healthy
 const string providerSecretBody = "SENSITIVE-PROVIDER-BODY-999";
 fakeModel.ExceptionToThrow = new ClientResultException($"Upstream rejected: {providerSecretBody}");
 var providerFailureFallback = await service.AskAsync(202, "Tôi muốn hỏi quy trình đón hộ", default);
@@ -135,11 +184,11 @@ Assert(serviceLogs.Entries.All(l => !l.Contains(providerSecretBody, StringCompar
     "Raw provider error response content must NEVER be logged.");
 
 fakeModel.DelayOnNextCall = TimeSpan.FromSeconds(2);
-var timeoutFallback = await service.AskAsync(202, "Hướng dẫn quy trình camera?", default);
+var timeoutFallback = await service.AskAsync(202, "Các bước gửi yêu cầu xem camera là gì?", default);
 Assert(timeoutFallback.IsFallback, "Model timeout must return fallback.");
 Assert(timeoutFallback.References.Count >= 4, "Timeout fallback must include guide links.");
 
-// 9. Missing API key fallback (null IChatClient)
+// 10. Missing API key fallback (null IChatClient)
 var unconfigured = new AssistantService(
     new AssistantOptions { ApiKey = null },
     new AssistantSessionStore(clock, new AssistantOptions()),
@@ -151,7 +200,7 @@ var missingKeyFallback = await unconfigured.AskAsync(303, "Cách gửi đơn cam
 Assert(missingKeyFallback.IsFallback, "Missing API key must return fallback.");
 Assert(missingKeyFallback.References.Count >= 4, "Missing API key fallback must return guide links.");
 
-Console.WriteLine("Assistant policy tools, strict scope/child-data guard, concurrent session init, redaction of provider error logs, TTL expiry, and fallback checks passed.");
+Console.WriteLine("Assistant canonical-only prompts, lock/session lifecycle bounds, concurrent init, log redaction, TTL expiry, and fallback checks passed.");
 
 static void Assert(bool condition, string message)
 {
@@ -195,7 +244,7 @@ sealed class FakePolicyChatClient : IChatClient
     public TimeSpan? DelayOnNextCall { get; set; }
     public int DelayMsForEveryCall { get; set; }
     public List<string> LastUserHistory { get; private set; } = [];
-    public ConcurrentQueue<string> AllReceivedTexts { get; } = new();
+    public ConcurrentQueue<string> AllOutboundUserPrompts { get; } = new();
 
     public async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
@@ -220,12 +269,6 @@ sealed class FakePolicyChatClient : IChatClient
         }
 
         var list = messages.ToList();
-        foreach (var m in list)
-        {
-            if (!string.IsNullOrEmpty(m.Text))
-                AllReceivedTexts.Enqueue(m.Text);
-        }
-
         if (list.Count > 0 && list[^1].Role == ChatRole.Tool)
         {
             var result = string.Join(" ", list[^1].Contents.OfType<FunctionResultContent>().Select(c => c.Result?.ToString()));
@@ -235,26 +278,25 @@ sealed class FakePolicyChatClient : IChatClient
 
         LastUserHistory = list.Where(m => m.Role == ChatRole.User).Select(m => m.Text ?? string.Empty).ToList();
         var latest = LastUserHistory.LastOrDefault() ?? string.Empty;
+        AllOutboundUserPrompts.Enqueue(latest);
 
         string? toolToCall = null;
-        if (latest.Contains("đón bé", StringComparison.OrdinalIgnoreCase) ||
-            latest.Contains("đón hộ", StringComparison.OrdinalIgnoreCase))
+        if (latest.Contains("GetPickupPolicy", StringComparison.Ordinal))
             toolToCall = "GetPickupPolicy";
-        else if (latest.Contains("hoàn tiền ăn", StringComparison.OrdinalIgnoreCase) ||
-                 latest.Contains("đơn nghỉ", StringComparison.OrdinalIgnoreCase))
+        else if (latest.Contains("GetMealRefundPolicy", StringComparison.Ordinal))
             toolToCall = "GetMealRefundPolicy";
-        else if (latest.Contains("camera", StringComparison.OrdinalIgnoreCase))
+        else if (latest.Contains("GetCameraRequestSteps", StringComparison.Ordinal))
             toolToCall = "GetCameraRequestSteps";
 
         if (toolToCall is not null)
         {
             var call = new FunctionCallContent(Guid.NewGuid().ToString("N"), toolToCall,
-                new Dictionary<string, object?> { ["topic"] = latest });
+                new Dictionary<string, object?> { ["topic"] = toolToCall });
             return new ChatResponse(new ChatMessage(ChatRole.Assistant, [call]));
         }
 
         return new ChatResponse(new ChatMessage(ChatRole.Assistant,
-            "Tôi chỉ hỗ trợ hướng dẫn các quy trình công khai của KMS."));
+            "Theo chính sách đã duyệt, phụ huynh cần đăng ký ủy quyền đón hộ trước giờ tan trường ít nhất 30 phút (POL-PICKUP-01)."));
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

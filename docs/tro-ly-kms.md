@@ -11,7 +11,7 @@
 2. Chỉ người dùng đã đăng nhập (`[Authorize]`) mới truy cập được trang `/tro-ly` và API `/api/assistant/*`.
 3. Phiên hội thoại (session) lưu **trong bộ nhớ** (`ConcurrentDictionary` theo `(UserId, SessionId)` hoặc `UserId` với TTL cấu hình được, mặc định 30 phút) — **không cần migration MySQL mới** ở V1.
 4. Model mặc định là OpenAI (`gpt-4o-mini`) cấu hình qua biến môi trường hoặc User Secrets (`Assistant:ApiKey` hoặc fallback `OPENAI_API_KEY`, `Assistant:Model` hoặc fallback `OPENAI_MODEL`, và tùy chọn `Assistant:Endpoint` / `OPENAI_BASE_URL` cho endpoint tương thích OpenAI).
-5. Không có dữ liệu định danh trẻ, phụ huynh, lớp, địa chỉ, ghi chú sức khỏe, ảnh hay clip nào được chuyển ra model; `AssistantInputGuard` giới hạn đầu vào trong phạm vi quy trình công khai, chặn cục bộ nội dung tự do liên quan thông tin trẻ/cá nhân/thao tác nghiệp vụ, và `AssistantService` không ghi nội dung phản hồi lỗi từ provider vào log.
+5. Không có văn bản tự do hay dữ liệu định danh nào của người dùng được gửi tới model; `AssistantInputGuard` phân loại ý định tại máy chủ và chỉ chuyển câu hỏi dựng từ bộ mẫu quy trình công khai (`AllowedCanonicalPrompts`) tới `IChatClient`, câu ngoài phạm vi được hướng dẫn tại chỗ. `AssistantSessionStore` tách vòng đời bộ khóa (tự dọn theo `RefCount`) khỏi bảng phiên đang hoạt động để giữ đúng giới hạn `MaxActiveSessions`.
 
 → Hãy phản hồi nếu có giả định nào cần điều chỉnh trước khi mình chuyển sang giai đoạn code.
 

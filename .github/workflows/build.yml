@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
       - run: dotnet tool restore
       - run: dotnet build src/Kms.Web --configuration Release
       - run: dotnet ef migrations has-pending-model-changes --project src/Kms.Web --configuration Release --no-build
@@ -55,6 +55,7 @@ jobs:
       - run: dotnet run --project tests/Kms.Journal.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Camera.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Care.Smoke --configuration Release
+      - run: dotnet run --project tests/Kms.Reports.Smoke --configuration Release
       - run: dotnet run --project tests/Kms.Assistant.Smoke --configuration Release
       - name: Verify repeatable demo seed on a separate MySQL database
         env:
@@ -117,4 +118,5 @@ jobs:
           esac
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/thuc-don)" = 302
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/dinh-duong)" = 302
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/bao-cao)" = 302
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:5080/tro-ly)" = 302

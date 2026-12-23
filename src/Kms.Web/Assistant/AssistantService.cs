@@ -8,6 +8,7 @@ namespace Kms.Web.Assistant;
 public sealed class AssistantOptions
 {
     public const int DefaultMaxMessageLength = 500;
+    public const int DefaultMaxActiveSessions = 1024;
     public static readonly TimeSpan DefaultSessionTtl = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(60);
 
@@ -15,6 +16,7 @@ public sealed class AssistantOptions
     public string? Endpoint { get; set; }
     public string Model { get; set; } = "gpt-4o-mini";
     public int MaxMessageLength { get; set; } = DefaultMaxMessageLength;
+    public int MaxActiveSessions { get; set; } = DefaultMaxActiveSessions;
     public TimeSpan SessionTtl { get; set; } = DefaultSessionTtl;
     public TimeSpan RequestTimeout { get; set; } = DefaultRequestTimeout;
 
@@ -143,7 +145,8 @@ public sealed class AssistantService
             throw new AssistantFailure(StatusCodes.Status400BadRequest,
                 $"Câu hỏi tối đa {options.MaxMessageLength} ký tự.");
 
-        if (AssistantInputGuard.Evaluate(message, sessionStore.HasActiveSession(userId)) is { } guarded)
+        var classification = AssistantInputGuard.Classify(message, sessionStore.HasActiveSession(userId));
+        if (classification.LocalResponse is { } guarded)
         {
             return new AssistantReply(
                 Reply: guarded.Reply,
@@ -160,7 +163,7 @@ public sealed class AssistantService
                 sessionReset: false);
         }
 
-        var sanitized = AssistantInputGuard.SanitizeForModel(message);
+        var canonicalPrompt = classification.Intent!.CanonicalPrompt;
         using var lease = await sessionStore.AcquireAsync(userId, agent.CreateSessionAsync, ct);
         var trace = new ToolCallTrace();
 
@@ -170,7 +173,7 @@ public sealed class AssistantService
             timeoutCts.CancelAfter(options.RequestTimeout);
             using var _ = KmsPolicyTools.BeginTrace(trace);
 
-            var response = await agent.RunAsync(sanitized, lease.Session, cancellationToken: timeoutCts.Token);
+            var response = await agent.RunAsync(canonicalPrompt, lease.Session, cancellationToken: timeoutCts.Token);
             var text = response.ToString().Trim();
             if (string.IsNullOrWhiteSpace(text))
             {

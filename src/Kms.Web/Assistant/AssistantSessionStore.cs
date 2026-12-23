@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.Agents.AI;
 
 namespace Kms.Web.Assistant;
@@ -6,7 +5,7 @@ namespace Kms.Web.Assistant;
 public sealed class AssistantSessionLease(
     AgentSession session,
     bool wasReset,
-    SemaphoreSlim gate,
+    Action release,
     Action<IReadOnlyList<PolicyReference>> updateReferences,
     IReadOnlyList<PolicyReference> lastReferences) : IDisposable
 {
@@ -26,20 +25,44 @@ public sealed class AssistantSessionLease(
     {
         if (disposed) return;
         disposed = true;
-        gate.Release();
+        release();
     }
 }
 
 public sealed class AssistantSessionStore(TimeProvider clock, AssistantOptions options)
 {
-    private const int MaxActiveSessions = 1024;
-    private readonly ConcurrentDictionary<long, UserSessionSlot> slots = new();
+    private readonly object stateLock = new();
+    private readonly Dictionary<long, SessionState> activeSessions = [];
+    private readonly Dictionary<long, RefCountedLock> userLocks = [];
+
+    public int ActiveSessionCount
+    {
+        get
+        {
+            lock (stateLock)
+            {
+                EvictExpiredLocked(clock.GetUtcNow(), skipUserId: null);
+                return activeSessions.Count;
+            }
+        }
+    }
+
+    public int ActiveLockCount
+    {
+        get
+        {
+            lock (stateLock)
+                return userLocks.Count;
+        }
+    }
 
     public bool HasActiveSession(long userId)
     {
-        if (!slots.TryGetValue(userId, out var slot)) return false;
-        var session = slot.Session;
-        return session is not null && clock.GetUtcNow() - slot.LastUsedUtc <= options.SessionTtl;
+        lock (stateLock)
+        {
+            return activeSessions.TryGetValue(userId, out var state) &&
+                   clock.GetUtcNow() - state.LastUsedUtc <= options.SessionTtl;
+        }
     }
 
     public async Task<AssistantSessionLease> AcquireAsync(
@@ -47,107 +70,158 @@ public sealed class AssistantSessionStore(TimeProvider clock, AssistantOptions o
         Func<CancellationToken, ValueTask<AgentSession>> factory,
         CancellationToken ct)
     {
-        var slot = slots.GetOrAdd(userId, _ => new UserSessionSlot());
-        await slot.Gate.WaitAsync(ct);
+        var userLock = RentLock(userId);
+        var entered = false;
         try
         {
+            await userLock.Gate.WaitAsync(ct);
+            entered = true;
+
+            SessionState? existing;
             var now = clock.GetUtcNow();
             var wasReset = false;
 
-            if (slot.Session is not null)
+            lock (stateLock)
             {
-                if (now - slot.LastUsedUtc <= options.SessionTtl)
+                EvictExpiredLocked(now, skipUserId: userId);
+                if (activeSessions.TryGetValue(userId, out existing))
                 {
-                    slot.LastUsedUtc = now;
-                    EvictExpired(now, skipUserId: userId);
-                    return CreateLease(slot, wasReset: false);
-                }
+                    if (now - existing.LastUsedUtc <= options.SessionTtl)
+                    {
+                        existing.LastUsedUtc = now;
+                        return CreateLease(userId, userLock, existing, wasReset: false);
+                    }
 
-                slot.Session = null;
-                slot.LastReferences = [];
-                wasReset = true;
+                    activeSessions.Remove(userId);
+                    wasReset = true;
+                }
             }
 
-            EvictExpired(now, skipUserId: userId);
-            if (slots.Count > MaxActiveSessions)
-                EvictOldest(skipUserId: userId);
+            var created = await factory(ct);
+            var createdState = new SessionState(created, now);
 
-            slot.Session = await factory(ct);
-            slot.LastUsedUtc = now;
-            slot.LastReferences = [];
-            return CreateLease(slot, wasReset);
+            lock (stateLock)
+            {
+                EvictExpiredLocked(now, skipUserId: userId);
+                while (activeSessions.Count >= options.MaxActiveSessions && EvictOldestIdleLocked(skipUserId: userId)) { }
+                activeSessions[userId] = createdState;
+            }
+
+            return CreateLease(userId, userLock, createdState, wasReset);
         }
         catch
         {
-            slot.Gate.Release();
+            ReturnLock(userId, userLock, entered);
             throw;
         }
     }
 
     public bool Reset(long userId)
     {
-        if (!slots.TryGetValue(userId, out var slot)) return false;
-        slot.Gate.Wait();
+        var userLock = RentLock(userId);
+        var entered = false;
         try
         {
-            var hadSession = slot.Session is not null;
-            slot.Session = null;
-            slot.LastReferences = [];
-            return hadSession;
+            userLock.Gate.Wait();
+            entered = true;
+            lock (stateLock)
+                return activeSessions.Remove(userId);
         }
         finally
         {
-            slot.Gate.Release();
+            ReturnLock(userId, userLock, entered);
         }
     }
 
-    private static AssistantSessionLease CreateLease(UserSessionSlot slot, bool wasReset) =>
-        new(slot.Session!, wasReset, slot.Gate, refs => slot.LastReferences = refs, slot.LastReferences);
-
-    private void EvictExpired(DateTimeOffset now, long skipUserId)
-    {
-        foreach (var item in slots)
-        {
-            if (item.Key == skipUserId) continue;
-            if (!item.Value.Gate.Wait(0)) continue;
-            try
+    private AssistantSessionLease CreateLease(long userId, RefCountedLock userLock, SessionState state, bool wasReset) =>
+        new(
+            state.Session,
+            wasReset,
+            release: () => ReturnLock(userId, userLock, entered: true),
+            updateReferences: refs =>
             {
-                if (item.Value.Session is not null && now - item.Value.LastUsedUtc > options.SessionTtl)
-                {
-                    item.Value.Session = null;
-                    item.Value.LastReferences = [];
-                }
-            }
-            finally
-            {
-                item.Value.Gate.Release();
-            }
-        }
-    }
+                lock (stateLock)
+                    state.LastReferences = refs;
+            },
+            lastReferences: state.LastReferences);
 
-    private void EvictOldest(long skipUserId)
+    private RefCountedLock RentLock(long userId)
     {
-        var oldest = slots
-            .Where(x => x.Key != skipUserId && x.Value.Session is not null)
-            .OrderBy(x => x.Value.LastUsedUtc)
-            .FirstOrDefault();
-        if (oldest.Key == 0 || !oldest.Value.Gate.Wait(0)) return;
-        try
+        lock (stateLock)
         {
-            oldest.Value.Session = null;
-            oldest.Value.LastReferences = [];
-        }
-        finally
-        {
-            oldest.Value.Gate.Release();
+            if (!userLocks.TryGetValue(userId, out var entry))
+            {
+                entry = new RefCountedLock();
+                userLocks[userId] = entry;
+            }
+            entry.RefCount++;
+            return entry;
         }
     }
 
-    private sealed class UserSessionSlot
+    private void ReturnLock(long userId, RefCountedLock entry, bool entered)
+    {
+        if (entered)
+            entry.Gate.Release();
+
+        lock (stateLock)
+        {
+            entry.RefCount--;
+            if (entry.RefCount == 0 && userLocks.TryGetValue(userId, out var current) && ReferenceEquals(current, entry))
+            {
+                userLocks.Remove(userId);
+                entry.Gate.Dispose();
+            }
+        }
+    }
+
+    private void EvictExpiredLocked(DateTimeOffset now, long? skipUserId)
+    {
+        List<long>? expired = null;
+        foreach (var item in activeSessions)
+        {
+            if (skipUserId.HasValue && item.Key == skipUserId.Value) continue;
+            if (userLocks.ContainsKey(item.Key)) continue;
+            if (now - item.Value.LastUsedUtc > options.SessionTtl)
+            {
+                expired ??= [];
+                expired.Add(item.Key);
+            }
+        }
+
+        if (expired is null) return;
+        foreach (var id in expired)
+            activeSessions.Remove(id);
+    }
+
+    private bool EvictOldestIdleLocked(long skipUserId)
+    {
+        long? oldestId = null;
+        var oldestTime = DateTimeOffset.MaxValue;
+        foreach (var item in activeSessions)
+        {
+            if (item.Key == skipUserId || userLocks.ContainsKey(item.Key)) continue;
+            if (item.Value.LastUsedUtc < oldestTime)
+            {
+                oldestTime = item.Value.LastUsedUtc;
+                oldestId = item.Key;
+            }
+        }
+
+        if (!oldestId.HasValue) return false;
+        return activeSessions.Remove(oldestId.Value);
+    }
+
+    private sealed class SessionState(AgentSession session, DateTimeOffset lastUsedUtc)
+    {
+        public AgentSession Session { get; } = session;
+        public DateTimeOffset LastUsedUtc { get; set; } = lastUsedUtc;
+        public IReadOnlyList<PolicyReference> LastReferences { get; set; } = [];
+    }
+
+    private sealed class RefCountedLock
     {
         public SemaphoreSlim Gate { get; } = new(1, 1);
-        public AgentSession? Session { get; set; }
-        public DateTimeOffset LastUsedUtc { get; set; }
-        public IReadOnlyList<PolicyReference> LastReferences { get; set; } = [];
+        public int RefCount { get; set; }
     }
 }
