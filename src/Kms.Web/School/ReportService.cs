@@ -254,17 +254,21 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
             (totalEnrolled > 0 && totalPresent + totalExcused + totalUnexcused == 0);
         var revenueProvisional = isCurrentOrFutureMonth || totalUnpaid > 0 ||
             (totalEnrolled > 0 && invoices.Count == 0);
-        var healthProvisional = totalMeasured == 0 || totalMeasured < totalEnrolled;
+        var healthProvisional = totalEnrolled > 0 && totalMeasured < totalEnrolled;
 
         var reasons = new List<string>();
         if (isCurrentOrFutureMonth)
             reasons.Add($"Kỳ {month:MM/yyyy} chưa kết thúc theo ngày hệ thống.");
         if (totalUnclosed > 0)
             reasons.Add($"Còn {totalUnclosed} lượt ngày-lớp có điểm danh chưa chốt sổ suất ăn.");
+        else if (totalEnrolled > 0 && totalPresent + totalExcused + totalUnexcused == 0)
+            reasons.Add("Chưa có dữ liệu điểm danh trong kỳ.");
         if (totalUnpaid > 0)
             reasons.Add($"Còn {totalUnpaid} hóa đơn chưa xác nhận thanh toán.");
+        else if (totalEnrolled > 0 && invoices.Count == 0)
+            reasons.Add("Chưa lập hóa đơn học phí trong kỳ.");
         if (totalEnrolled > 0 && totalMeasured == 0)
-            reasons.Add("Chưa có dữ liệu đo thể lực WHO trong kỳ (chờ bàn giao từ #12).");
+            reasons.Add("Chưa có dữ liệu đo thể lực WHO trong kỳ.");
         else if (totalMeasured < totalEnrolled)
             reasons.Add($"Mới đo thể lực {totalMeasured}/{totalEnrolled} trẻ trong kỳ.");
 
