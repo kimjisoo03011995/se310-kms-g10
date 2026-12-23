@@ -77,6 +77,7 @@ public sealed class Ingredient
     [Precision(8, 3)] public decimal ProteinGramsPer100G { get; set; }
     [Precision(8, 3)] public decimal FatGramsPer100G { get; set; }
     [Precision(8, 3)] public decimal CarbohydrateGramsPer100G { get; set; }
+    [MaxLength(500)] public string? DeclaredAllergens { get; set; }
 }
 
 public sealed class IngredientMovement

@@ -2,7 +2,7 @@
 
 Hệ thống quản lý trường mầm non cho trẻ từ 18 tháng đến 6 tuổi. Một ứng dụng web phục vụ nghiệp vụ nhà trường trên desktop và thao tác của phụ huynh, người đón hộ trên điện thoại.
 
-Kho mã khởi tạo gồm một ứng dụng ASP.NET Core có endpoint kiểm tra hoạt động, bản kế hoạch cho bốn thành viên và mã demo seminar. Tiến độ nghiệp vụ được theo dõi theo các tiêu chí nghiệm thu trong kế hoạch.
+Kho mã gồm ứng dụng ASP.NET Core, bản phân công ba người trực tiếp triển khai và mã demo seminar. Tiến độ nghiệp vụ được theo dõi trên GitHub Issues.
 
 ## Bắt đầu
 
@@ -14,7 +14,7 @@ dotnet run --project src/Kms.Web --urls http://localhost:5080
 
 Mở [trang chủ KMS](http://localhost:5080) hoặc [endpoint kiểm tra hoạt động](http://localhost:5080/health). Để demo bằng tài khoản và dữ liệu mẫu, xem hướng dẫn khởi tạo bên dưới.
 
-- [Phân công, mốc tích hợp và nghiệm thu](docs/ke-hoach.md)
+- [Phân công và nghiệm thu chung](docs/ke-hoach.md)
 - [Kiến trúc, công nghệ, dữ liệu và quy tắc nghiệp vụ](docs/kien-truc.md)
 - [ERD, ma trận quyền và đối chiếu use case](docs/erd-quyen-nghiep-vu.md)
 - [Schema MySQL, migration và thiết lập dev database](docs/co-so-du-lieu.md)

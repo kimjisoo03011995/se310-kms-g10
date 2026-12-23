@@ -804,6 +804,10 @@ namespace Kms.Web.Data.Migrations
                         .HasPrecision(8, 3)
                         .HasColumnType("decimal(8,3)");
 
+                    b.Property<string>("DeclaredAllergens")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
                     b.Property<decimal>("EnergyKcalPer100G")
                         .HasPrecision(9, 3)
                         .HasColumnType("decimal(9,3)");

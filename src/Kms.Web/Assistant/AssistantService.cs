@@ -1,6 +1,4 @@
 using System.ClientModel;
-using System.ClientModel.Primitives;
-using System.Text.Json.Nodes;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using OpenAI;
@@ -62,10 +60,9 @@ public sealed class AssistantOptions
             if (Uri.TryCreate(normalizedEndpoint, UriKind.Absolute, out var endpointUri) &&
                 endpointUri.Scheme is "https" or "http")
             {
-                var clientOptions = new OpenAIClientOptions { Endpoint = endpointUri };
-                if (endpointUri.Host.Equals("generativelanguage.googleapis.com", StringComparison.OrdinalIgnoreCase))
-                    clientOptions.AddPolicy(new GeminiThoughtSignaturePolicy(), PipelinePosition.PerCall);
-                openAi = new OpenAIClient(new ApiKeyCredential(options.ApiKey!), clientOptions);
+                openAi = new OpenAIClient(
+                    new ApiKeyCredential(options.ApiKey!),
+                    new OpenAIClientOptions { Endpoint = endpointUri });
             }
             else
             {
@@ -146,7 +143,7 @@ public sealed class AssistantService
             throw new AssistantFailure(StatusCodes.Status400BadRequest,
                 $"Câu hỏi tối đa {options.MaxMessageLength} ký tự.");
 
-        if (AssistantInputGuard.CheckRestrictedRequest(message) is { } guarded)
+        if (AssistantInputGuard.Evaluate(message, sessionStore.HasActiveSession(userId)) is { } guarded)
         {
             return new AssistantReply(
                 Reply: guarded.Reply,
@@ -200,18 +197,15 @@ public sealed class AssistantService
         }
         catch (ClientResultException ex) when (!ct.IsCancellationRequested)
         {
-            var raw = ex.GetRawResponse()?.Content?.ToString();
-            if (raw is { Length: > 300 }) raw = raw[..300];
-            logger.LogWarning("Assistant model request failed. Status: {Status}. Detail: {Message}. Body: {Body}",
-                ex.Status, ex.Message, raw);
+            logger.LogWarning("Assistant model request failed. Error type: {ErrorType}. Status: {Status}",
+                ex.GetType().Name, ex.Status);
             return BuildFallback(
                 "Hiện chưa kết nối được mô hình AI nên trợ lý tạm chuyển sang chế độ hướng dẫn nhanh. Các chức năng KMS khác vẫn hoạt động bình thường:",
                 lease.WasReset);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning("Assistant model request failed. Error type: {ErrorType}. Detail: {Message}",
-                ex.GetType().Name, ex.Message);
+            logger.LogWarning("Assistant model request failed. Error type: {ErrorType}", ex.GetType().Name);
             return BuildFallback(
                 "Hiện chưa kết nối được mô hình AI nên trợ lý tạm chuyển sang chế độ hướng dẫn nhanh. Các chức năng KMS khác vẫn hoạt động bình thường:",
                 lease.WasReset);
@@ -232,47 +226,4 @@ public sealed class AssistantService
             SessionReset: sessionReset,
             ToolsCalled: [],
             References: KmsPolicyCatalog.AllGuideLinks);
-}
-
-internal sealed class GeminiThoughtSignaturePolicy : PipelinePolicy
-{
-    public override void Process(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex)
-    {
-        PatchToolCalls(message);
-        ProcessNext(message, pipeline, currentIndex);
-    }
-
-    public override async ValueTask ProcessAsync(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex)
-    {
-        PatchToolCalls(message);
-        await ProcessNextAsync(message, pipeline, currentIndex);
-    }
-
-    private static void PatchToolCalls(PipelineMessage message)
-    {
-        if (message.Request.Content is null) return;
-        using var buffer = new MemoryStream();
-        message.Request.Content.WriteTo(buffer);
-        if (JsonNode.Parse(buffer.ToArray()) is not JsonObject root ||
-            root["messages"] is not JsonArray messages)
-            return;
-
-        var changed = false;
-        foreach (var item in messages.OfType<JsonObject>())
-        {
-            if (item["tool_calls"] is not JsonArray calls) continue;
-            foreach (var call in calls.OfType<JsonObject>())
-            {
-                if (call["extra_content"] is not null) continue;
-                call["extra_content"] = new JsonObject
-                {
-                    ["google"] = new JsonObject { ["thought_signature"] = "skip_thought_signature_validator" }
-                };
-                changed = true;
-            }
-        }
-
-        if (changed)
-            message.Request.Content = BinaryContent.Create(BinaryData.FromString(root.ToJsonString()));
-    }
 }
