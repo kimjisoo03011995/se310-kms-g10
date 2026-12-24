@@ -4,15 +4,40 @@
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Tạo tài khoản phụ huynh";
 }
-<h1>Tạo tài khoản phụ huynh</h1>
-<section>
-    <form method="post">
-        <div asp-validation-summary="All"></div>
-        <div class="grid">
-            <label>Họ tên <input asp-for="FullName" autocomplete="name" required maxlength="150"></label>
-            <label>Tài khoản <input asp-for="Username" autocomplete="username" required maxlength="64"></label>
-            <label>Mật khẩu <input asp-for="Password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label>
+<div class="auth-shell">
+    <a class="auth-back-link" href="/">← Về trang chủ</a>
+    <div class="auth-card">
+        <div class="auth-aside">
+            <span class="auth-badge">Dành cho Phụ huynh</span>
+            <h2>Kết nối cùng nhà trường</h2>
+            <p>Đăng ký tài khoản trực tuyến để nộp hồ sơ tuyển sinh, xem sổ liên lạc, thực đơn tuần, biểu đồ sức khỏe WHO và đăng ký đón hộ QR.</p>
+            <div class="auth-aside-note">
+                <strong>Lưu ý:</strong> Giáo viên và nhân sự nhà trường không cần đăng ký tại đây — vui lòng dùng tài khoản do Ban Giám Hiệu cấp.
+            </div>
         </div>
-        <div class="actions"><button>Tạo tài khoản</button></div>
-    </form>
-</section>
+        <div class="auth-main">
+            <h1>Tạo tài khoản phụ huynh</h1>
+            <p class="auth-subtitle">Điền thông tin cơ bản để tạo tài khoản mới.</p>
+            <div asp-validation-summary="All"></div>
+            <form method="post" class="auth-form">
+                <label>Họ và tên
+                    <input asp-for="FullName" autocomplete="name" placeholder="VD: Nguyễn Minh Anh" autofocus required maxlength="150">
+                </label>
+                <label>Tài khoản đăng nhập
+                    <input asp-for="Username" autocomplete="username" placeholder="VD: phuhuynh.an" required maxlength="64">
+                </label>
+                <label>Mật khẩu
+                    <span class="password-field">
+                        <input asp-for="Password" type="password" autocomplete="new-password" placeholder="Tối thiểu 8 ký tự..." required minlength="8" maxlength="128">
+                        <button type="button" class="password-toggle" data-toggle-password aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                    </span>
+                    <span class="auth-field-hint">Tối thiểu 8 ký tự, nên kết hợp chữ hoa, chữ thường và số.</span>
+                </label>
+                <button type="submit" class="auth-submit">Tạo tài khoản</button>
+            </form>
+            <div class="auth-footer">
+                Đã có tài khoản? <a asp-page="Login">Đăng nhập ngay</a>
+            </div>
+        </div>
+    </div>
+</div>

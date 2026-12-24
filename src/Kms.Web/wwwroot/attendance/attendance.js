@@ -143,11 +143,17 @@ async function classSnapshot() {
     if (classVersion !== version || classPath() !== path) return;
     optionsFor(byId('class-students'), state.students.map(child => ({ key: child.id, name: child.fullName })));
     const names = new Map(state.students.map(child => [child.id, child.fullName]));
-    byId('stat-students').textContent = state.students.length;
-    byId('stat-arrived').textContent = state.attendance.filter(item =>
+    const totalStudents = state.students.length;
+    const arrivedCount = state.attendance.filter(item =>
         item.status === 'CheckedIn' || item.status === 'CheckedOut').length;
+    const totalSuffix = `/ ${totalStudents} trẻ`;
+    byId('stat-students').textContent = totalStudents;
+    byId('stat-arrived').textContent = arrivedCount;
+    byId('stat-arrived-of').textContent = totalSuffix;
     byId('stat-released').textContent = state.attendance.filter(item => item.status === 'CheckedOut').length;
+    byId('stat-released-of').textContent = totalSuffix;
     byId('stat-pickup').textContent = state.waiting.length;
+    updateClassBadge(arrivedCount, totalStudents);
 
     const attendance = state.attendance.map(item => ({ ...item, title: names.get(item.studentId) ?? item.studentId }));
     list('attendance-list', attendance, 'Chưa có điểm danh hôm nay.', (row, item) => {
@@ -219,6 +225,7 @@ async function dashboard() {
     const previousClass = byId('classroom').value;
     optionsFor(byId('classroom'), snapshot.classes.map(item => ({ key: item.id, name: item.name })));
     if (previousClass && previousClass !== byId('classroom').value) hideQr();
+    updateClassBadge();
     const children = snapshot.children.map(child => ({ key: child.id, name: child.fullName }));
     const pickups = [
         ...snapshot.children.filter(child => child.canPickUp).map(child => ({ key: String(child.id), name: child.fullName })),
@@ -236,15 +243,22 @@ async function dashboard() {
     byId('nav-authorization').hidden = direct.length === 0;
     byId('nav-leave').hidden = !guardian;
     byId('nav-notices').hidden = !notices;
-    byId('role-label').hidden = !(teacher || guardian || delegate || notices);
-    byId('role-label').textContent = teacher ? 'Giáo viên' : guardian ? 'Phụ huynh' : delegate ? 'Người đón hộ' : 'Thông báo';
-    byId('workspace-empty').hidden = teacher || guardian || delegate || notices;
+    const hasScope = teacher || guardian || delegate || notices;
+    const subnav = byId('attend-subnav');
+    if (subnav) subnav.hidden = !hasScope;
+    const roleLabel = byId('role-label');
+    const serverRole = roleLabel?.dataset.serverRole?.trim();
+    const resolvedRole = serverRole || (teacher ? 'Giáo viên' : guardian ? 'Phụ huynh' : delegate ? 'Người đón hộ' : notices ? 'Thông báo' : '');
+    roleLabel.hidden = !resolvedRole;
+    roleLabel.textContent = resolvedRole;
+    byId('workspace-empty').hidden = hasScope;
     const description = byId('workspace-description');
-    description.hidden = !(teacher || guardian || delegate || notices);
+    description.hidden = false;
     description.textContent = teacher ? 'Theo dõi lớp, bàn giao trẻ và chốt suất ăn trong ngày.'
         : guardian ? 'Gửi yêu cầu đón, đăng ký người đón hộ và theo dõi đơn nghỉ.'
         : delegate ? 'Quét mã lớp để gửi yêu cầu đón trẻ đã được ủy quyền.'
-        : 'Theo dõi cập nhật bàn giao trẻ từ nhà trường.';
+        : notices ? 'Theo dõi cập nhật bàn giao trẻ từ nhà trường.'
+        : 'Theo dõi điểm danh lớp, quét mã QR đón trẻ và quản lý ủy quyền đón hộ.';
     optionsFor(byId('delegation-children'), direct.map(child => ({ key: child.id, name: child.fullName })));
     optionsFor(byId('leave-children'), children);
     for (const date of document.querySelectorAll('input[type=date]')) if (!date.value) date.value = snapshot.today;
@@ -300,8 +314,20 @@ window.addEventListener('hashchange', () => {
 });
 updateNavigation();
 
+function updateClassBadge(arrived, total) {
+    const badge = byId('subnav-class-badge');
+    if (!badge) return;
+    const visible = !byId('teacher').hidden && typeof total === 'number';
+    badge.hidden = !visible;
+    if (!visible) return;
+    badge.textContent = arrived > 0
+        ? `Hôm nay: ${arrived}/${total} trẻ đã đến`
+        : (total > 0 ? `Hôm nay: Chưa có trẻ check-in` : 'Lớp chưa có trẻ');
+}
+
 byId('refresh').addEventListener('click', () => run(dashboard, byId('refresh')));
 byId('classroom').addEventListener('change', () => {
+    updateClassBadge();
     hideQr();
     autoShowPickupQr();
     byId('meal-result').textContent = '';
@@ -312,6 +338,9 @@ byId('classroom').addEventListener('change', () => {
     optionsFor(byId('class-students'), []);
     for (const id of ['stat-students', 'stat-arrived', 'stat-released', 'stat-pickup']) {
         byId(id).textContent = '—';
+    }
+    for (const id of ['stat-arrived-of', 'stat-released-of']) {
+        byId(id).textContent = '';
     }
     run(classSnapshot);
 });
@@ -448,6 +477,7 @@ onSubmit('delegation', async form => {
     await request('/delegations', data);
     form.elements.identityNumber.value = '';
     form.elements.photo.value = '';
+    form.elements.photo.dispatchEvent(new Event('change', { bubbles: true }));
     feedback('Đã đăng ký người đón hộ.');
 });
 onSubmit('leave', async form => {

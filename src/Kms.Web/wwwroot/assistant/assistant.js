@@ -12,6 +12,20 @@
     const sendBtn = document.getElementById('assistant-send');
     const resetBtn = document.getElementById('assistant-reset');
     const status = document.getElementById('assistant-status');
+    const charCount = document.getElementById('assistant-char-count');
+    const defaultHint = status ? status.textContent : '';
+
+    const updateCharCount = () => {
+        if (charCount) charCount.textContent = `${input.value.length} / ${maxLen}`;
+    };
+    input.addEventListener('input', updateCharCount);
+    input.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            form.requestSubmit();
+        }
+    });
+    updateCharCount();
 
     const appendMessage = ({ role, text, isUser, isFallback, sessionReset, toolsCalled, references }) => {
         const article = document.createElement('article');
@@ -65,12 +79,13 @@
         sendBtn.disabled = busy;
         resetBtn.disabled = busy;
         input.disabled = busy;
-        status.textContent = text || '';
+        status.textContent = text || defaultHint;
     };
 
     document.querySelectorAll('.assistant-chip').forEach((btn) => {
         btn.addEventListener('click', () => {
             input.value = btn.dataset.prompt || '';
+            updateCharCount();
             input.focus();
         });
     });
@@ -89,6 +104,7 @@
 
         appendMessage({ role: 'Bạn', text: message, isUser: true });
         input.value = '';
+        updateCharCount();
         setBusy(true, 'Đang tra cứu quy trình...');
 
         try {

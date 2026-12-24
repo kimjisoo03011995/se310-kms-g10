@@ -1,61 +1,105 @@
 @page "/tro-ly"
 @model Kms.Web.Pages.AssistantModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Trợ lý quy trình KMS";
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
 }
 <link rel="stylesheet" href="/assistant/assistant.css" asp-append-version="true">
 
-<h1>Trợ lý quy trình KMS</h1>
-<p class="muted">
-    Hỏi đáp về các quy trình công khai đã duyệt: <strong>đón hộ</strong>, <strong>đơn nghỉ &amp; hoàn tiền ăn</strong> và <strong>yêu cầu xem camera</strong>.
-    Không nhập thông tin định danh cá nhân (CCCD, số điện thoại, hồ sơ sức khỏe hoặc ảnh/clip).
-</p>
+<header class="school-page-head">
+    <div class="school-page-head-main">
+        <div class="school-page-meta">
+            <p>@SchoolNavigation.FormatToday()</p>
+            @if (!string.IsNullOrEmpty(roleLabel))
+            {
+                <span class="school-role-pill">@roleLabel</span>
+            }
+        </div>
+        <div class="school-title-row">
+            <svg class="kms-icon school-title-icon school-title-icon--assistant" aria-hidden="true"><use href="/school/icons.svg#bot"/></svg>
+            <h1>Trợ lý quy trình KMS</h1>
+        </div>
+        <p class="school-page-desc">
+            Tra cứu nhanh quy trình <strong>đón hộ</strong>, <strong>đơn nghỉ &amp; hoàn tiền ăn</strong> và <strong>yêu cầu xem camera nội bộ</strong>.
+        </p>
+    </div>
+</header>
 
 @if (!Model.IsModelAvailable)
 {
-    <p class="notice" role="status">
-        Mô hình AI chưa được cấu hình khóa API trên máy chủ. Bạn vẫn có thể xem nhanh các trang hướng dẫn bên dưới hoặc gửi câu hỏi để nhận đường dẫn tham chiếu.
+    <p class="assistant-info-banner" role="status">
+        <strong>Chế độ tra cứu nhanh:</strong> Bạn có thể đặt câu hỏi để nhận tài liệu quy định liên quan hoặc chọn trực tiếp mục <strong>Hướng dẫn nhanh</strong> ở cột bên phải.
     </p>
 }
 
-<section id="assistant-app"
-         data-csrf="@Model.RequestToken"
-         data-csrf-header="@Kms.Web.Attendance.AttendanceEndpoints.AntiforgeryHeader"
-         data-max-length="@Model.MaxMessageLength">
-    <div id="assistant-log" class="assistant-log" aria-live="polite" aria-label="Lịch sử hội thoại">
-        <article class="assistant-msg assistant-bot">
-            <p class="assistant-role">Trợ lý KMS</p>
-            <p class="message">Xin chào! Bạn cần hỏi về quy trình nào? Ví dụ: “Tôi cần nhờ người khác đón bé” hoặc “Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?”.</p>
-        </article>
-    </div>
-
-    <div class="assistant-prompts" aria-label="Câu hỏi gợi ý">
-        <button type="button" class="secondary assistant-chip" data-prompt="Tôi cần nhờ người khác đón bé">Nhờ người đón hộ</button>
-        <button type="button" class="secondary assistant-chip" data-prompt="Phải đăng ký trước bao lâu?">Đăng ký trước bao lâu?</button>
-        <button type="button" class="secondary assistant-chip" data-prompt="Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?">Hoàn tiền ăn</button>
-        <button type="button" class="secondary assistant-chip" data-prompt="Các bước gửi yêu cầu xem camera là gì?">Yêu cầu camera</button>
-    </div>
-
-    <form id="assistant-form" class="assistant-form">
-        <label for="assistant-input">Câu hỏi quy trình (tối đa @Model.MaxMessageLength ký tự · phiên tự hết hạn sau @Model.SessionTtlMinutes phút)</label>
-        <textarea id="assistant-input" name="message" rows="2" maxlength="@Model.MaxMessageLength" placeholder="Nhập câu hỏi về quy trình nhà trường..." required></textarea>
-        <div class="actions">
-            <button id="assistant-send" type="submit">Gửi câu hỏi</button>
-            <button id="assistant-reset" type="button" class="secondary">Cuộc trò chuyện mới</button>
-            <span id="assistant-status" class="muted" role="status"></span>
+<div class="assistant-layout">
+    <section id="assistant-app"
+             class="school-card school-card--primary"
+             data-csrf="@Model.RequestToken"
+             data-csrf-header="@Kms.Web.Attendance.AttendanceEndpoints.AntiforgeryHeader"
+             data-max-length="@Model.MaxMessageLength">
+        <div class="school-card-head">
+            <h2>Hỏi đáp quy trình nhà trường</h2>
         </div>
-    </form>
-</section>
 
-<section>
-    <h2>Hướng dẫn nhanh</h2>
-    <ul class="assistant-guides">
-        @foreach (var guide in Model.GuideLinks)
-        {
-            <li><a href="@guide.Url">@guide.Title</a> <span class="muted">(@guide.Code)</span></li>
-        }
-    </ul>
-</section>
+        <div id="assistant-log" class="assistant-log" aria-live="polite" aria-label="Lịch sử hội thoại">
+            <article class="assistant-msg assistant-bot">
+                <p class="assistant-role">Trợ lý KMS</p>
+                <p class="message">Xin chào! Bạn cần hỏi về quy trình nào? Ví dụ: “Tôi cần nhờ người khác đón bé” hoặc “Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?”.</p>
+            </article>
+        </div>
+
+        <div class="assistant-prompts-wrap">
+            <span class="assistant-prompts-label">Câu hỏi phổ biến:</span>
+            <div class="assistant-prompts" aria-label="Câu hỏi gợi ý">
+                <button type="button" class="assistant-chip" data-prompt="Tôi cần nhờ người khác đón bé">Nhờ người đón hộ</button>
+                <button type="button" class="assistant-chip" data-prompt="Phải đăng ký trước bao lâu?">Đăng ký trước bao lâu?</button>
+                <button type="button" class="assistant-chip" data-prompt="Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?">Hoàn tiền ăn</button>
+                <button type="button" class="assistant-chip" data-prompt="Các bước gửi yêu cầu xem camera là gì?">Yêu cầu camera</button>
+            </div>
+        </div>
+
+        <form id="assistant-form" class="assistant-form">
+            <div class="assistant-input-head">
+                <label for="assistant-input">Đặt câu hỏi về quy trình</label>
+                <span id="assistant-char-count" class="assistant-char-count">0 / @Model.MaxMessageLength</span>
+            </div>
+            <textarea id="assistant-input" name="message" rows="2" maxlength="@Model.MaxMessageLength" placeholder="Nhập câu hỏi về quy trình nhà trường..." required></textarea>
+            <div class="assistant-form-footer">
+                <div class="actions" style="margin-top:0;">
+                    <button id="assistant-send" type="submit">Gửi câu hỏi</button>
+                    <button id="assistant-reset" type="button" class="secondary">Cuộc trò chuyện mới</button>
+                </div>
+                <span id="assistant-status" class="assistant-hint" role="status">Ctrl+Enter để gửi · Phiên @Model.SessionTtlMinutes phút</span>
+            </div>
+        </form>
+    </section>
+
+    <aside class="assistant-side">
+        <section class="school-card">
+            <div class="school-card-head">
+                <h2>Hướng dẫn nhanh</h2>
+            </div>
+            <ul class="assistant-guides">
+                @foreach (var guide in Model.GuideLinks)
+                {
+                    <li>
+                        <a class="assistant-guide-link" href="@guide.Url" title="@guide.Title (@guide.Code)">
+                            <span>@guide.Title</span>
+                            <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#chevron-right"/></svg>
+                        </a>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <section class="school-card assistant-privacy-card">
+            <h3>Lưu ý bảo mật</h3>
+            <p>Không nhập thông tin định danh cá nhân (CCCD, số điện thoại, hồ sơ sức khỏe hoặc ảnh/clip) vào khung hỏi đáp.</p>
+        </section>
+    </aside>
+</div>
 
 <script src="/assistant/assistant.js" asp-append-version="true"></script>

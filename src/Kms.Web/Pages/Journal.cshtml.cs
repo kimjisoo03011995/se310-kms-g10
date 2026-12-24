@@ -142,6 +142,14 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
         return "Đã cập nhật trạng thái đọc.";
     }, ct);
 
+    public Task<IActionResult> OnPostReadAllAsync(CancellationToken ct) => Save(async () =>
+    {
+        var now = scope.UtcNow;
+        await db.Notifications.Where(x => x.RecipientId == Actor && x.ReadAtUtc == null)
+            .ExecuteUpdateAsync(x => x.SetProperty(p => p.ReadAtUtc, now), ct);
+        return "Đã đánh dấu tất cả thông báo là đã đọc.";
+    }, ct);
+
     private long RequiredChild() => StudentId ?? throw new AttendanceFailure(400, "Hãy chọn trẻ.");
 
     private async Task<IActionResult> Save(Func<Task<string>> action, CancellationToken ct)

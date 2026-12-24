@@ -1,33 +1,141 @@
 @page "/"
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
+@inject Microsoft.AspNetCore.Identity.UserManager<KmsUser> Users
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Trang chủ";
+    var vi = new System.Globalization.CultureInfo("vi-VN");
     var today = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
+    var rawDate = today.ToString("dddd, dd/MM/yyyy", vi);
+    var formattedDate = rawDate.Length > 0 ? char.ToUpper(rawDate[0], vi) + rawDate[1..] : rawDate;
+
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var currentUser = isAuthenticated ? await Users.GetUserAsync(User) : null;
+    var displayName = !string.IsNullOrWhiteSpace(currentUser?.DisplayName)
+        ? currentUser.DisplayName
+        : User.Identity?.Name;
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
+    var heroSubtitle = isAuthenticated ? SchoolNavigation.HeroSubtitle(User, Config) : "";
+    var groups = isAuthenticated ? SchoolNavigation.Grouped(User, Config) : [];
 }
-<div class="school-welcome">
-    <p><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#calendar-days"/></svg>@today.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN"))</p>
-    <h1>Quản lý trường mầm non</h1>
-    @if (User.Identity?.IsAuthenticated == true)
-    {
-        <span>Xin chào, <strong>@User.Identity.Name</strong>!</span>
-    }
-    else
-    {
-        <div class="actions"><a class="kms-signin" href="/Account/Login">Đăng nhập</a><a href="/Account/Register">Tạo tài khoản phụ huynh</a></div>
-    }
-</div>
-@if (User.Identity?.IsAuthenticated == true)
-{
-    <h2 class="module-heading">Các phân hệ</h2>
-    <div class="school-modules">
-        @foreach (var item in SchoolNavigation.Visible(ReportService.CanAccess(User, Config)))
+<div class="school-welcome@(isAuthenticated ? "" : " school-welcome--guest")">
+    <div class="school-welcome-copy">
+        <p class="school-welcome-meta">
+            <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#calendar-days"/></svg>
+            <span>@formattedDate</span>
+            @if (isAuthenticated)
+            {
+                <span class="school-welcome-sep" aria-hidden="true">·</span>
+                <span>Quản lý trường mầm non</span>
+            }
+        </p>
+        @if (isAuthenticated)
         {
-            <a href="@item.Path" class="module-card">
-                <svg class="kms-icon module-icon" aria-hidden="true"><use href="/school/icons.svg#@item.Icon"/></svg>
-                <div><strong>@item.Title</strong><span>@item.Description</span></div>
-                <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#chevron-right"/></svg>
-            </a>
+            <h1>Xin chào, @displayName!</h1>
+            <div class="school-welcome-sub">
+                @if (!string.IsNullOrEmpty(roleLabel))
+                {
+                    <span class="school-role-badge">@roleLabel</span>
+                }
+                <span class="school-welcome-hint">@heroSubtitle</span>
+            </div>
         }
+        else
+        {
+            <h1>Quản lý trường mầm non</h1>
+            <p class="school-welcome-lead">Cổng thông tin kết nối nhà trường và phụ huynh: điểm danh QR, sổ liên lạc, sức khỏe chuẩn WHO, thực đơn và học phí.</p>
+            <div class="school-welcome-actions">
+                <a class="kms-signin" href="/Account/Login">Đăng nhập</a>
+                <a class="kms-signin-secondary" href="/Account/Register">Tạo tài khoản phụ huynh</a>
+            </div>
+        }
+    </div>
+</div>
+@if (isAuthenticated)
+{
+    @foreach (var group in groups)
+    {
+        <div class="module-group">
+            <h2 class="module-heading">@group.Title</h2>
+            <div class="school-modules">
+                @foreach (var item in group.Items)
+                {
+                    <a href="@item.Path" class="module-card">
+                        <div class="module-card-head">
+                            <svg class="kms-icon module-icon" aria-hidden="true"><use href="/school/icons.svg#@item.Icon"/></svg>
+                            <span class="module-arrow" aria-hidden="true">
+                                <svg class="kms-icon"><use href="/school/icons.svg#chevron-right"/></svg>
+                            </span>
+                        </div>
+                        <div class="module-card-body">
+                            <strong>@item.Title</strong>
+                            <span>@item.Description</span>
+                        </div>
+                    </a>
+                }
+            </div>
+        </div>
+    }
+}
+else
+{
+    <div class="module-group">
+        <h2 class="module-heading">Tính năng nổi bật</h2>
+        <div class="guest-features">
+            <div class="guest-feature-card">
+                <svg class="kms-icon module-icon guest-icon--mint" aria-hidden="true"><use href="/school/icons.svg#scan-line"/></svg>
+                <div class="guest-feature-body">
+                    <strong>Điểm danh &amp; đón trả QR</strong>
+                    <p>Ghi nhận đến lớp, quét mã QR đón trẻ và đăng ký người đón hộ an toàn</p>
+                </div>
+            </div>
+            <div class="guest-feature-card">
+                <svg class="kms-icon module-icon guest-icon--purple" aria-hidden="true"><use href="/school/icons.svg#messages-square"/></svg>
+                <div class="guest-feature-body">
+                    <strong>Sổ liên lạc hằng ngày</strong>
+                    <p>Cập nhật ăn, ngủ, hoạt động và trao đổi trực tiếp phụ huynh – giáo viên</p>
+                </div>
+            </div>
+            <div class="guest-feature-card">
+                <svg class="kms-icon module-icon guest-icon--rose" aria-hidden="true"><use href="/school/icons.svg#heart-pulse"/></svg>
+                <div class="guest-feature-body">
+                    <strong>Sức khỏe &amp; dinh dưỡng WHO</strong>
+                    <p>Theo dõi biểu đồ tăng trưởng WHO, thực đơn tuần và cảnh báo dị ứng</p>
+                </div>
+            </div>
+            <div class="guest-feature-card">
+                <svg class="kms-icon module-icon guest-icon--cyan" aria-hidden="true"><use href="/school/icons.svg#wallet"/></svg>
+                <div class="guest-feature-body">
+                    <strong>Học phí &amp; camera nội bộ</strong>
+                    <p>Minh bạch bảng kê học phí, biên lai và quy trình xem camera bảo mật</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="module-group">
+        <h2 class="module-heading">Bắt đầu theo vai trò</h2>
+        <div class="guest-roles">
+            <div class="guest-role-card">
+                <div class="guest-role-head">
+                    <strong>Dành cho Phụ huynh</strong>
+                    <span class="guest-role-tag">Tự đăng ký trực tuyến</span>
+                </div>
+                <p>Nộp hồ sơ tuyển sinh, theo dõi nhật ký hằng ngày, thực đơn, sức khỏe của bé và đăng ký đón hộ.</p>
+                <div class="guest-role-footer">
+                    <a class="btn-pill-link" href="/Account/Register">Tạo tài khoản phụ huynh →</a>
+                </div>
+            </div>
+            <div class="guest-role-card">
+                <div class="guest-role-head">
+                    <strong>Dành cho Giáo viên &amp; Nhà trường</strong>
+                    <span class="guest-role-tag guest-role-tag--neutral">Tài khoản do BGH cấp</span>
+                </div>
+                <p>Điểm danh lớp, mở mã QR bàn giao trẻ, ghi sổ liên lạc, quản lý dinh dưỡng và theo dõi hồ sơ sức khỏe.</p>
+                <div class="guest-role-footer">
+                    <a class="btn-pill-link" href="/Account/Login">Đăng nhập hệ thống →</a>
+                </div>
+            </div>
+        </div>
     </div>
 }

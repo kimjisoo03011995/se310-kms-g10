@@ -3,8 +3,10 @@
 @addTagHelper Microsoft.AspNetCore.Mvc.TagHelpers.LinkTagHelper, Microsoft.AspNetCore.Mvc.TagHelpers
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     var tokens = Antiforgery.GetAndStoreTokens(HttpContext);
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
 }
 <!doctype html>
 <html lang="vi">
@@ -13,61 +15,47 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="health-token" content="@tokens.RequestToken">
     <title>Hồ sơ sức khỏe &amp; Biểu đồ tăng trưởng WHO | KMS</title>
+    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
     <link rel="stylesheet" href="/attendance/attendance.css" asp-append-version="true">
     <link rel="stylesheet" href="/care/health.css" asp-append-version="true">
     <script src="/care/vendor/chartjs/chart.umd.min.js" defer></script>
     <script src="/care/health.js" asp-append-version="true" defer></script>
-    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
 </head>
 <body>
 <a class="skip-link" href="#workspace">Đến nội dung chính</a>
 <partial name="_SchoolNav" />
-<div class="workspace">
-    <aside class="sidebar">
-        <a class="brand brand-link" href="/">
-            <span class="brand-mark" aria-hidden="true">K</span>
-            <div><strong>KMS</strong><small>Quản lý mầm non</small></div>
-        </a>
-        <nav class="sidebar-nav" aria-label="Điều hướng phân hệ sức khỏe">
-            <a href="/"><span aria-hidden="true">⌂</span> Trang chủ</a>
-            <a href="/attend"><span aria-hidden="true">✓</span> Điểm danh</a>
-            <a href="/so-lien-lac"><span aria-hidden="true">✉</span> Sổ liên lạc</a>
-            <a href="/camera"><span aria-hidden="true">◉</span> Camera nội bộ</a>
-            <a href="#workspace" aria-current="location"><span aria-hidden="true">♥</span> Sức khỏe &amp; WHO</a>
-            <a href="/thuc-don"><span aria-hidden="true">◈</span> Dinh dưỡng &amp; Thực đơn</a>
-            <a href="#growth-chart-panel"><span aria-hidden="true">↗</span> Biểu đồ tăng trưởng</a>
+<main id="workspace" tabindex="-1">
+    <div class="page-body">
+        <header class="page-intro">
+            <div class="page-intro-main">
+                <div class="page-meta">
+                    <p id="workspace-date">Đang tải dữ liệu sức khỏe...</p>
+                    <span class="role-pill" id="role-label" data-server-role="@roleLabel" hidden="@string.IsNullOrEmpty(roleLabel)">@roleLabel</span>
+                </div>
+                <div class="page-title-row">
+                    <svg class="kms-icon page-title-icon page-title-icon--health" aria-hidden="true"><use href="/school/icons.svg#heart-pulse"/></svg>
+                    <h1>Hồ sơ sức khỏe &amp; Biểu đồ tăng trưởng WHO</h1>
+                </div>
+                <p id="workspace-description">Theo dõi khám sức khỏe, dị ứng, tiêm chủng và đánh giá tăng trưởng theo chuẩn WHO-2006 (0–60 tháng) &amp; WHO-2007 (từ 61 tháng).</p>
+            </div>
+            <div class="page-intro-actions">
+                <button id="refresh" class="button button-secondary" type="button">
+                    <span aria-hidden="true">↻</span> Tải lại
+                </button>
+            </div>
+        </header>
+
+        <nav id="health-subnav" class="subnav sidebar-nav" aria-label="Điều hướng trong trang sức khỏe">
+            <a href="#growth-chart-panel" aria-current="location"><span aria-hidden="true">↗</span> Biểu đồ tăng trưởng</a>
             <a href="#growth-records-panel"><span aria-hidden="true">▦</span> Số đo tăng trưởng</a>
-            <a href="#clinical-grid"><span aria-hidden="true">✚</span> Khám · Dị ứng · Tiêm</a>
+            <a href="#clinical-grid"><span aria-hidden="true">≡</span> Khám · Dị ứng · Tiêm</a>
             <a id="nav-alerts" href="#alerts-queue-panel" hidden>
                 <span aria-hidden="true">⚠</span> Cảnh báo chờ xem
                 <strong id="nav-alerts-badge" class="nav-badge" hidden>0</strong>
             </a>
             <a href="#notices-panel"><span aria-hidden="true">◷</span> Thông báo y tế</a>
+            <span class="subnav-status" id="subnav-health-context" hidden></span>
         </nav>
-        <div class="sidebar-role" id="role-label" hidden></div>
-    </aside>
-
-    <main id="workspace" tabindex="-1">
-        <header class="topbar">
-            <p id="workspace-date">Đang tải dữ liệu sức khỏe...</p>
-            <div class="topbar-actions">
-                <button id="refresh" class="button button-secondary" type="button">
-                    <span aria-hidden="true">↻</span> Cập nhật
-                </button>
-                <form method="post" action="/Account/Login?handler=Logout" class="inline-form">
-                    @Html.AntiForgeryToken()
-                    <button class="button button-secondary" type="submit">Đăng xuất</button>
-                </form>
-            </div>
-        </header>
-
-        <div class="page-body">
-            <header class="page-intro">
-                <div>
-                    <h1>Hồ sơ sức khỏe &amp; Biểu đồ tăng trưởng WHO</h1>
-                    <p id="workspace-description">Theo dõi khám sức khỏe, dị ứng, tiêm chủng và đánh giá tăng trưởng theo chuẩn WHO-2006 (0–60 tháng) &amp; WHO-2007 (từ 61 tháng).</p>
-                </div>
-            </header>
 
             <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
             <p id="who-seed-warning" class="feedback" data-error="true" role="alert" hidden>
@@ -75,14 +63,53 @@
             </p>
 
             <dl id="staff-stats" class="stats" aria-label="Tổng quan y tế toàn trường" hidden>
-                <div><dt>Trẻ trong phạm vi</dt><dd id="stat-students">—</dd></div>
-                <div><dt>Cảnh báo Z-score chờ xác minh</dt><dd id="stat-pending-alerts">—</dd></div>
-                <div><dt>Lỗi thiếu/ngoài chuẩn WHO</dt><dd id="stat-ref-issues">—</dd></div>
-                <div><dt>Chuẩn tham chiếu WHO</dt><dd id="stat-who-status">—</dd></div>
+                <div class="stat-card">
+                    <div class="stat-content">
+                        <dt>Trẻ trong phạm vi</dt>
+                        <dd id="stat-students">—</dd>
+                    </div>
+                    <span class="stat-icon stat-icon--blue" aria-hidden="true">
+                        <svg class="kms-icon"><use href="/school/icons.svg#users"/></svg>
+                    </span>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-content">
+                        <dt>Cảnh báo Z-score chờ xem</dt>
+                        <dd id="stat-pending-alerts">—</dd>
+                    </div>
+                    <span class="stat-icon stat-icon--teal" aria-hidden="true">
+                        <svg class="kms-icon"><use href="/school/icons.svg#heart-pulse"/></svg>
+                    </span>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-content">
+                        <dt>Bản ghi thiếu chuẩn WHO</dt>
+                        <dd id="stat-ref-issues">—</dd>
+                    </div>
+                    <span class="stat-icon stat-icon--amber" aria-hidden="true">
+                        <svg class="kms-icon"><use href="/school/icons.svg#chart-column"/></svg>
+                    </span>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-content">
+                        <dt>Chuẩn tham chiếu WHO</dt>
+                        <dd id="stat-who-status" class="stat-dd-compact">—</dd>
+                    </div>
+                    <span class="stat-icon stat-icon--purple" aria-hidden="true">
+                        <svg class="kms-icon"><use href="/school/icons.svg#circle-check"/></svg>
+                    </span>
+                </div>
             </dl>
 
-            <section id="student-selector-panel" class="panel" aria-labelledby="selector-title">
-                <h2 id="selector-title">Chọn học sinh theo dõi</h2>
+            <section id="student-selector-panel" class="panel selector-panel" aria-labelledby="selector-title">
+                <div class="selector-bar-head">
+                    <h2 id="selector-title">Học sinh đang theo dõi</h2>
+                    <div id="student-pager" class="student-pager" hidden>
+                        <button type="button" id="student-prev" class="button button-secondary button-sm" aria-label="Học sinh trước">‹ Trước</button>
+                        <span id="student-pager-index" class="student-pager-index"></span>
+                        <button type="button" id="student-next" class="button button-secondary button-sm" aria-label="Học sinh tiếp theo">Sau ›</button>
+                    </div>
+                </div>
                 <div id="staff-filters" class="fields selector-fields" hidden>
                     <label id="age-group-filter-wrap" hidden>Khối tuổi
                         <select id="filter-age-group">
@@ -97,8 +124,8 @@
                     <label id="search-filter-wrap" hidden>Tìm nhanh (tên / mã trẻ)
                         <input id="filter-search" type="search" placeholder="Nhập tên hoặc mã học sinh..." autocomplete="off">
                     </label>
-                    <label>Học sinh
-                        <select id="student-select"></select>
+                    <label class="student-select-wrap"><span class="student-select-label">Học sinh</span>
+                        <select id="student-select" aria-label="Chọn học sinh theo dõi"></select>
                     </label>
                 </div>
                 <div id="child-pills" class="child-pills" aria-label="Danh sách con của bạn" hidden></div>
@@ -107,37 +134,54 @@
 
             <section id="student-banner" class="panel student-banner" aria-labelledby="student-banner-name" hidden>
                 <div class="student-banner-head">
-                    <div>
-                        <h2 id="student-banner-name">—</h2>
-                        <p id="student-banner-meta" class="row-detail">—</p>
+                    <div class="student-identity">
+                        <div class="student-name-row">
+                            <h2 id="student-banner-name">—</h2>
+                            <span id="student-banner-code" class="student-code-pill" hidden></span>
+                        </div>
+                        <p id="student-banner-meta" class="student-meta-line">—</p>
                     </div>
                     <div class="badge-group" id="student-banner-badges"></div>
                 </div>
-                <div id="student-allergy-banner" class="allergy-callout" role="note" hidden></div>
-                <div id="student-alert-banner" class="alert-callout" role="note" hidden></div>
+                <div id="student-callouts" class="student-callouts" hidden>
+                    <div id="student-allergy-banner" class="allergy-callout" role="note" hidden></div>
+                    <div id="student-alert-banner" class="alert-callout" role="note" hidden></div>
+                </div>
             </section>
 
             <section id="growth-chart-panel" class="panel" aria-labelledby="chart-title" hidden>
-                <h2 id="chart-title">Biểu đồ tăng trưởng chuẩn WHO</h2>
+                <div class="panel-header-bar">
+                    <h2 id="chart-title">Biểu đồ tăng trưởng chuẩn WHO</h2>
+                    <details class="who-info-popover" id="who-info-popover">
+                        <summary><span aria-hidden="true">ⓘ</span> Thông tin chuẩn WHO</summary>
+                        <div class="who-info-body">
+                            <div id="chart-reference-callout" class="reference-callout"></div>
+                            <p id="chart-transition-note" class="who-transition-copy"></p>
+                        </div>
+                    </details>
+                </div>
                 <div class="chart-toolbar">
                     <div id="indicator-tabs" class="chart-tabs" role="tablist" aria-label="Chọn chỉ số WHO">
                         <button type="button" class="tab-button" data-series-key="WeightForAge" role="tab">Cân nặng / Tuổi (WFA)</button>
                         <button type="button" class="tab-button" data-series-key="HeightForAge" role="tab">Chiều cao / Tuổi (HFA)</button>
-                        <button type="button" class="tab-button" data-series-key="WeightForLength" role="tab">Cân nặng / Chiều dài (WFL &lt;24t)</button>
-                        <button type="button" class="tab-button" data-series-key="WeightForHeight" role="tab">Cân nặng / Chiều cao (WFH 24–60t)</button>
+                        <button type="button" class="tab-button" data-series-key="WeightForHeight" role="tab">Cân nặng / Chiều cao (WFH)</button>
+                        <button type="button" class="tab-button" data-series-key="WeightForLength" role="tab">Cân nặng / Chiều dài (&lt;24t)</button>
                         <button type="button" class="tab-button" data-series-key="BodyMassIndexForAge" role="tab">BMI / Tuổi (≥61t)</button>
                     </div>
+                    <button type="button" id="chart-zoom-toggle" class="button button-secondary button-sm" hidden>Xem toàn dải</button>
                 </div>
-                <div id="chart-reference-callout" class="reference-callout"></div>
+                <div id="chart-summary-line" class="chart-summary-line"></div>
                 <div id="chart-issues-banner" class="issue-badges" hidden></div>
                 <div class="chart-canvas-wrap">
                     <canvas id="who-growth-chart" aria-label="Biểu đồ tăng trưởng WHO"></canvas>
                 </div>
-                <p id="chart-transition-note" class="panel-note"></p>
             </section>
 
             <section id="growth-records-panel" class="panel" aria-labelledby="growth-records-title" hidden>
-                <h2 id="growth-records-title">Lịch sử đo tăng trưởng &amp; đánh giá Z-score</h2>
+                <div class="panel-header-bar panel-header-bar--card">
+                    <h2 id="growth-records-title">Lịch sử đo tăng trưởng &amp; đánh giá Z-score</h2>
+                    <button type="button" id="toggle-growth-form" class="button button-soft button-sm staff-toggle-btn" hidden>+ Thêm lần đo</button>
+                </div>
                 <form id="growth-form" class="fields form-grid editor-box" hidden>
                     <input type="hidden" id="growth-edit-id">
                     <div class="full-width editor-header">
@@ -155,8 +199,8 @@
                     </label>
                     <label>Phương pháp đo
                         <select id="growth-method" required>
-                            <option value="StandingHeight">Đo đứng (StandingHeight · chuẩn ≥ 24 tháng)</option>
-                            <option value="RecumbentLength">Đo nằm (RecumbentLength · chuẩn &lt; 24 tháng)</option>
+                            <option value="StandingHeight">Đo đứng (chuẩn ≥ 24 tháng)</option>
+                            <option value="RecumbentLength">Đo nằm (chuẩn &lt; 24 tháng)</option>
                         </select>
                     </label>
                     <div class="actions full-width">
@@ -174,9 +218,8 @@
                                 <th>Ngày đo</th>
                                 <th>Tuổi</th>
                                 <th>Cân nặng</th>
-                                <th>Chiều cao / PP đo</th>
+                                <th>Chiều cao</th>
                                 <th>BMI</th>
-                                <th>Nguồn WHO</th>
                                 <th>Đánh giá Z-score &amp; Ghi chú</th>
                                 <th class="staff-only-col" hidden>Thao tác</th>
                             </tr>
@@ -188,13 +231,16 @@
 
             <div id="clinical-grid" class="health-grid" hidden>
                 <section id="exam-panel" class="panel" aria-labelledby="exam-title">
-                    <h2 id="exam-title">Lịch sử khám sức khỏe</h2>
+                    <div class="panel-header-bar panel-header-bar--card">
+                        <h2 id="exam-title">Lịch sử khám sức khỏe</h2>
+                        <button type="button" id="toggle-exam-form" class="button button-soft button-sm staff-toggle-btn" hidden>+ Thêm</button>
+                    </div>
                     <form id="exam-form" class="fields form-grid editor-box" hidden>
                         <input type="hidden" id="exam-edit-id">
-                        <label>Ngày khám
+                        <label class="full-width">Ngày khám
                             <input id="exam-date" type="date" required>
                         </label>
-                        <label class="checkbox-label">
+                        <label class="checkbox-label full-width">
                             <input id="exam-flag-alert" type="checkbox"> Gắn cờ cảnh báo sức khỏe
                         </label>
                         <label class="full-width">Ghi chú kết quả khám
@@ -202,14 +248,17 @@
                         </label>
                         <div class="actions full-width">
                             <button class="button" type="submit" id="exam-submit-btn">Lưu lần khám</button>
-                            <button class="button button-secondary" type="button" id="exam-cancel-btn" hidden>Hủy sửa</button>
+                            <button class="button button-secondary" type="button" id="exam-cancel-btn">Đóng</button>
                         </div>
                     </form>
                     <ul id="exam-list" class="item-list"></ul>
                 </section>
 
                 <section id="allergy-panel" class="panel" aria-labelledby="allergy-title">
-                    <h2 id="allergy-title">Danh mục dị ứng &amp; lưu ý</h2>
+                    <div class="panel-header-bar panel-header-bar--card">
+                        <h2 id="allergy-title">Danh mục dị ứng &amp; lưu ý</h2>
+                        <button type="button" id="toggle-allergy-form" class="button button-soft button-sm staff-toggle-btn" hidden>+ Thêm</button>
+                    </div>
                     <form id="allergy-form" class="fields form-grid editor-box" hidden>
                         <input type="hidden" id="allergy-edit-id">
                         <label class="full-width">Tác nhân dị ứng
@@ -220,14 +269,17 @@
                         </label>
                         <div class="actions full-width">
                             <button class="button" type="submit" id="allergy-submit-btn">Lưu dị ứng</button>
-                            <button class="button button-secondary" type="button" id="allergy-cancel-btn" hidden>Hủy sửa</button>
+                            <button class="button button-secondary" type="button" id="allergy-cancel-btn">Đóng</button>
                         </div>
                     </form>
                     <ul id="allergy-list" class="item-list"></ul>
                 </section>
 
                 <section id="vaccination-panel" class="panel" aria-labelledby="vaccination-title">
-                    <h2 id="vaccination-title">Lịch sử tiêm chủng</h2>
+                    <div class="panel-header-bar panel-header-bar--card">
+                        <h2 id="vaccination-title">Lịch sử tiêm chủng</h2>
+                        <button type="button" id="toggle-vaccination-form" class="button button-soft button-sm staff-toggle-btn" hidden>+ Thêm</button>
+                    </div>
                     <form id="vaccination-form" class="fields form-grid editor-box" hidden>
                         <input type="hidden" id="vaccination-edit-id">
                         <label class="full-width">Tên vắc-xin
@@ -241,7 +293,7 @@
                         </label>
                         <div class="actions full-width">
                             <button class="button" type="submit" id="vaccination-submit-btn">Lưu mũi tiêm</button>
-                            <button class="button button-secondary" type="button" id="vaccination-cancel-btn" hidden>Hủy sửa</button>
+                            <button class="button button-secondary" type="button" id="vaccination-cancel-btn">Đóng</button>
                         </div>
                     </form>
                     <ul id="vaccination-list" class="item-list"></ul>
@@ -251,7 +303,7 @@
             <section id="alerts-queue-panel" class="panel" aria-labelledby="alerts-queue-title" hidden>
                 <h2 id="alerts-queue-title">Cảnh báo tăng trưởng chờ nhân viên y tế xác minh</h2>
                 <div class="queue-toolbar">
-                    <p class="panel-note">Các chỉ số bất thường theo chuẩn WHO và bản ghi thiếu/ngoài khoảng tham chiếu cần nhân viên y tế kiểm tra và ghi nhận kết quả xác minh (lưu audit trail).</p>
+                    <p class="panel-note">Các chỉ số bất thường theo chuẩn WHO và bản ghi thiếu/ngoài khoảng tham chiếu cần nhân viên y tế kiểm tra và ghi nhận kết quả xác minh (lưu lịch sử kiểm tra).</p>
                     <label class="checkbox-label">
                         <input id="alerts-include-verified" type="checkbox"> Hiển thị cả cảnh báo đã xác minh
                     </label>
@@ -268,8 +320,7 @@
                 <h2 id="notices-title">Thông báo sức khỏe gần đây</h2>
                 <ul id="notice-list" class="item-list"></ul>
             </section>
-        </div>
-    </main>
-</div>
+    </div>
+</main>
 </body>
 </html>

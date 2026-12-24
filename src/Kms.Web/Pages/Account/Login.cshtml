@@ -4,15 +4,37 @@
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Đăng nhập";
 }
-<h1>Đăng nhập</h1>
-<section>
-    <div asp-validation-summary="All"></div>
-    <form method="post">
-        <input type="hidden" asp-for="ReturnUrl">
-        <div class="grid">
-            <label>Tài khoản <input asp-for="Username" autocomplete="username" required maxlength="256"></label>
-            <label>Mật khẩu <input asp-for="Password" type="password" autocomplete="current-password" required maxlength="128"></label>
+<div class="auth-shell">
+    <a class="auth-back-link" href="/">← Về trang chủ</a>
+    <div class="auth-card">
+        <div class="auth-aside">
+            <span class="auth-badge">Cổng thông tin KMS</span>
+            <h2>Chào mừng trở lại!</h2>
+            <p>Đăng nhập để sử dụng điểm danh QR, sổ liên lạc hằng ngày, theo dõi sức khỏe chuẩn WHO, thực đơn và học phí.</p>
+            <div class="auth-aside-note">
+                <strong>Phân quyền tài khoản:</strong> Giáo viên &amp; nhân sự sử dụng tài khoản do Ban Giám Hiệu cấp; phụ huynh có thể tự đăng ký trực tuyến.
+            </div>
         </div>
-        <div class="actions"><button>Đăng nhập</button><a asp-page="Register">Tạo tài khoản phụ huynh</a></div>
-    </form>
-</section>
+        <div class="auth-main">
+            <h1>Đăng nhập</h1>
+            <p class="auth-subtitle">Nhập tên tài khoản và mật khẩu của bạn để tiếp tục.</p>
+            <div asp-validation-summary="All"></div>
+            <form method="post" class="auth-form">
+                <input type="hidden" asp-for="ReturnUrl">
+                <label>Tài khoản
+                    <input asp-for="Username" autocomplete="username" placeholder="Nhập tên đăng nhập..." autofocus required maxlength="256">
+                </label>
+                <label>Mật khẩu
+                    <span class="password-field">
+                        <input asp-for="Password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu..." required maxlength="128">
+                        <button type="button" class="password-toggle" data-toggle-password aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                    </span>
+                </label>
+                <button type="submit" class="auth-submit">Đăng nhập</button>
+            </form>
+            <div class="auth-footer">
+                Chưa có tài khoản phụ huynh? <a asp-page="Register">Tạo tài khoản ngay</a>
+            </div>
+        </div>
+    </div>
+</div>

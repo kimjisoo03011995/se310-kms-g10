@@ -1,16 +1,59 @@
 @page "/hoc-phi"
 @model Kms.Web.Pages.BillingModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Học phí";
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
 }
-<h1>Học phí</h1>
+<header class="school-page-head">
+    <div class="school-page-head-main">
+        <div class="school-page-meta">
+            <p>@SchoolNavigation.FormatFullDate(Model.Today)</p>
+            @if (!string.IsNullOrEmpty(roleLabel))
+            {
+                <span class="school-role-pill">@roleLabel</span>
+            }
+        </div>
+        <div class="school-title-row">
+            <svg class="kms-icon school-title-icon school-title-icon--billing" aria-hidden="true"><use href="/school/icons.svg#wallet"/></svg>
+            <h1>Học phí</h1>
+        </div>
+        <p class="school-page-desc">
+            @(Model.CanCollect
+                ? "Quản lý biểu phí, lập hóa đơn thu theo kỳ, xác nhận thanh toán và phát hành biên lai."
+                : "Tra cứu bảng kê học phí, biên lai và trạng thái thanh toán theo từng kỳ.")
+        </p>
+    </div>
+</header>
 <div asp-validation-summary="All"></div>
 @if (Model.CanCollect)
 {
-    <details class="hide-print">
-        <summary>Thêm biểu phí</summary>
-        <section>
+    <details class="hide-print school-card">
+        <summary>Biểu phí hiện hành &amp; thêm biểu phí (@Model.CurrentSchedules.Count khối)</summary>
+        @if (Model.CurrentSchedules.Count > 0)
+        {
+            <div class="table-wrap" style="margin:12px 0 16px;">
+                <table>
+                    <thead>
+                        <tr><th>Nhóm tuổi</th><th>Áp dụng từ</th><th>Học phí / tháng</th><th>Tiền ăn / ngày</th></tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var item in Model.CurrentSchedules)
+                    {
+                        <tr>
+                            <td><strong>@item.AgeGroupName</strong></td>
+                            <td>Tháng @item.EffectiveFromMonth.ToString("MM/yyyy")</td>
+                            <td>@item.TuitionAmount.ToString("N0") đ</td>
+                            <td>@item.DailyMealAmount.ToString("N0") đ</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <section style="margin-top:10px;padding:16px;background:#f8fbfc;">
+            <h2 style="font-size:15.5px;margin-bottom:10px;">Thêm biểu phí mới</h2>
             <form method="post" asp-page-handler="Schedule">
                 <input name="Period" value="@Model.MonthValue" type="hidden">
                 <div class="grid">
@@ -18,24 +61,26 @@
                         @foreach (var group in Model.Groups) { <option value="@group.Id">@group.Name</option> }
                     </select></label>
                     <label>Áp dụng từ tháng <input name="month" type="month" value="@Model.MonthValue" required></label>
-                    <label>Học phí (đồng) <input name="tuition" type="number" min="0" step="1" required></label>
-                    <label>Tiền ăn mỗi ngày (đồng) <input name="meal" type="number" min="0" step="1" required></label>
+                    <label>Học phí (đồng) <input name="tuition" type="number" min="0" step="1" placeholder="VD: 1000000" required></label>
+                    <label>Tiền ăn mỗi ngày (đồng) <input name="meal" type="number" min="0" step="1" placeholder="VD: 30000" required></label>
                 </div>
                 <div class="actions"><button>Lưu biểu phí</button></div>
             </form>
         </section>
     </details>
-    <section class="hide-print">
-        <h2>Lập hóa đơn</h2>
+    <section class="hide-print school-card">
+        <div class="school-card-head">
+            <h2>Lập hóa đơn</h2>
+        </div>
         <form method="post" asp-page-handler="Issue">
             <input name="Period" value="@Model.MonthValue" type="hidden">
-            <div class="grid">
+            <div class="billing-issue-grid">
                 <label>Trẻ <select name="studentId" required>
-                    @foreach (var student in Model.Students) { <option value="@student.Id">@student.FullName (@student.Code)</option> }
+                    @foreach (var student in Model.Students) { <option value="@student.Id">@student.FullName · @student.Code</option> }
                 </select></label>
                 <label>Tháng thu <input name="month" type="month" value="@Model.MonthValue" required></label>
-                <label>Số ngày ăn dự kiến <input name="plannedMeals" type="number" min="0" max="31" required></label>
-                <label>Phụ phí (đồng) <input name="surcharge" type="number" min="0" step="1" value="0"></label>
+                <label>Số ngày ăn dự kiến <input name="plannedMeals" type="number" min="0" max="31" placeholder="VD: 22" required></label>
+                <label>Phụ phí (đồng) <input name="surcharge" type="number" min="0" step="1" value="0" placeholder="0"></label>
             </div>
             <div class="actions"><button>Lập hóa đơn</button></div>
         </form>
@@ -90,13 +135,32 @@
         }
     </section>
 }
-<section class="hide-print">
-    <h2>Bảng kê hóa đơn</h2>
-    <form method="get" class="actions">
-        <label>Chọn kỳ <input name="Period" type="month" value="@Model.MonthValue" required></label>
-        <button>Xem bảng kê</button>
-    </form>
-    @if (Model.Statements.Count == 0) { <p class="muted">Chưa có hóa đơn trong kỳ.</p> }
+<section class="hide-print school-card school-card--primary">
+    <div class="school-card-head">
+        <h2>Bảng kê hóa đơn</h2>
+        <div class="billing-period-bar">
+            <span class="billing-period-pill">@Model.MonthDisplayLabel</span>
+            <a class="btn-pill-link" asp-route-Period="@Model.PrevMonthValue">‹ Tháng trước</a>
+            <form method="get">
+                <input name="Period" type="month" value="@Model.MonthValue" aria-label="Chọn kỳ học phí" onchange="this.form.submit()" required>
+                <noscript><button class="btn-sm">Xem</button></noscript>
+            </form>
+            <a class="btn-pill-link" asp-route-Period="@Model.NextMonthValue">Tháng sau ›</a>
+        </div>
+    </div>
+    @if (Model.Statements.Count == 0)
+    {
+        <div class="school-empty-box">
+            <svg class="kms-icon school-empty-icon" aria-hidden="true"><use href="/school/icons.svg#wallet"/></svg>
+            <strong>Chưa có hóa đơn trong @Model.MonthDisplayLabel.ToLowerInvariant()</strong>
+            <p>
+                @(Model.CanCollect
+                    ? "Chưa có hóa đơn nào được phát hành trong kỳ này. Bạn có thể lập hóa đơn mới ở phía trên hoặc chuyển sang kỳ trước."
+                    : "Danh sách chỉ hiển thị hóa đơn thuộc phạm vi tài khoản của bạn. Hãy thử chuyển sang kỳ trước hoặc liên hệ kế toán nếu cần tra cứu.")
+            </p>
+            <a class="school-empty-action" asp-route-Period="@Model.PrevMonthValue">‹ Xem kỳ trước</a>
+        </div>
+    }
     else
     {
         <div class="table-wrap">
