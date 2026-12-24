@@ -34,6 +34,7 @@ public sealed class AssistantSessionStore(TimeProvider clock, AssistantOptions o
     private readonly object stateLock = new();
     private readonly Dictionary<long, SessionState> activeSessions = [];
     private readonly Dictionary<long, RefCountedLock> userLocks = [];
+    private int reservedSlots;
 
     public int ActiveSessionCount
     {
@@ -72,19 +73,19 @@ public sealed class AssistantSessionStore(TimeProvider clock, AssistantOptions o
     {
         var userLock = RentLock(userId);
         var entered = false;
+        var reserved = false;
         try
         {
             await userLock.Gate.WaitAsync(ct);
             entered = true;
 
-            SessionState? existing;
             var now = clock.GetUtcNow();
             var wasReset = false;
 
             lock (stateLock)
             {
                 EvictExpiredLocked(now, skipUserId: userId);
-                if (activeSessions.TryGetValue(userId, out existing))
+                if (activeSessions.TryGetValue(userId, out var existing))
                 {
                     if (now - existing.LastUsedUtc <= options.SessionTtl)
                     {
@@ -95,6 +96,19 @@ public sealed class AssistantSessionStore(TimeProvider clock, AssistantOptions o
                     activeSessions.Remove(userId);
                     wasReset = true;
                 }
+
+                while (activeSessions.Count + reservedSlots >= options.MaxActiveSessions)
+                {
+                    if (!EvictOldestIdleLocked(skipUserId: userId))
+                    {
+                        throw new AssistantFailure(
+                            StatusCodes.Status503ServiceUnavailable,
+                            "Trợ lý đang xử lý nhiều phiên đồng thời. Vui lòng thử lại sau ít giây hoặc xem các trang hướng dẫn KMS.");
+                    }
+                }
+
+                reservedSlots++;
+                reserved = true;
             }
 
             var created = await factory(ct);
@@ -102,8 +116,8 @@ public sealed class AssistantSessionStore(TimeProvider clock, AssistantOptions o
 
             lock (stateLock)
             {
-                EvictExpiredLocked(now, skipUserId: userId);
-                while (activeSessions.Count >= options.MaxActiveSessions && EvictOldestIdleLocked(skipUserId: userId)) { }
+                reservedSlots--;
+                reserved = false;
                 activeSessions[userId] = createdState;
             }
 
@@ -111,6 +125,12 @@ public sealed class AssistantSessionStore(TimeProvider clock, AssistantOptions o
         }
         catch
         {
+            if (reserved)
+            {
+                lock (stateLock)
+                    reservedSlots--;
+            }
+
             ReturnLock(userId, userLock, entered);
             throw;
         }

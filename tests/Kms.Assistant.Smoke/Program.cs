@@ -169,7 +169,41 @@ await boundedService.AskAsync(12, "Gửi đơn nghỉ trước mấy giờ để
 Assert(boundedStore.ActiveSessionCount == 2 && boundedStore.ActiveLockCount == 0,
     "Active session count must stay capped at MaxActiveSessions = 2.");
 
-// 9. Provider error body must NOT be logged; outage and timeout fallbacks keep KMS healthy
+// 9. When all MaxActiveSessions (= 2) are simultaneously busy/leased, a 3rd user gets controlled 503 and count NEVER exceeds 2
+var holdGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var enteredCount = 0;
+var bothInFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+fakeModel.BeforeResponseHook = async ct =>
+{
+    if (Interlocked.Increment(ref enteredCount) == 2)
+        bothInFlight.TrySetResult();
+    await holdGate.Task.WaitAsync(ct);
+};
+var busyStore = new AssistantSessionStore(boundedClock, boundedOptions);
+var busyService = new AssistantService(boundedOptions, busyStore, tools, client, serviceLogs);
+var inFlight20 = busyService.AskAsync(20, "Tôi cần nhờ người khác đón bé", default);
+var inFlight21 = busyService.AskAsync(21, "Các bước gửi yêu cầu xem camera là gì?", default);
+await bothInFlight.Task.WaitAsync(TimeSpan.FromSeconds(5));
+Assert(busyStore.ActiveSessionCount == 2, "Exactly 2 sessions must be active while both leases are held.");
+
+await ExpectFailure(503, () => busyService.AskAsync(22, "Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?", default),
+    "3rd concurrent user must receive 503 when all MaxActiveSessions slots are busy.");
+Assert(busyStore.ActiveSessionCount == 2, "Session count must NOT exceed MaxActiveSessions while leases are held.");
+
+fakeModel.BeforeResponseHook = null;
+holdGate.TrySetResult();
+var busyReplies = await Task.WhenAll(inFlight20, inFlight21);
+Assert(busyReplies.All(r => !r.IsFallback), "In-flight requests must finish cleanly without losing their sessions.");
+Assert(busyStore.ActiveSessionCount == 2 && busyStore.ActiveLockCount == 0,
+    "After all busy leases are released, active session count must remain 2 and locks must be 0.");
+
+// Once sessions 20 & 21 are idle, user 22 can acquire a slot (evicting oldest idle) while staying capped at 2
+boundedClock.Advance(TimeSpan.FromMinutes(1));
+var u22AfterIdle = await busyService.AskAsync(22, "Gửi đơn nghỉ trước mấy giờ để được hoàn tiền ăn?", default);
+Assert(!u22AfterIdle.IsFallback && busyStore.ActiveSessionCount == 2 && busyStore.ActiveLockCount == 0,
+    "After busy leases finish, user 22 should succeed while keeping active sessions capped at 2.");
+
+// 10. Provider error body must NOT be logged; outage and timeout fallbacks keep KMS healthy
 const string providerSecretBody = "SENSITIVE-PROVIDER-BODY-999";
 fakeModel.ExceptionToThrow = new ClientResultException($"Upstream rejected: {providerSecretBody}");
 var providerFailureFallback = await service.AskAsync(202, "Tôi muốn hỏi quy trình đón hộ", default);
@@ -243,6 +277,7 @@ sealed class FakePolicyChatClient : IChatClient
     public Exception? ExceptionToThrow { get; set; }
     public TimeSpan? DelayOnNextCall { get; set; }
     public int DelayMsForEveryCall { get; set; }
+    public Func<CancellationToken, Task>? BeforeResponseHook { get; set; }
     public List<string> LastUserHistory { get; private set; } = [];
     public ConcurrentQueue<string> AllOutboundUserPrompts { get; } = new();
 
@@ -252,6 +287,9 @@ sealed class FakePolicyChatClient : IChatClient
         CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref callCount);
+
+        if (BeforeResponseHook is { } hook)
+            await hook(cancellationToken);
 
         if (DelayMsForEveryCall > 0)
             await Task.Delay(DelayMsForEveryCall, cancellationToken);
