@@ -43,7 +43,7 @@ public static class SchoolNavigation
 
         var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "/tro-ly" };
         if (isManagement)
-            allowed.UnionWith(["/tuyen-sinh", "/suc-khoe", "/thuc-don", "/camera", "/bao-cao"]);
+            allowed.UnionWith(["/tuyen-sinh", "/attend", "/so-lien-lac", "/suc-khoe", "/thuc-don", "/camera", "/bao-cao"]);
         if (isTeacher || isCaregiver)
             allowed.UnionWith(["/attend", "/so-lien-lac", "/suc-khoe", "/thuc-don", "/camera"]);
         if (isGuardian)
