@@ -24,3 +24,19 @@ async function checkNotices() {
 }
 
 setInterval(checkNotices, 8000);
+
+const subnavLinks = Array.from(document.querySelectorAll('.school-subnav a'));
+if (subnavLinks.length > 0) {
+    const syncSubnav = (activeHash) => {
+        const matched = subnavLinks.find(a => a.hash === activeHash) || subnavLinks[0];
+        for (const a of subnavLinks) {
+            if (a === matched) a.setAttribute('aria-current', 'location');
+            else a.removeAttribute('aria-current');
+        }
+    };
+    window.addEventListener('hashchange', () => syncSubnav(location.hash));
+    for (const link of subnavLinks) {
+        link.addEventListener('click', () => syncSubnav(link.hash));
+    }
+    syncSubnav(location.hash);
+}

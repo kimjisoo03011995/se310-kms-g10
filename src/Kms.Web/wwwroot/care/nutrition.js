@@ -4,14 +4,28 @@
     const state = {
         overview: null,
         activeTab: "menus",
+        filteredMenus: [],
         selectedMenuId: null,
         menuDetail: null,
+        hideEmptyDays: true,
         ingredients: [],
         selectedIngredientHistoryId: null,
         targetsOverview: null
     };
 
     const $ = (id) => document.getElementById(id);
+
+    const slotOrder = { Breakfast: 1, Lunch: 2, AfternoonSnack: 3 };
+
+    const fullLocalDate = new Intl.DateTimeFormat("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh", dateStyle: "full"
+    });
+
+    function fmtFullDate(isoDate) {
+        if (!isoDate) return "—";
+        const text = fullLocalDate.format(new Date(`${isoDate}T12:00:00Z`));
+        return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+    }
 
     function escapeHtml(text) {
         const div = document.createElement("div");
@@ -26,9 +40,20 @@
         return `${parts[2]}/${parts[1]}/${parts[0]}`;
     }
 
+    function fmtShortDay(isoDate) {
+        if (!isoDate) return "";
+        const parts = String(isoDate).split("-");
+        if (parts.length !== 3) return isoDate;
+        return `${parts[2]}/${parts[1]}`;
+    }
+
     function fmtDateTime(iso) {
         if (!iso) return "—";
-        return new Date(iso).toLocaleString("vi-VN", { hour12: false });
+        const normalized = /(?:Z|[+-]\d{2}:\d{2})$/.test(String(iso)) ? iso : `${iso}Z`;
+        const d = new Date(normalized);
+        const day = d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+        const time = d.toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false });
+        return `${day} · ${time}`;
     }
 
     function fmtNum(val, decimals = 1) {
@@ -99,37 +124,50 @@
 
     function renderRoleHeader(overview) {
         const roles = overview.roles;
-        const labels = [];
-        if (roles.isHealthStaff) labels.push("Nhân viên Y tế / Dinh dưỡng");
-        if (roles.isManagement) labels.push("Ban Giám Hiệu");
-        if (roles.isAssignedTeacher) labels.push("Giáo viên phụ trách lớp");
-        if (roles.isGuardian) labels.push("Phụ huynh");
-        const roleText = labels.length > 0 ? labels.join(" · ") : "Tài khoản nội bộ";
-
         const roleLabel = $("role-label");
-        roleLabel.textContent = `Vai trò: ${roleText}`;
+        const serverRole = roleLabel?.dataset.serverRole?.trim();
+        const labels = [];
+        if (roles.isHealthStaff) labels.push("Y tế & dinh dưỡng");
+        if (roles.isManagement) labels.push("Ban giám hiệu");
+        if (roles.isAssignedTeacher) labels.push(serverRole || "Giáo viên");
+        if (roles.isGuardian) labels.push("Phụ huynh");
+        const roleText = serverRole || (labels.length > 0 ? labels.join(" · ") : "Tài khoản");
+
+        roleLabel.textContent = roleText;
         roleLabel.hidden = false;
 
-        $("workspace-date").textContent = `Hôm nay ${fmtDate(overview.today)}`;
+        $("workspace-date").textContent = fmtFullDate(overview.today);
 
-        if (roles.canManageHealthRecords) {
+        const editable = roles.canManageHealthRecords;
+        const titleEl = $("workspace-title");
+        if (titleEl) {
+            titleEl.textContent = editable
+                ? "Dinh dưỡng, Thực đơn & Kho nguyên liệu"
+                : "Dinh dưỡng & Thực đơn tuần";
+        }
+
+        if (editable) {
             $("workspace-description").textContent =
                 "Quản lý thực đơn tuần theo khối, đối chiếu định mức Kcal & P:L:G, kho nguyên liệu và cảnh báo dị ứng toàn trường.";
         } else if (roles.isAssignedTeacher) {
             $("workspace-description").textContent =
-                "Chế độ xem thực đơn đã công bố theo khối của lớp phụ trách và cảnh báo dị ứng học sinh trong lớp.";
+                "Theo dõi thực đơn tuần đã công bố và cảnh báo dị ứng cho học sinh lớp bạn phụ trách.";
         } else if (roles.isGuardian) {
             $("workspace-description").textContent =
                 "Xem thực đơn tuần đã công bố của khối con bạn và cảnh báo nguyên liệu dị ứng riêng của con.";
         }
 
-        const editable = roles.canManageHealthRecords;
+        const tabsBar = $("workspace-tabs");
+        if (tabsBar) tabsBar.hidden = !editable;
         $("tab-btn-ingredients").hidden = !editable;
         $("tab-btn-targets").hidden = !editable;
         if ($("nav-tab-ingredients")) $("nav-tab-ingredients").hidden = !editable;
         if ($("nav-tab-targets")) $("nav-tab-targets").hidden = !editable;
-        $("create-menu-form").hidden = !editable;
-        $("portion-form").hidden = !editable;
+        const createDisc = $("create-menu-disclosure");
+        if (createDisc) createDisc.hidden = !editable;
+        const togglePortionBtn = $("toggle-portion-form");
+        if (togglePortionBtn) togglePortionBtn.hidden = !editable;
+        $("portion-form").hidden = true;
         $("menu-demand-panel").hidden = !editable;
 
         if (!$("new-menu-week").value && overview.currentMonday) {
@@ -141,12 +179,27 @@
     }
 
     function populateAgeGroupSelects(ageGroups) {
+        const filterWrap = $("menu-age-group-filter-wrap");
+        const singlePill = $("single-age-group-pill");
+        const hasMultipleGroups = ageGroups.length > 1;
+        if (filterWrap) filterWrap.hidden = !hasMultipleGroups;
+        if (singlePill) {
+            if (ageGroups.length === 1) {
+                singlePill.textContent = `Khối: ${ageGroups[0].name}`;
+                singlePill.hidden = false;
+            } else {
+                singlePill.hidden = true;
+            }
+        }
+
         const filterSel = $("menu-age-group-filter");
         const prevFilter = filterSel.value;
         filterSel.innerHTML = `<option value="">Tất cả khối trong phạm vi</option>` +
             ageGroups.map((g) => `<option value="${g.id}">${escapeHtml(g.name)} (${g.minimumCompletedMonths}–${g.maximumCompletedMonths}t)</option>`).join("");
-        if (prevFilter && ageGroups.some((g) => String(g.id) === prevFilter)) {
+        if (hasMultipleGroups && prevFilter && ageGroups.some((g) => String(g.id) === prevFilter)) {
             filterSel.value = prevFilter;
+        } else {
+            filterSel.value = "";
         }
 
         const opts = ageGroups.map((g) => `<option value="${g.id}">${escapeHtml(g.name)} (${escapeHtml(g.code)})</option>`).join("");
@@ -160,19 +213,37 @@
         if (prevTarget) targetGroup.value = prevTarget;
     }
 
+    function updateMenuPager() {
+        const pager = $("menu-pager");
+        if (!pager) return;
+        const list = state.filteredMenus;
+        const idx = list.findIndex((m) => m.id === state.selectedMenuId);
+        const show = list.length > 1 && idx >= 0;
+        pager.hidden = !show;
+        if (!show) return;
+        $("menu-pager-index").textContent = `${idx + 1} / ${list.length}`;
+        $("menu-prev").disabled = idx <= 0;
+        $("menu-next").disabled = idx >= list.length - 1;
+    }
+
     function renderMenuSelector() {
         const overview = state.overview;
         if (!overview) return;
 
         const filterGroupId = Number($("menu-age-group-filter").value || 0);
         const menus = (overview.menus || []).filter((m) => !filterGroupId || m.ageGroupId === filterGroupId);
+        state.filteredMenus = menus;
 
         const select = $("menu-select");
+        const selectorFields = $("menu-selector-fields");
+        const hasAnyOverviewMenus = (overview.menus || []).length > 0;
+        if (selectorFields) selectorFields.hidden = !hasAnyOverviewMenus;
         if (!menus.length) {
             select.innerHTML = "";
             state.selectedMenuId = null;
             $("no-menus-note").hidden = false;
             $("menu-detail-workspace").hidden = true;
+            updateMenuPager();
             return;
         }
 
@@ -181,11 +252,14 @@
             state.selectedMenuId = menus[0].id;
         }
 
+        const showGroupInOption = (overview.ageGroups || []).length > 1;
         select.innerHTML = menus.map((m) => {
             const status = m.isPublished ? "Đã công bố" : "Nháp";
-            return `<option value="${m.id}">${escapeHtml(m.ageGroupName)} · Tuần ${fmtDate(m.weekStartsOn)}–${fmtDate(m.weekEndsOn)} [${status}] (${m.portionCount} món)</option>`;
+            const groupPrefix = showGroupInOption ? `${m.ageGroupName} · ` : "";
+            return `<option value="${m.id}">${escapeHtml(groupPrefix)}Tuần ${fmtDate(m.weekStartsOn)} – ${fmtDate(m.weekEndsOn)} · ${status} (${m.portionCount} món)</option>`;
         }).join("");
         select.value = String(state.selectedMenuId);
+        updateMenuPager();
     }
 
     async function loadSelectedMenu() {
@@ -199,104 +273,24 @@
         $("menu-detail-workspace").hidden = false;
     }
 
-    function renderMenuDetail(detail) {
-        const editable = canManage();
+    function slotBadgeClass(slot) {
+        if (slot === "Lunch") return "badge-meal-lunch";
+        if (slot === "AfternoonSnack") return "badge-meal-snack";
+        return "badge-who";
+    }
 
-        $("menu-title").textContent = `Thực đơn ${detail.ageGroupName} · Tuần ${fmtDate(detail.weekStartsOn)} – ${fmtDate(detail.weekEndsOn)}`;
-        $("menu-meta").textContent =
-            `Người lập: ${detail.createdByName} · Số ngày đã lên món: ${detail.daysWithPortionsCount}/7` +
-            (detail.isPublished ? ` · Công bố lúc ${fmtDateTime(detail.publishedAtUtc)}` : " · Chưa công bố (chỉ NV y tế/BGH xem được)");
-
-        const statusBadge = $("menu-status-badge");
-        statusBadge.textContent = detail.isPublished ? "Đã công bố" : "Bản nháp";
-        statusBadge.className = `badge ${detail.isPublished ? "badge-normal" : "badge-warn"}`;
-
-        $("menu-publish-btn").hidden = !(editable && !detail.isPublished);
-        $("menu-unpublish-btn").hidden = !(editable && detail.isPublished);
-
-        // 1. Allergy warning panel (server-filtered by role) + unverified allergen status
-        const allergyEl = $("menu-allergy-panel");
-        const warnings = detail.allergyWarnings || [];
-        const unverified = detail.unverifiedAllergenIngredients || [];
-        const needsReview = detail.allergenCheckStatus === "NeedsReview" || unverified.length > 0;
-        allergyEl.dataset.hasWarning = String(warnings.length > 0);
-        allergyEl.dataset.needsReview = String(needsReview);
-
-        let allergyHtml = "";
-        if (!warnings.length && !needsReview) {
-            allergyHtml = `<strong>✓ Đã đối chiếu đầy đủ dị nguyên · Không phát hiện cảnh báo dị ứng</strong> đối với các học sinh thuộc phạm vi theo dõi của bạn trong thực đơn tuần này.`;
-        } else if (!warnings.length && needsReview) {
-            allergyHtml = `<strong>⚠ Cần kiểm tra thông tin dị nguyên</strong> — Hiện chưa phát hiện trùng khớp dị ứng theo tên, nhưng thực đơn còn nguyên liệu chưa khai báo thông tin dị nguyên.`;
-        } else {
-            const scopeHint = editable
-                ? "toàn khối"
-                : state.overview?.roles?.isAssignedTeacher
-                    ? "lớp bạn đang phụ trách"
-                    : "con của bạn";
-            allergyHtml = `
-                <div><strong>⚠ Cảnh báo dị ứng trong thực đơn (${warnings.length} cảnh báo thuộc phạm vi ${scopeHint}):</strong></div>
-                <ul class="allergy-warning-list">
-                    ${warnings.map((w) => `
-                        <li>
-                            <strong>${escapeHtml(w.studentName)} (${escapeHtml(w.studentCode)} · ${escapeHtml(w.classroomName)})</strong>
-                            — Dị ứng: <span class="badge badge-danger">${escapeHtml(w.allergen)}</span>
-                            ${w.instructions ? `<div class="row-detail">Lưu ý: ${escapeHtml(w.instructions)}</div>` : ""}
-                            <div class="row-detail">Trùng trong món: ${w.matchedItems.map((m) =>
-                                `${fmtDate(m.servesOn)} (${escapeHtml(m.slotLabel)}) · <strong>${escapeHtml(m.dishName)}</strong> [${escapeHtml(m.ingredientName)} ${fmtNum(m.gramsPerChild)}g · <em>${escapeHtml(m.matchSourceLabel || "Đối chiếu dị nguyên")}</em>]`
-                            ).join("; ")}</div>
-                        </li>`).join("")}
-                </ul>`;
-        }
-
-        if (needsReview && unverified.length > 0) {
-            allergyHtml += `
-                <div class="allergen-review-box">
-                    <div><strong>⚠ Cần kiểm tra (${unverified.length} nguyên liệu thiếu thông tin dị nguyên):</strong> ${escapeHtml(detail.allergenCheckSummary || "")}</div>
-                    <ul class="allergy-warning-list">
-                        ${unverified.map((u) => `
-                            <li>
-                                <strong>${escapeHtml(u.ingredientName)}</strong>
-                                ${u.usedInDishes?.length ? `<span class="row-detail"> — dùng trong: ${escapeHtml(u.usedInDishes.join(", "))}</span>` : ""}
-                            </li>`).join("")}
-                    </ul>
-                </div>`;
-        }
-        allergyEl.innerHTML = allergyHtml;
-
-        // 2. Weekly average vs NutritionTarget cards
-        const target = detail.activeTarget;
-        const avg = detail.weeklyAverageTotals;
-        const cmp = detail.weeklyAverageComparison;
-
-        $("menu-target-note").textContent = target
-            ? `Định mức khối ${detail.ageGroupName} (áp dụng từ ${fmtDate(target.effectiveFrom)}): ${target.minEnergyKcal}–${target.maxEnergyKcal} kcal/ngày · P ${target.minProteinPercent}–${target.maxProteinPercent}% · L ${target.minFatPercent}–${target.maxFatPercent}% · G ${target.minCarbohydratePercent}–${target.maxCarbohydratePercent}%. ${cmp.note || ""}`
-            : (cmp.note || "Chưa cấu hình định mức dinh dưỡng hiệu lực cho khối tuổi này.");
-
-        const makeCard = (label, valueText, subText, evalObj, unit) => {
-            const st = evalObj?.status || "NoTarget";
-            const rangeText = evalObj
-                ? `Định mức: ${fmtNum(evalObj.minValue)} – ${fmtNum(evalObj.maxValue)} ${unit}`
-                : "Chưa cấu hình định mức";
-            return `
-                <div class="metric-card" data-status="${escapeHtml(st)}">
-                    <span class="metric-label">${label}</span>
-                    <span class="metric-value">${valueText}</span>
-                    ${subText ? `<span class="metric-target">${subText}</span>` : ""}
-                    <span class="metric-target">${rangeText}</span>
-                    <div><span class="badge ${statusBadgeClass(st)}">${statusShortLabel(st)}</span></div>
-                </div>`;
-        };
-
-        $("menu-avg-cards").innerHTML = [
-            makeCard("Năng lượng TB / ngày", `${fmtNum(avg.kcal)} kcal`, `Tính trên ${detail.daysWithPortionsCount} ngày có món`, cmp.energyKcal, "kcal"),
-            makeCard("Đạm · Protein", `${fmtNum(avg.proteinPercent)}%`, `${fmtNum(avg.proteinGrams)} g / ngày`, cmp.proteinPercent, "%"),
-            makeCard("Béo · Lipid", `${fmtNum(avg.fatPercent)}%`, `${fmtNum(avg.fatGrams)} g / ngày`, cmp.fatPercent, "%"),
-            makeCard("Bột đường · Glucid", `${fmtNum(avg.carbohydratePercent)}%`, `${fmtNum(avg.carbohydrateGrams)} g / ngày`, cmp.carbohydratePercent, "%")
-        ].join("");
-
-        // 3. Daily breakdown table with clear highlighting for BelowMin / AboveMax
+    function renderDailyNutritionTable(detail) {
         const tbody = $("daily-nutrition-body");
-        tbody.innerHTML = detail.days.map((d) => {
+        const days = state.hideEmptyDays
+            ? detail.days.filter((d) => d.portions.length > 0)
+            : detail.days;
+
+        if (!days.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="empty-row">Chưa có ngày nào được lên món trong tuần này.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = days.map((d) => {
             const hasPortions = d.portions.length > 0;
             const dc = d.targetComparison;
             const renderCell = (mainText, evalObj, unit) => {
@@ -307,7 +301,7 @@
                     ? `<span class="badge ${statusBadgeClass(st)}">${statusShortLabel(st)}</span>`
                     : "";
                 const range = evalObj ? `<span class="cell-sub">Định mức: ${fmtNum(evalObj.minValue)}–${fmtNum(evalObj.maxValue)} ${unit}</span>` : "";
-                return `<td class="${cls}">${mainText} ${badge}${range}</td>`;
+                return `<td class="${cls}"><div class="cell-top"><span>${mainText}</span>${badge}</div>${range}</td>`;
             };
 
             const overallBadge = !hasPortions
@@ -319,15 +313,144 @@
                         : `<span class="badge badge-danger">Ngoài ngưỡng (${dc.outOfRangeCount}/4)</span>`;
 
             return `<tr>
-                <td><strong>${escapeHtml(d.dayOfWeekLabel)}</strong><span class="cell-sub">${fmtDate(d.date)}</span></td>
-                <td>${d.portions.length}</td>
+                <td class="col-nowrap"><strong>${escapeHtml(d.dayOfWeekLabel)}</strong><span class="cell-sub">${fmtDate(d.date)}</span></td>
+                <td class="col-nowrap">${d.portions.length}</td>
                 ${renderCell(`${fmtNum(d.totals.kcal)} kcal`, dc.energyKcal, "kcal")}
                 ${renderCell(`${fmtNum(d.totals.proteinGrams)}g (${fmtNum(d.totals.proteinPercent)}%)`, dc.proteinPercent, "%")}
                 ${renderCell(`${fmtNum(d.totals.fatGrams)}g (${fmtNum(d.totals.fatPercent)}%)`, dc.fatPercent, "%")}
                 ${renderCell(`${fmtNum(d.totals.carbohydrateGrams)}g (${fmtNum(d.totals.carbohydratePercent)}%)`, dc.carbohydratePercent, "%")}
-                <td>${overallBadge}</td>
+                <td class="col-nowrap">${overallBadge}</td>
             </tr>`;
         }).join("");
+    }
+
+    function renderMenuDetail(detail) {
+        const editable = canManage();
+
+        $("menu-title").textContent = `Thực đơn ${detail.ageGroupName} · Tuần ${fmtDate(detail.weekStartsOn)} – ${fmtDate(detail.weekEndsOn)}`;
+        $("menu-meta").textContent =
+            `Người lập: ${detail.createdByName} · ${detail.daysWithPortionsCount}/7 ngày đã lên món` +
+            (detail.isPublished ? ` · Công bố ${fmtDateTime(detail.publishedAtUtc)}` : " · Bản nháp (chưa công bố)");
+
+        const statusBadge = $("menu-status-badge");
+        statusBadge.textContent = detail.isPublished ? "Đã công bố" : "Bản nháp";
+        statusBadge.className = `badge ${detail.isPublished ? "badge-normal" : "badge-warn"}`;
+
+        $("menu-publish-btn").hidden = !(editable && !detail.isPublished);
+        $("menu-unpublish-btn").hidden = !(editable && detail.isPublished);
+
+        // 1. Allergy warning panel (concise, actionable) + collapsible unverified allergen review
+        const allergyEl = $("menu-allergy-panel");
+        const warnings = detail.allergyWarnings || [];
+        const unverified = detail.unverifiedAllergenIngredients || [];
+        const needsReview = detail.allergenCheckStatus === "NeedsReview" || unverified.length > 0;
+        allergyEl.dataset.hasWarning = String(warnings.length > 0);
+        allergyEl.dataset.needsReview = String(needsReview);
+
+        // Build per-dish allergy lookup so matching dishes show an inline badge directly on the menu
+        const dishAllergyMap = new Map();
+        for (const w of warnings) {
+            for (const m of (w.matchedItems || [])) {
+                const key = `${m.servesOn}|${m.dishName}`;
+                if (!dishAllergyMap.has(key)) dishAllergyMap.set(key, []);
+                dishAllergyMap.get(key).push({
+                    studentName: w.studentName,
+                    allergen: w.allergen,
+                    ingredientName: m.ingredientName
+                });
+            }
+        }
+
+        let allergyHtml = "";
+        if (!warnings.length && !needsReview) {
+            allergyHtml = `<strong>✓ Không phát hiện cảnh báo dị ứng</strong> đối với học sinh thuộc phạm vi theo dõi của bạn trong tuần này.`;
+        } else if (!warnings.length && needsReview) {
+            allergyHtml = `<strong>✓ Chưa phát hiện món trùng dị ứng đã khai báo</strong> trong phạm vi theo dõi của bạn.`;
+        } else {
+            const scopeHint = editable
+                ? "toàn khối"
+                : state.overview?.roles?.isAssignedTeacher
+                    ? "lớp bạn phụ trách"
+                    : "con của bạn";
+            allergyHtml = `
+                <div class="allergy-panel-head">
+                    <strong>⚠ Cảnh báo dị ứng trong thực đơn (${warnings.length} cảnh báo · ${scopeHint})</strong>
+                    <a class="allergy-jump-link" href="#portions-panel">Xem món trùng ↓</a>
+                </div>
+                <div class="allergy-warning-cards">
+                    ${warnings.map((w) => `
+                        <div class="allergy-warning-card">
+                            <div class="allergy-warning-head">
+                                <strong>${escapeHtml(w.studentName)} · ${escapeHtml(w.classroomName)}</strong>
+                                <span class="badge badge-danger">Dị ứng: ${escapeHtml(w.allergen)}</span>
+                            </div>
+                            <div class="allergy-warning-dishes">
+                                <strong>Món cần tránh:</strong> ${w.matchedItems.map((m) =>
+                                    `${fmtShortDay(m.servesOn)} (${escapeHtml(m.slotLabel)}) — ${escapeHtml(m.dishName)}`
+                                ).join("; ")}
+                            </div>
+                            ${w.instructions ? `<div class="allergy-warning-note">Lưu ý: ${escapeHtml(w.instructions)}</div>` : ""}
+                        </div>`).join("")}
+                </div>`;
+        }
+
+        if (needsReview && unverified.length > 0) {
+            const summaryTitle = editable
+                ? `⚠ Cần bổ sung khai báo dị nguyên cho ${unverified.length} nguyên liệu trong kho`
+                : `⚠ Có ${unverified.length} nguyên liệu đang chờ bộ phận dinh dưỡng bổ sung thông tin dị nguyên`;
+            allergyHtml += `
+                <details class="allergen-review-details">
+                    <summary>
+                        <span>${summaryTitle}</span>
+                        <span class="allergen-review-toggle">Xem danh sách (${unverified.length}) ▾</span>
+                    </summary>
+                    <div class="allergen-review-body">
+                        <ul class="allergen-review-list">
+                            ${unverified.map((u) => `
+                                <li>
+                                    <strong>${escapeHtml(u.ingredientName)}</strong>${u.usedInDishes?.length ? ` <span class="row-detail">(${escapeHtml(u.usedInDishes.join(", "))})</span>` : ""}
+                                </li>`).join("")}
+                        </ul>
+                    </div>
+                </details>`;
+        }
+        allergyEl.innerHTML = allergyHtml;
+
+        // 2. Weekly average vs NutritionTarget cards (status pill at top-right)
+        const target = detail.activeTarget;
+        const avg = detail.weeklyAverageTotals;
+        const cmp = detail.weeklyAverageComparison;
+
+        $("menu-target-note").textContent = target
+            ? `Định mức khối ${detail.ageGroupName} (từ ${fmtDate(target.effectiveFrom)}): ${target.minEnergyKcal}–${target.maxEnergyKcal} kcal/ngày · P ${target.minProteinPercent}–${target.maxProteinPercent}% · L ${target.minFatPercent}–${target.maxFatPercent}% · G ${target.minCarbohydratePercent}–${target.maxCarbohydratePercent}%.`
+            : (cmp.note || "Chưa cấu hình định mức dinh dưỡng hiệu lực cho khối tuổi này.");
+
+        const makeCard = (label, valueText, subText, evalObj, unit) => {
+            const st = evalObj?.status || "NoTarget";
+            const rangeText = evalObj
+                ? `Định mức: ${fmtNum(evalObj.minValue)} – ${fmtNum(evalObj.maxValue)} ${unit}`
+                : "Chưa cấu hình định mức";
+            return `
+                <div class="metric-card" data-status="${escapeHtml(st)}">
+                    <div class="metric-card-head">
+                        <span class="metric-label">${label}</span>
+                        <span class="badge ${statusBadgeClass(st)}">${statusShortLabel(st)}</span>
+                    </div>
+                    <span class="metric-value">${valueText}</span>
+                    ${subText ? `<span class="metric-sub">${subText}</span>` : ""}
+                    <span class="metric-target">${rangeText}</span>
+                </div>`;
+        };
+
+        $("menu-avg-cards").innerHTML = [
+            makeCard("Năng lượng TB", `${fmtNum(avg.kcal)} kcal`, `Trung bình ${detail.daysWithPortionsCount} ngày có món`, cmp.energyKcal, "kcal"),
+            makeCard("Đạm · Protein", `${fmtNum(avg.proteinPercent)}%`, `${fmtNum(avg.proteinGrams)} g / ngày`, cmp.proteinPercent, "%"),
+            makeCard("Béo · Lipid", `${fmtNum(avg.fatPercent)}%`, `${fmtNum(avg.fatGrams)} g / ngày`, cmp.fatPercent, "%"),
+            makeCard("Bột đường · Glucid", `${fmtNum(avg.carbohydratePercent)}%`, `${fmtNum(avg.carbohydrateGrams)} g / ngày`, cmp.carbohydratePercent, "%")
+        ].join("");
+
+        // 3. Daily breakdown table
+        renderDailyNutritionTable(detail);
 
         // 4. Populate portion date dropdown for this menu's 7 days
         const dateSelect = $("portion-date");
@@ -338,39 +461,76 @@
             dateSelect.value = prevDate;
         }
 
-        // 5. Render daily portions cards
+        // 5. Render daily portions cards (chronological Sáng -> Trưa -> Xế, dish-level allergy badge, compact empty days)
         const daysGrid = $("days-portions-grid");
-        daysGrid.innerHTML = detail.days.map((d) => {
-            const portionsHtml = d.portions.length === 0
-                ? `<p class="empty-row">Chưa lên món cho ngày này.</p>`
-                : d.portions.map((p) => `
-                    <div class="portion-card">
-                        <div class="portion-card-head">
-                            <div>
-                                <span class="badge badge-who">${escapeHtml(p.slotLabel)}</span>
-                                <strong> ${escapeHtml(p.dishName)}</strong>
-                            </div>
-                            <span class="row-detail">${fmtNum(p.totals.kcal)} kcal</span>
-                        </div>
-                        <ul class="portion-ing-list">
-                            ${p.ingredients.map((i) =>
-                                `<li>${escapeHtml(i.ingredientName)}: <strong>${fmtNum(i.gramsPerChild)} g</strong> (${fmtNum(i.kcal)} kcal · P ${fmtNum(i.proteinGrams)}g · L ${fmtNum(i.fatGrams)}g · G ${fmtNum(i.carbohydrateGrams)}g)</li>`).join("")}
-                        </ul>
-                        <div class="row-detail">Tỷ lệ món: P ${fmtNum(p.totals.proteinPercent)}% · L ${fmtNum(p.totals.fatPercent)}% · G ${fmtNum(p.totals.carbohydratePercent)}%</div>
-                        ${editable ? `<div class="actions">
-                            <button type="button" class="button button-secondary button-sm" data-action="edit-portion" data-id="${p.id}">Sửa món</button>
-                            <button type="button" class="button button-danger button-sm" data-action="delete-portion" data-id="${p.id}">Xóa</button>
-                        </div>` : ""}
-                    </div>`).join("");
+        const emptySummary = $("empty-days-summary");
+        const activeDays = detail.days.filter((d) => d.portions.length > 0);
+        const emptyDays = detail.days.filter((d) => d.portions.length === 0);
 
-            return `<article class="day-card">
-                <div class="day-card-head">
-                    <strong>${escapeHtml(d.dayOfWeekLabel)} · ${fmtDate(d.date)}</strong>
-                    <span class="row-detail">${d.portions.length > 0 ? `${fmtNum(d.totals.kcal)} kcal` : "Trống"}</span>
-                </div>
-                ${portionsHtml}
-            </article>`;
-        }).join("");
+        if (!activeDays.length) {
+            daysGrid.innerHTML = `<p class="empty-row" style="grid-column: 1 / -1;">Thực đơn tuần này chưa có món ăn nào.</p>`;
+            if (emptySummary) emptySummary.hidden = true;
+        } else {
+            daysGrid.innerHTML = activeDays.map((d) => {
+                const sortedPortions = [...d.portions].sort((a, b) =>
+                    (slotOrder[a.slot] ?? 9) - (slotOrder[b.slot] ?? 9) || a.id - b.id);
+
+                const portionsHtml = sortedPortions.map((p) => {
+                    const matchedAllergies = dishAllergyMap.get(`${p.servesOn}|${p.dishName}`) || [];
+                    const hasAllergy = matchedAllergies.length > 0;
+                    let allergyStripHtml = "";
+                    if (hasAllergy) {
+                        const allergens = [...new Set(matchedAllergies.map((x) => x.allergen))].join(", ");
+                        const students = [...new Set(matchedAllergies.map((x) => x.studentName))].join(", ");
+                        allergyStripHtml = `<div class="portion-allergy-strip"><span>⚠ Chứa dị nguyên: ${escapeHtml(allergens)}</span><span>· ${escapeHtml(students)}</span></div>`;
+                    }
+
+                    return `
+                        <div class="portion-card${hasAllergy ? " portion-card--allergy" : ""}">
+                            <div class="portion-card-head">
+                                <div class="portion-title-group">
+                                    <span class="badge ${slotBadgeClass(p.slot)}">${escapeHtml(p.slotLabel)}</span>
+                                    <strong class="portion-dish-name">${escapeHtml(p.dishName)}</strong>
+                                </div>
+                                <span class="portion-kcal">${fmtNum(p.totals.kcal)} kcal</span>
+                            </div>
+                            ${allergyStripHtml}
+                            <details class="portion-details">
+                                <summary>
+                                    <span>Định lượng (${p.ingredients.length} nguyên liệu) · P ${fmtNum(p.totals.proteinPercent)}% · L ${fmtNum(p.totals.fatPercent)}% · G ${fmtNum(p.totals.carbohydratePercent)}%</span>
+                                    <span class="portion-details-caret" aria-hidden="true">▾</span>
+                                </summary>
+                                <ul class="portion-ing-list">
+                                    ${p.ingredients.map((i) =>
+                                        `<li>${escapeHtml(i.ingredientName)}: <strong>${fmtNum(i.gramsPerChild)} g</strong> (${fmtNum(i.kcal)} kcal · P ${fmtNum(i.proteinGrams)}g · L ${fmtNum(i.fatGrams)}g · G ${fmtNum(i.carbohydrateGrams)}g)</li>`).join("")}
+                                </ul>
+                            </details>
+                            ${editable ? `<div class="actions">
+                                <button type="button" class="button button-secondary button-sm" data-action="edit-portion" data-id="${p.id}">Sửa món</button>
+                                <button type="button" class="button button-danger button-sm" data-action="delete-portion" data-id="${p.id}">Xóa</button>
+                            </div>` : ""}
+                        </div>`;
+                }).join("");
+
+                return `<article class="day-card">
+                    <div class="day-card-head">
+                        <strong>${escapeHtml(d.dayOfWeekLabel)} · ${fmtDate(d.date)}</strong>
+                        <span class="day-kcal-pill">${fmtNum(d.totals.kcal)} kcal</span>
+                    </div>
+                    ${portionsHtml}
+                </article>`;
+            }).join("");
+
+            if (emptySummary) {
+                if (emptyDays.length > 0) {
+                    const labels = emptyDays.map((d) => `${d.dayOfWeekLabel} (${fmtShortDay(d.date)})`).join(" · ");
+                    emptySummary.innerHTML = `<strong>Chưa lên món (${emptyDays.length} ngày):</strong> ${escapeHtml(labels)}`;
+                    emptySummary.hidden = false;
+                } else {
+                    emptySummary.hidden = true;
+                }
+            }
+        }
 
         // 6. Weekly ingredient demand vs warehouse stock (staff/management only)
         if (editable) {
@@ -410,6 +570,15 @@
                 `<option value="${i.id}" ${String(i.id) === String(selectedId) ? "selected" : ""}>${escapeHtml(i.name)} (${fmtNum(i.energyKcalPer100G)} kcal/100g · tồn ${fmtNum(i.currentStockGrams)}g)</option>`).join("");
     }
 
+    function syncRemoveRowButtons() {
+        const rows = $("portion-ingredient-rows").querySelectorAll(".ingredient-row");
+        const onlyOne = rows.length <= 1;
+        rows.forEach((r) => {
+            const btn = r.querySelector("[data-remove-ing-row]");
+            if (btn) btn.disabled = onlyOne;
+        });
+    }
+
     function appendIngredientRow(ingredientId = "", grams = "") {
         const container = $("portion-ingredient-rows");
         const row = document.createElement("div");
@@ -419,6 +588,7 @@
             <input class="ing-row-grams" type="number" step="0.1" min="0.1" max="10000" placeholder="Gram / trẻ" value="${escapeHtml(String(grams))}" aria-label="Định lượng gram mỗi trẻ" required>
             <button type="button" class="button button-danger button-sm" data-remove-ing-row>Xóa</button>`;
         container.appendChild(row);
+        syncRemoveRowButtons();
         updatePortionLivePreview();
     }
 
@@ -444,14 +614,16 @@
             `Ước tính món: ${fmtNum(kcal)} kcal · P: ${fmtNum(p)}g (${fmtNum(pPct)}%) · L: ${fmtNum(f)}g (${fmtNum(fPct)}%) · G: ${fmtNum(c)}g (${fmtNum(cPct)}%)`;
     }
 
-    function resetPortionForm() {
+    function resetPortionForm(closeForm = true) {
         $("portion-edit-id").value = "";
         $("portion-form-title").textContent = "Thêm món ăn vào thực đơn tuần";
         $("portion-submit-btn").textContent = "Lưu món ăn";
-        $("portion-cancel-btn").hidden = true;
+        $("portion-cancel-btn").textContent = "Đóng";
+        $("portion-cancel-btn").hidden = false;
         $("portion-dish").value = "";
         $("portion-ingredient-rows").innerHTML = "";
         appendIngredientRow();
+        if (closeForm) $("portion-form").hidden = true;
     }
 
     // --- Tab 2: Ingredients & Stock Movements ---
@@ -635,14 +807,14 @@
             const t = item.activeTarget;
             return `<article class="target-card">
                 <div class="target-card-head">
-                    <strong>${escapeHtml(item.ageGroupName)} (${escapeHtml(item.ageGroupCode)})</strong>
+                    <strong>${escapeHtml(item.ageGroupName)}</strong>
                     <span class="badge ${t ? "badge-normal" : "badge-warn"}">${t ? `Từ ${fmtDate(t.effectiveFrom)}` : "Chưa cấu hình"}</span>
                 </div>
-                <span class="row-detail">Độ tuổi: ${item.minimumCompletedMonths}–${item.maximumCompletedMonths} tháng</span>
+                <span class="row-detail">${item.minimumCompletedMonths}–${item.maximumCompletedMonths} tháng</span>
                 ${t ? `
-                    <div><strong>Kcal:</strong> ${t.minEnergyKcal} – ${t.maxEnergyKcal} kcal/ngày</div>
+                    <div><strong>${t.minEnergyKcal} – ${t.maxEnergyKcal}</strong> kcal/ngày</div>
                     <div class="row-detail">P: ${t.minProteinPercent}–${t.maxProteinPercent}% · L: ${t.minFatPercent}–${t.maxFatPercent}% · G: ${t.minCarbohydratePercent}–${t.maxCarbohydratePercent}%</div>
-                    <div class="actions"><button type="button" class="button button-secondary button-sm" data-action="edit-target" data-id="${t.id}">Sửa định mức này</button></div>
+                    <div class="actions"><button type="button" class="button button-secondary button-sm" data-action="edit-target" data-id="${t.id}">Sửa định mức</button></div>
                 ` : `<div class="actions"><button type="button" class="button button-sm" data-action="new-target-group" data-group-id="${item.ageGroupId}">Cấu hình ngay</button></div>`}
             </article>`;
         }).join("");
@@ -727,8 +899,29 @@
 
     $("menu-select").addEventListener("change", (e) => {
         state.selectedMenuId = Number(e.target.value);
+        updateMenuPager();
         resetPortionForm();
         loadSelectedMenu().catch((err) => showFeedback(err.message, true));
+    });
+
+    function stepMenu(delta) {
+        const list = state.filteredMenus;
+        const idx = list.findIndex((m) => m.id === state.selectedMenuId);
+        const next = list[idx + delta];
+        if (!next) return;
+        state.selectedMenuId = next.id;
+        $("menu-select").value = String(next.id);
+        updateMenuPager();
+        resetPortionForm();
+        loadSelectedMenu().catch((err) => showFeedback(err.message, true));
+    }
+
+    $("menu-prev")?.addEventListener("click", () => stepMenu(-1));
+    $("menu-next")?.addEventListener("click", () => stepMenu(1));
+
+    $("toggle-hide-empty-days")?.addEventListener("change", (e) => {
+        state.hideEmptyDays = Boolean(e.target.checked);
+        if (state.menuDetail) renderDailyNutritionTable(state.menuDetail);
     });
 
     $("create-menu-form").addEventListener("submit", async (e) => {
@@ -783,6 +976,18 @@
         }
     });
 
+    $("toggle-portion-form")?.addEventListener("click", () => {
+        const form = $("portion-form");
+        if (!form) return;
+        if (form.hidden) {
+            resetPortionForm(false);
+            form.hidden = false;
+            form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } else {
+            resetPortionForm(true);
+        }
+    });
+
     $("add-ingredient-row-btn").addEventListener("click", () => appendIngredientRow());
 
     $("portion-ingredient-rows").addEventListener("input", updatePortionLivePreview);
@@ -791,11 +996,9 @@
         const rm = e.target.closest("[data-remove-ing-row]");
         if (!rm) return;
         const container = $("portion-ingredient-rows");
-        if (container.children.length <= 1) {
-            showFeedback("Món ăn cần có ít nhất một dòng nguyên liệu.", true);
-            return;
-        }
+        if (container.children.length <= 1) return;
         rm.closest(".ingredient-row").remove();
+        syncRemoveRowButtons();
         updatePortionLivePreview();
     });
 
@@ -838,7 +1041,7 @@
             showFeedback(err.message, true);
         }
     });
-    $("portion-cancel-btn").addEventListener("click", resetPortionForm);
+    $("portion-cancel-btn").addEventListener("click", () => resetPortionForm(true));
 
     // Tab 2 forms
     $("ing-allergen-mode").addEventListener("change", syncAllergenModeVisibility);
@@ -960,8 +1163,10 @@
                 $("portion-date").value = portion.servesOn;
                 $("portion-slot").value = portion.slot;
                 $("portion-dish").value = portion.dishName;
+                $("portion-form").hidden = false;
                 $("portion-form-title").textContent = `Chỉnh sửa món: ${portion.dishName}`;
                 $("portion-submit-btn").textContent = "Cập nhật món ăn";
+                $("portion-cancel-btn").textContent = "Hủy sửa";
                 $("portion-cancel-btn").hidden = false;
                 $("portion-ingredient-rows").innerHTML = "";
                 portion.ingredients.forEach((i) => appendIngredientRow(i.ingredientId, i.gramsPerChild));

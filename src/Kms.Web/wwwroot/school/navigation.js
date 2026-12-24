@@ -1,6 +1,52 @@
 (() => {
+    const syncFilePicker = picker => {
+        const input = picker?.querySelector('input[type="file"]');
+        const label = picker?.querySelector("[data-file-name]");
+        const clear = picker?.querySelector("[data-file-clear]");
+        if (!input || !label) return;
+        const files = [...(input.files || [])];
+        if (files.length === 0) {
+            label.textContent = picker.dataset.emptyText || "Chưa chọn tệp nào";
+            label.classList.remove("has-file");
+            if (clear) clear.hidden = true;
+            return;
+        }
+        label.textContent = files.length === 1 ? files[0].name : `Đã chọn ${files.length} tệp`;
+        label.classList.add("has-file");
+        if (clear) clear.hidden = false;
+    };
+
+    document.addEventListener("change", event => {
+        const picker = event.target.closest?.("[data-file-picker]");
+        if (picker) syncFilePicker(picker);
+    });
+
+    document.addEventListener("click", event => {
+        const clearBtn = event.target.closest("[data-file-clear]");
+        if (clearBtn) {
+            const picker = clearBtn.closest("[data-file-picker]");
+            const input = picker?.querySelector('input[type="file"]');
+            if (input) {
+                input.value = "";
+                syncFilePicker(picker);
+            }
+            return;
+        }
+
+        const btn = event.target.closest("[data-toggle-password]");
+        if (!btn) return;
+        const input = btn.closest(".password-field")?.querySelector("input");
+        if (!input) return;
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.textContent = show ? "Ẩn" : "Hiện";
+        btn.setAttribute("aria-pressed", String(show));
+        btn.setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+        input.focus();
+    });
+
     const header = document.querySelector(".kms-header");
-    const toggle = header.querySelector(".kms-toggle");
+    const toggle = header?.querySelector(".kms-toggle");
     if (!toggle) return;
     const account = header.querySelector(".kms-account");
     const closeMenu = () => toggle.setAttribute("aria-expanded", "false");

@@ -2,8 +2,10 @@
 @addTagHelper Microsoft.AspNetCore.Mvc.TagHelpers.ScriptTagHelper, Microsoft.AspNetCore.Mvc.TagHelpers
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     var tokens = Antiforgery.GetAndStoreTokens(HttpContext);
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
 }
 <!doctype html>
 <html lang="vi">
@@ -26,77 +28,153 @@
             <div class="page-intro-main">
                 <div class="page-meta">
                     <p id="workspace-date"></p>
-                    <span class="role-pill" id="role-label" hidden></span>
+                    <span class="role-pill" id="role-label" data-server-role="@roleLabel" hidden="@string.IsNullOrEmpty(roleLabel)">@roleLabel</span>
                 </div>
                 <div class="page-title-row">
                     <svg class="kms-icon page-title-icon page-title-icon--camera" aria-hidden="true"><use href="/school/icons.svg#cctv"/></svg>
                     <h1>Giám sát &amp; trích xuất Camera lớp học nội bộ</h1>
                 </div>
-                <p id="workspace-description">Camera ghi hình cục bộ trên đầu ghi NVR tại trường, không mở phát trực tuyến ra Internet. Khung giờ yêu cầu tối đa 60 phút/lần.</p>
+                <p id="workspace-description">Camera lưu trữ cục bộ 30 ngày tại trường, không phát trực tuyến ra Internet. Mỗi yêu cầu tối đa 60 phút.</p>
             </div>
             <div class="page-intro-actions">
                 <button id="refresh" class="button button-secondary" type="button">
-                    <span aria-hidden="true">↻</span> Cập nhật
+                    <span aria-hidden="true">↻</span> Tải lại
                 </button>
             </div>
         </header>
 
         <nav class="subnav sidebar-nav" aria-label="Điều hướng trong trang camera">
-            <a id="nav-submit" href="#submit-panel" hidden><span aria-hidden="true">+</span> Gửi yêu cầu</a>
+            <a id="nav-submit" href="#submit-panel" hidden><span aria-hidden="true">✎</span> Gửi yêu cầu</a>
             <a href="#requests-panel"><span aria-hidden="true">≡</span> Danh sách đơn</a>
             <a id="nav-devices" href="#devices-panel" hidden><span aria-hidden="true">⚙</span> Thiết bị NVR</a>
             <a id="nav-audit" href="#audit-panel" hidden><span aria-hidden="true">◷</span> Nhật ký kiểm toán</a>
             <a href="#notices-panel"><span aria-hidden="true">✉</span> Thông báo</a>
+            <span class="subnav-status" id="subnav-camera-status">Lưu trữ nội bộ · Tối đa 60 phút/lần</span>
         </nav>
 
             <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
 
             <dl id="staff-stats" class="stats" aria-label="Tổng quan yêu cầu camera" hidden>
-                <div><dt>Chờ BGH duyệt</dt><dd id="stat-pending">—</dd></div>
-                <div><dt>Đang xử lý</dt><dd id="stat-open">—</dd></div>
-                <div><dt>Job lỗi cần thử lại</dt><dd id="stat-failed">—</dd></div>
-                <div><dt>Đã đóng biên bản</dt><dd id="stat-closed">—</dd></div>
+                <div class="stat-card">
+                    <div class="stat-content">
+                        <dt>Chờ BGH duyệt</dt>
+                        <dd id="stat-pending">—</dd>
+                    </div>
+                    <span class="stat-icon stat-icon--blue" aria-hidden="true">
+                        <svg class="kms-icon"><use href="/school/icons.svg#cctv"/></svg>
+                    </span>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-content">
+                        <dt>Đang xử lý</dt>
+                        <dd id="stat-open">—</dd>
+                    </div>
+                    <span class="stat-icon stat-icon--teal" aria-hidden="true">
+                        <svg class="kms-icon"><use href="/school/icons.svg#scan-line"/></svg>
+                    </span>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-content">
+                        <dt>Tác vụ lỗi cần thử lại</dt>
+                        <dd id="stat-failed">—</dd>
+                    </div>
+                    <span class="stat-icon stat-icon--amber" aria-hidden="true">
+                        <svg class="kms-icon"><use href="/school/icons.svg#messages-square"/></svg>
+                    </span>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-content">
+                        <dt>Đã đóng biên bản</dt>
+                        <dd id="stat-closed">—</dd>
+                    </div>
+                    <span class="stat-icon stat-icon--purple" aria-hidden="true">
+                        <svg class="kms-icon"><use href="/school/icons.svg#circle-check"/></svg>
+                    </span>
+                </div>
             </dl>
 
             <div class="camera-grid">
                 <section id="submit-panel" class="panel" aria-labelledby="submit-title" hidden>
                     <h2 id="submit-title">Tạo yêu cầu trích xuất camera</h2>
-                    <p class="panel-note">Áp dụng cho sự cố trong chu kỳ lưu trữ đầu ghi NVR (mặc định 30 ngày) và tối đa 60 phút/lần.</p>
-                    <form id="submit-form" class="fields form-grid">
+                    <ol class="camera-steps" aria-label="Quy trình xử lý yêu cầu">
+                        <li><span>1</span>Gửi yêu cầu</li>
+                        <li><span>2</span>BGH duyệt &amp; hẹn lịch</li>
+                        <li><span>3</span>Xem tại trường</li>
+                    </ol>
+                    <form id="submit-form" class="fields form-grid camera-form">
                         <label>Học sinh
                             <select name="studentId" id="request-student" required></select>
                         </label>
                         <label>Camera lớp học
                             <select name="cameraDeviceId" id="request-camera" required></select>
                         </label>
-                        <label>Ngày xảy ra sự cố
-                            <input type="date" name="incidentDate" id="incident-date" required>
-                        </label>
-                        <div class="time-pair">
-                            <label>Từ giờ
-                                <input type="time" name="startTime" id="start-time" required>
+                        <div class="incident-time-row full-width">
+                            <label>Ngày xảy ra sự cố
+                                <input type="date" name="incidentDate" id="incident-date" required>
                             </label>
-                            <label>Đến giờ (≤ 60 phút)
-                                <input type="time" name="endTime" id="end-time" required>
-                            </label>
+                            <div class="time-pair">
+                                <label>Từ giờ
+                                    <input type="time" name="startTime" id="start-time" required>
+                                </label>
+                                <label>Đến giờ
+                                    <input type="time" name="endTime" id="end-time" required>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="time-presets full-width">
+                            <span class="time-presets-label">Chọn nhanh thời lượng:</span>
+                            <div class="time-preset-buttons">
+                                <button type="button" class="preset-chip" data-duration="15">+15 phút</button>
+                                <button type="button" class="preset-chip" data-duration="30">+30 phút</button>
+                                <button type="button" class="preset-chip" data-duration="45">+45 phút</button>
+                                <button type="button" class="preset-chip" data-duration="60">+60 phút</button>
+                            </div>
+                            <span id="duration-preview" class="duration-preview" hidden></span>
                         </div>
                         <label class="full-width">Mô tả diễn biến sự cố
                             <textarea name="reason" id="request-reason" rows="3" maxlength="2000" placeholder="Mô tả vị trí, thời điểm và dấu hiệu nghi vấn..." required></textarea>
                         </label>
-                        <label class="full-width">Ảnh bằng chứng đính kèm (JPEG/PNG, tối đa 5 ảnh, mỗi ảnh ≤ 5 MB)
-                            <input type="file" name="evidence" id="request-evidence" accept="image/jpeg,image/png" multiple>
-                        </label>
-                        <div class="actions full-width">
+                        <div class="full-width file-field">
+                            <span class="field-label-text">Ảnh bằng chứng đính kèm <small>(tùy chọn)</small></span>
+                            <div class="file-upload-box">
+                                <input type="file" name="evidence" id="request-evidence" class="sr-only-input" accept="image/jpeg,image/png" multiple>
+                                <div class="file-upload-row">
+                                    <label for="request-evidence" class="button button-soft button-sm file-upload-trigger">Chọn ảnh từ máy</label>
+                                    <span id="evidence-status" class="file-upload-status">Chưa chọn ảnh nào</span>
+                                    <button type="button" id="evidence-clear" class="file-clear-btn" hidden>Xóa chọn</button>
+                                </div>
+                                <div id="evidence-file-list" class="file-chip-list" hidden></div>
+                                <span class="file-upload-hint">Hỗ trợ JPEG, PNG · Tối đa 5 ảnh, mỗi ảnh ≤ 5 MB</span>
+                            </div>
+                        </div>
+                        <div class="form-submit-bar full-width">
                             <button class="button" type="submit">Gửi yêu cầu đến Ban Giám Hiệu</button>
+                            <span class="form-submit-hint">BGH sẽ thẩm định và gửi lịch hẹn xem tại trường.</span>
                         </div>
                     </form>
                 </section>
 
-                <section id="requests-panel" class="panel" aria-labelledby="requests-title">
-                    <h2 id="requests-title">Danh sách yêu cầu trích xuất</h2>
-                    <p class="panel-note">Chọn một đơn để xem trạng thái thẩm định, lịch hẹn tại trường và xử lý trích xuất.</p>
-                    <ul id="request-list" class="item-list"></ul>
-                </section>
+                <div class="camera-side-stack">
+                    <section id="requests-panel" class="panel" aria-labelledby="requests-title">
+                        <h2 id="requests-title">Danh sách yêu cầu trích xuất</h2>
+                        <p id="requests-hint" class="panel-note" hidden>Chọn một đơn để xem trạng thái thẩm định, lịch hẹn tại trường và xử lý trích xuất.</p>
+                        <ul id="request-list" class="item-list"></ul>
+                    </section>
+
+                    <section id="notices-panel" class="panel" aria-labelledby="notices-title">
+                        <h2 id="notices-title">Thông báo phân hệ Camera</h2>
+                        <ul id="notice-list" class="item-list"></ul>
+                    </section>
+
+                    <section class="panel camera-policy-card" aria-labelledby="camera-policy-title">
+                        <h3 id="camera-policy-title">Lưu ý quy định bảo mật</h3>
+                        <ul class="camera-policy-list">
+                            <li>Dữ liệu camera lưu trữ nội bộ 30 ngày tại trường, không phát trực tuyến ra ngoài.</li>
+                            <li>Mỗi yêu cầu trích xuất giới hạn tối đa 60 phút để bảo vệ quyền riêng tư trẻ.</li>
+                            <li>Clip có gắn watermark định danh và chỉ mở xem trực tiếp theo lịch hẹn tại trường.</li>
+                        </ul>
+                    </section>
+                </div>
 
                 <section id="detail-panel" class="panel detail-span" aria-labelledby="detail-title" hidden>
                     <h2 id="detail-title">Chi tiết hồ sơ sự cố</h2>
@@ -104,9 +182,12 @@
                 </section>
 
                 <section id="devices-panel" class="panel" aria-labelledby="devices-title" hidden>
-                    <h2 id="devices-title">Quản lý thiết bị Camera NVR</h2>
+                    <div class="camera-panel-head">
+                        <h2 id="devices-title">Quản lý thiết bị Camera NVR</h2>
+                        <button type="button" id="toggle-device-form" class="button button-soft button-sm">+ Thêm thiết bị</button>
+                    </div>
                     <p class="panel-note">Cấu hình đầu ghi LAN theo lớp học. Chu kỳ lưu trữ khuyến nghị 30–60 ngày.</p>
-                    <form id="device-form" class="fields form-grid">
+                    <form id="device-form" class="fields form-grid camera-device-editor" hidden>
                         <input type="hidden" id="device-id">
                         <label>Lớp học
                             <select id="device-classroom" required></select>
@@ -114,10 +195,10 @@
                         <label>Tên camera
                             <input type="text" id="device-name" maxlength="100" placeholder="Camera góc trái lớp Mầm 1" required>
                         </label>
-                        <label>Mã đầu ghi (RecorderKey)
+                        <label>Mã đầu ghi NVR
                             <input type="text" id="device-recorder" maxlength="64" placeholder="NVR-LAN-01" required>
                         </label>
-                        <label>Mã kênh (ChannelKey)
+                        <label>Mã kênh camera
                             <input type="text" id="device-channel" maxlength="64" placeholder="CH-01" required>
                         </label>
                         <label>Chu kỳ lưu trữ (ngày)
@@ -127,20 +208,15 @@
                             <input type="checkbox" id="device-active" checked> Đang hoạt động
                         </label>
                         <div class="actions full-width">
-                            <button class="button" type="submit">Lưu thiết bị</button>
-                            <button class="button button-secondary" id="device-reset" type="button">Tạo mới</button>
+                            <button class="button" type="submit" id="device-submit-btn">Lưu thiết bị</button>
+                            <button class="button button-secondary" id="device-reset" type="button">Đóng</button>
                         </div>
                     </form>
                     <ul id="device-list" class="item-list"></ul>
                 </section>
 
-                <section id="notices-panel" class="panel" aria-labelledby="notices-title">
-                    <h2 id="notices-title">Thông báo phân hệ Camera</h2>
-                    <ul id="notice-list" class="item-list"></ul>
-                </section>
-
                 <section id="audit-panel" class="panel detail-span" aria-labelledby="audit-title" hidden>
-                    <h2 id="audit-title">Nhật ký kiểm toán (Audit Trail)</h2>
+                    <h2 id="audit-title">Nhật ký kiểm toán</h2>
                     <p class="panel-note">Ghi nhận mọi thao tác tạo đơn, phê duyệt, trích xuất, mở xem clip nội bộ và đóng biên bản.</p>
                     <ul id="audit-list" class="item-list"></ul>
                 </section>

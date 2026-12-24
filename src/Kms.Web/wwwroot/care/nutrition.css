@@ -1,15 +1,16 @@
 .workspace-tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: 6px;
+    padding: 7px 10px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 14px;
-    box-shadow: 0 2px 6px #17384d06;
+    box-shadow: var(--card-shadow);
 }
 
-.tab-panel {
+.tab-panel,
+.menu-detail-stack {
     display: grid;
     gap: 16px;
 }
@@ -18,47 +19,229 @@
     flex: 1 0 100%;
 }
 
-#menu-selector-title,
-#portions-title {
-    background: var(--accent-tint);
-    color: #114c49;
+.menu-selector-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
-#panel-menus > .panel:first-child {
+.selector-fields .menu-select-wrap {
+    flex: 1.5 1 18rem;
+}
+
+.selector-fields:not(:has(> label:not(.menu-select-wrap):not([hidden]))) .menu-select-label {
+    display: none;
+}
+
+body > main details.create-menu-disclosure {
+    margin: 12px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.create-menu-disclosure > summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: 9px;
+    border: 1px solid #9dd4c8;
+    background: #e6f6f2;
+    color: #06635a;
+    font-size: 13.5px;
+    font-weight: 750;
+    cursor: pointer;
+    user-select: none;
+    transition: background .15s, border-color .15s;
+}
+
+.create-menu-disclosure > summary::-webkit-details-marker { display: none; }
+
+.create-menu-disclosure > summary:hover,
+.create-menu-disclosure[open] > summary {
+    background: #d4efe8;
+    border-color: #68bdb0;
+}
+
+.create-menu-disclosure .editor-box {
+    margin-top: 10px;
+    margin-bottom: 0;
+}
+
+.allergy-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.allergy-jump-link {
+    font-size: 13px;
+    font-weight: 750;
+    color: #9c2b1e;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.allergy-jump-link:hover {
+    text-decoration: underline;
+}
+
+#portions-panel {
     border-top: 3px solid var(--accent);
 }
 
+#portions-title {
+    background: var(--accent-tint);
+    color: #0f4844;
+}
+
+.panel-header-bar--subtle {
+    background: #f8fbfc;
+    border-bottom-color: #dde8ed;
+}
+
+.panel-header-bar--subtle h2 {
+    color: var(--ink);
+}
+
+.inline-toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.25px;
+    font-weight: 700;
+    color: #355061;
+    cursor: pointer;
+    user-select: none;
+}
+
+.inline-toggle-label input[type="checkbox"] {
+    width: auto;
+    min-height: auto;
+    margin: 0;
+}
+
+/* Allergy Panel & Collapsible Unverified Ingredient Review */
 .allergy-panel {
     margin-top: 14px;
-    padding: 12px 16px;
-    border-radius: var(--radius);
+    padding: 13px 16px;
+    border-radius: 12px;
     border: 1px solid #9bd4be;
     border-left: 4px solid #14765a;
-    background: #e2f5ee;
-    color: #114c49;
+    background: #e6f6f0;
+    color: #0f4b46;
 }
 
 .allergy-panel[data-has-warning="true"] {
-    border-color: #efc5c3;
-    border-left-color: #a53224;
-    background: #fff0eb;
-    color: #8a201b;
+    border-color: #ebbfb9;
+    border-left-color: #b33223;
+    background: #fff3f0;
+    color: #84201a;
 }
 
 .allergy-panel[data-has-warning="false"][data-needs-review="true"] {
     border-color: #e6c675;
     border-left-color: #c68600;
     background: #fff9eb;
-    color: #7c4d08;
+    color: #704305;
 }
 
-.allergen-review-box {
+.allergy-warning-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+    gap: 10px;
     margin-top: 10px;
-    padding: 10px 14px;
-    border-radius: var(--radius);
+}
+
+.allergy-warning-card {
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #f0cbc6;
+    background: rgba(255, 255, 255, .86);
+    display: grid;
+    gap: 5px;
+}
+
+.allergy-warning-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.allergy-warning-head strong {
+    color: #163244;
+    font-size: 14px;
+}
+
+.allergy-warning-dishes {
+    font-size: 13.25px;
+    line-height: 1.45;
+    color: #5a221d;
+}
+
+.allergy-warning-note {
+    font-size: 13px;
+    line-height: 1.45;
+    color: #455d6e;
+}
+
+body > main details.allergen-review-details {
+    margin: 10px 0 0;
+    padding: 9px 12px;
+    border-radius: 10px;
     border: 1px solid #e6c675;
-    background: #fff9eb;
-    color: #7c4d08;
+    background: #fffaf0;
+    color: #6d4100;
+    box-shadow: none;
+}
+
+.allergen-review-details summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.allergen-review-details summary::-webkit-details-marker { display: none; }
+
+.allergen-review-toggle {
+    font-size: 12.5px;
+    font-weight: 750;
+    color: #855200;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .8);
+    border: 1px solid #e6c675;
+    white-space: nowrap;
+}
+
+.allergen-review-body {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #f0dfa8;
+    font-size: 13px;
+}
+
+.allergen-review-list {
+    margin: 6px 0 0;
+    padding-left: 1.15rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 5px 16px;
 }
 
 .allergen-field-group {
@@ -103,13 +286,7 @@
     gap: 4px;
 }
 
-.allergy-warning-list {
-    margin: 8px 0 0;
-    padding-left: 1.2rem;
-    display: grid;
-    gap: 8px;
-}
-
+/* 4 Nutrition Metric KPI Cards */
 .metric-cards {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -119,68 +296,93 @@
 .metric-card {
     padding: 14px 16px;
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 13px;
     background: #f8fbfc;
-    display: grid;
-    gap: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
 .metric-card[data-status="InRange"] {
-    border-color: #9bd4be;
+    border-color: #9dd4c2;
     background: #eef9f4;
 }
 
 .metric-card[data-status="BelowMin"] {
     border-color: #e6c675;
-    background: #fff9eb;
+    background: #fffaf0;
 }
 
 .metric-card[data-status="AboveMax"] {
-    border-color: #efc5c3;
-    background: #fff1f0;
+    border-color: #ebbdb8;
+    background: #fff3f2;
+}
+
+.metric-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
 }
 
 .metric-card .metric-label {
-    color: var(--muted);
+    color: #355061;
     font-size: 13.5px;
     font-weight: 750;
 }
 
 .metric-card .metric-value {
-    font-size: 1.4rem;
+    font-size: 1.55rem;
+    line-height: 1.15;
     font-weight: 850;
-    color: var(--ink);
+    color: #102e40;
     font-variant-numeric: tabular-nums;
 }
 
+.metric-card .metric-sub {
+    font-size: 13.25px;
+    font-weight: 650;
+    color: #3d5566;
+}
+
 .metric-card .metric-target {
-    font-size: 13px;
-    color: var(--muted);
+    margin-top: auto;
+    padding-top: 4px;
+    font-size: 12.75px;
+    color: #4b6475;
 }
 
 /* Table cell highlights for out-of-range nutrition values */
 .cell-in-range {
-    background: #f2fbf6;
+    background: #f4fbf8;
 }
 
 .cell-below-min {
-    background: #fff7e2;
-    color: #7c4d08;
-    font-weight: 650;
+    background: #fff9eb;
+    color: #704305;
+    font-weight: 700;
 }
 
 .cell-above-max {
-    background: #ffecea;
-    color: #8f1f19;
-    font-weight: 650;
+    background: #fff2f0;
+    color: #8a201b;
+    font-weight: 700;
+}
+
+.cell-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .cell-sub {
     display: block;
     font-size: 12.5px;
-    font-weight: 450;
-    color: var(--muted);
-    margin-top: 2px;
+    font-weight: 500;
+    color: #4b6475;
+    margin-top: 3px;
 }
 
 .portion-editor {
@@ -227,20 +429,23 @@
     font-weight: 700;
 }
 
+/* Daily Menu Cards */
 .days-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
+    align-items: stretch;
 }
 
 body > main article.day-card {
     border: 1px solid var(--border);
-    border-radius: 13px;
+    border-radius: 14px;
     background: #f8fbfc;
-    padding: 14px 16px;
-    display: grid;
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
     gap: 10px;
-    align-content: start;
+    margin: 0;
 }
 
 .day-card-head {
@@ -248,32 +453,155 @@ body > main article.day-card {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
+    padding-bottom: 9px;
+    border-bottom: 1px solid #dde8ed;
     flex-wrap: wrap;
 }
 
+.day-card-head strong {
+    font-size: 15px;
+    color: #102e40;
+}
+
+.day-kcal-pill {
+    font-size: 13px;
+    font-weight: 750;
+    color: #096158;
+    background: #e6f6f2;
+    border: 1px solid #bce2d7;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+}
+
 .portion-card {
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    padding: 12px 14px;
+    border: 1px solid #d8e5eb;
+    border-radius: 11px;
     background: #fff;
     display: grid;
-    gap: 6px;
+    gap: 8px;
+}
+
+.portion-card--allergy {
+    border-color: #ebbfb9;
+    border-left: 4px solid #c43c2f;
+    background: #fffbfa;
 }
 
 .portion-card-head {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
+}
+
+.portion-title-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    min-width: 0;
+}
+
+.portion-dish-name {
+    font-size: 14.75px;
+    font-weight: 760;
+    color: #122f42;
+    line-height: 1.35;
+}
+
+.portion-kcal {
+    flex: none;
+    white-space: nowrap;
+    font-size: 13.25px;
+    font-weight: 700;
+    color: #455d6e;
+    font-variant-numeric: tabular-nums;
+}
+
+.badge-meal-lunch {
+    border-color: #eed09c;
+    background: #fff3df;
+    color: #934f08;
+}
+
+.badge-meal-snack {
+    border-color: #d6c8f5;
+    background: #f2edff;
+    color: #5b3fb3;
+}
+
+.portion-allergy-strip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #fff0ed;
+    border: 1px solid #f0c9c4;
+    color: #8c221b;
+    font-size: 12.75px;
+    font-weight: 700;
+}
+
+body > main details.portion-details {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.portion-details summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.75px;
+    font-weight: 650;
+    color: #3f5b6d;
+    cursor: pointer;
+    user-select: none;
+}
+
+.portion-details summary::-webkit-details-marker { display: none; }
+
+.portion-details summary:hover {
+    color: var(--accent);
+}
+
+.portion-details-caret {
+    font-size: 11px;
+    transition: transform .15s;
+}
+
+.portion-details[open] .portion-details-caret {
+    transform: rotate(180deg);
 }
 
 .portion-ing-list {
-    margin: 0;
-    padding-left: 1.1rem;
+    margin: 8px 0 0;
+    padding: 8px 0 0 1.15rem;
+    border-top: 1px dashed #dce7ec;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #3d5566;
+    display: grid;
+    gap: 3px;
+}
+
+.empty-days-bar {
+    margin-top: 12px;
+    padding: 11px 14px;
+    border-radius: 11px;
+    border: 1px dashed #cbdce4;
+    background: #f6fafb;
+    color: #465f70;
     font-size: 13.5px;
-    color: var(--muted);
+    line-height: 1.45;
 }
 
 .nutrition-two-col {
@@ -285,24 +613,37 @@ body > main article.day-card {
 
 .targets-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+    gap: 12px;
 }
 
 body > main article.target-card {
-    padding: 14px 16px;
+    padding: 14px 15px;
     border: 1px solid var(--border);
     border-radius: 13px;
     background: #f8fbfc;
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 6px;
+}
+
+.target-card .actions {
+    margin-top: auto;
+    padding-top: 4px;
 }
 
 .target-card-head {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.target-card-head strong {
+    font-size: 14.5px;
+    line-height: 1.3;
+    color: #102e40;
 }
 
 .stock-zero {

@@ -1,10 +1,33 @@
 @page "/tuyen-sinh"
 @model Kms.Web.Pages.EnrollmentModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Tuyển sinh";
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
 }
-<h1>Tuyển sinh</h1>
+<header class="school-page-head">
+    <div class="school-page-head-main">
+        <div class="school-page-meta">
+            <p>@SchoolNavigation.FormatFullDate(Model.Today)</p>
+            @if (!string.IsNullOrEmpty(roleLabel))
+            {
+                <span class="school-role-pill">@roleLabel</span>
+            }
+        </div>
+        <div class="school-title-row">
+            <svg class="kms-icon school-title-icon school-title-icon--enrollment" aria-hidden="true"><use href="/school/icons.svg#user-round-plus"/></svg>
+            <h1>Tuyển sinh</h1>
+        </div>
+        <p class="school-page-desc">
+            @(Model.Management
+                ? "Quản lý năm học, nhóm tuổi, lớp học, nhân sự và phê duyệt hồ sơ đăng ký nhập học."
+                : Model.CanSubmit
+                    ? "Gửi hồ sơ đăng ký nhập học trực tuyến và theo dõi kết quả xếp lớp."
+                    : "Theo dõi hồ sơ tuyển sinh theo phạm vi phân quyền của tài khoản.")
+        </p>
+    </div>
+</header>
 <div asp-validation-summary="All"></div>
 @if (Model.Management)
 {
@@ -80,48 +103,82 @@
         </section>
     </details>
 }
-@if (Model.CanSubmit)
+@if (Model.CanSubmit && !Model.Management)
 {
-    <section>
-        <h2>Hồ sơ mới</h2>
+    <section class="school-card school-card--primary">
+        <div class="school-card-head">
+            <h2>Nộp hồ sơ mới</h2>
+        </div>
         <form method="post" asp-page-handler="Submit" enctype="multipart/form-data">
             <div class="grid">
                 <label>Năm học <select name="yearId" required>
                     @foreach (var year in Model.Years.Where(x => x.EndsOn >= Model.Today))
                     { <option value="@year.Id">@year.Code</option> }
                 </select></label>
-                <label>Họ tên trẻ <input name="name" required maxlength="150"></label>
+                <label>Họ tên trẻ <input name="name" placeholder="VD: Nguyễn Minh An" required maxlength="150"></label>
                 <label>Ngày sinh <input name="birth" type="date" required></label>
                 <label>Giới tính <select name="sex"><option value="Female">Nữ</option><option value="Male">Nam</option></select></label>
-                <label>Giấy khai sinh <input name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png"></label>
-                @if (Model.Management)
-                { <label>Tài khoản phụ huynh <input name="guardianUsername" maxlength="256" required></label> }
+                <div class="field-group">
+                    <span style="display:block;font-weight:700;font-size:.92rem;color:#223e50;margin-bottom:6px;">Giấy khai sinh</span>
+                    <div class="kms-file-picker" data-file-picker data-empty-text="Chưa chọn tệp nào (PDF, JPG, PNG)">
+                        <input id="enrollment-certificate" name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png">
+                        <label for="enrollment-certificate" class="kms-file-btn">Chọn tệp</label>
+                        <span class="kms-file-name" data-file-name>Chưa chọn tệp nào (PDF, JPG, PNG)</span>
+                        <button type="button" class="kms-file-clear" data-file-clear hidden>Xóa</button>
+                    </div>
+                </div>
             </div>
             <div class="actions"><button>Nộp hồ sơ</button></div>
         </form>
     </section>
 }
-<section>
-    <h2>Hồ sơ tuyển sinh</h2>
-    @if (Model.Applications.Count == 0) { <p class="muted">Chưa có hồ sơ.</p> }
+<section class="school-card school-card--primary">
+    <div class="school-card-head">
+        <h2>Hồ sơ tuyển sinh</h2>
+        @if (Model.Applications.Count > 0)
+        {
+            <span class="billing-period-pill">@Model.Applications.Count hồ sơ</span>
+        }
+    </div>
+    @if (Model.Applications.Count == 0)
+    {
+        <div class="school-empty-box">
+            <svg class="kms-icon school-empty-icon" aria-hidden="true"><use href="/school/icons.svg#user-round-plus"/></svg>
+            <strong>Chưa có hồ sơ tuyển sinh trong phạm vi của bạn</strong>
+            <p>
+                @(Model.CanSubmit
+                    ? "Chưa có hồ sơ nào được nộp. Bạn có thể tạo hồ sơ đăng ký nhập học mới ở biểu mẫu bên cạnh."
+                    : "Hồ sơ nhập học do phụ huynh nộp trực tuyến và Ban Giám Hiệu phê duyệt xếp lớp.")
+            </p>
+            @if (!Model.CanSubmit)
+            {
+                <a class="school-empty-action" href="/">← Về trang chủ</a>
+            }
+        </div>
+    }
     @foreach (var item in Model.Applications)
     {
         var application = item.Application;
-        var status = application.Status switch
+        var (status, statusTone) = application.Status switch
         {
-            AdmissionStatus.Approved => $"Đã xếp lớp {item.Room} · {item.Code}",
-            AdmissionStatus.Waitlisted => $"Danh sách chờ · vị trí {application.WaitlistPosition}",
-            AdmissionStatus.Rejected => $"Từ chối · {application.ReviewNotes}",
-            _ => "Chờ duyệt"
+            AdmissionStatus.Approved => ($"Đã xếp lớp {item.Room} · {item.Code}", "ok"),
+            AdmissionStatus.Waitlisted => ($"Danh sách chờ · vị trí {application.WaitlistPosition}", "info"),
+            AdmissionStatus.Rejected => ($"Từ chối · {application.ReviewNotes}", "danger"),
+            _ => ("Chờ duyệt", "warn")
         };
         <article>
-            <strong>@application.ChildName</strong> · @application.DateOfBirth.ToString("dd/MM/yyyy")
-            <p>@status</p>
+            <div class="enrollment-item-head">
+                <div>
+                    <strong>@application.ChildName</strong>
+                    <span class="muted"> · Sinh @application.DateOfBirth.ToString("dd/MM/yyyy")</span>
+                </div>
+                <span class="status-pill status-pill--@statusTone">@status</span>
+            </div>
             @if (application.BirthCertificateFileId is not null)
-            { <p><a asp-page-handler="Certificate" asp-route-id="@application.Id">Tải giấy khai sinh</a></p> }
+            { <p style="margin:6px 0;"><a class="btn-pill-link" asp-page-handler="Certificate" asp-route-id="@application.Id">Tải giấy khai sinh</a></p> }
             @if (Model.Management && application.Status is (AdmissionStatus.Submitted or AdmissionStatus.Waitlisted))
             {
-                <form method="post" asp-page-handler="Review">
+                <form method="post" asp-page-handler="Review" style="margin-top:10px;">
                     <input name="id" type="hidden" value="@application.Id">
                     <div class="grid">
                         <label>Lớp <select name="roomId">
@@ -129,14 +186,42 @@
                             @foreach (var room in Model.Rooms.Where(x => x.SchoolYearId == application.SchoolYearId))
                             { <option value="@room.Id">@room.Name</option> }
                         </select></label>
-                        <label>Lý do khi từ chối <input name="reason" maxlength="1000"></label>
+                        <label>Lý do khi từ chối <input name="reason" maxlength="1000" placeholder="Bắt buộc nhập nếu từ chối hồ sơ..."></label>
                     </div>
                     <div class="actions">
                         <button name="approve" value="true">Duyệt và xếp lớp</button>
-                        <button name="approve" value="false" class="secondary">Từ chối</button>
+                        <button name="approve" value="false" class="btn-danger-outline">Từ chối</button>
                     </div>
                 </form>
             }
         </article>
     }
 </section>
+@if (Model.Management)
+{
+    <details class="school-card">
+        <summary>+ Tạo hồ sơ nhập học trực tiếp (tại trường)</summary>
+        <form method="post" asp-page-handler="Submit" enctype="multipart/form-data" style="margin-top:14px;">
+            <div class="grid">
+                <label>Năm học <select name="yearId" required>
+                    @foreach (var year in Model.Years.Where(x => x.EndsOn >= Model.Today))
+                    { <option value="@year.Id">@year.Code</option> }
+                </select></label>
+                <label>Họ tên trẻ <input name="name" placeholder="VD: Nguyễn Minh An" required maxlength="150"></label>
+                <label>Ngày sinh <input name="birth" type="date" required></label>
+                <label>Giới tính <select name="sex"><option value="Female">Nữ</option><option value="Male">Nam</option></select></label>
+                <div class="field-group">
+                    <span style="display:block;font-weight:700;font-size:.92rem;color:#223e50;margin-bottom:6px;">Giấy khai sinh</span>
+                    <div class="kms-file-picker" data-file-picker data-empty-text="Chưa chọn tệp nào (PDF, JPG, PNG)">
+                        <input id="enrollment-certificate-bgh" name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png">
+                        <label for="enrollment-certificate-bgh" class="kms-file-btn">Chọn tệp</label>
+                        <span class="kms-file-name" data-file-name>Chưa chọn tệp nào (PDF, JPG, PNG)</span>
+                        <button type="button" class="kms-file-clear" data-file-clear hidden>Xóa</button>
+                    </div>
+                </div>
+                <label>Tài khoản phụ huynh <input name="guardianUsername" maxlength="256" placeholder="VD: g10-ph-a" required></label>
+            </div>
+            <div class="actions"><button>Nộp hồ sơ</button></div>
+        </form>
+    </details>
+}

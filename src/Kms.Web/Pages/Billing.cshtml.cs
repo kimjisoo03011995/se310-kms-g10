@@ -14,10 +14,16 @@ namespace Kms.Web.Pages;
 public sealed class BillingModel(KmsDbContext db, BillingService billing, AttendanceScope scope) : PageModel
 {
     public bool CanCollect => User.IsInRole(SchoolSetup.Accountant);
+    public DateOnly Today => scope.Today;
     private long Actor => long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!, CultureInfo.InvariantCulture);
     [BindProperty(SupportsGet = true)] public string? Period { get; set; }
     public string MonthValue => (Period ?? scope.Today.ToString("yyyy-MM", CultureInfo.InvariantCulture));
+    public DateOnly CurrentMonth => TryMonth(MonthValue, out var m) ? m : new DateOnly(scope.Today.Year, scope.Today.Month, 1);
+    public string PrevMonthValue => CurrentMonth.AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public string NextMonthValue => CurrentMonth.AddMonths(1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    public string MonthDisplayLabel => $"Tháng {CurrentMonth.Month}/{CurrentMonth.Year}";
     public IReadOnlyList<AgeGroup> Groups { get; private set; } = [];
+    public IReadOnlyList<ScheduleRow> CurrentSchedules { get; private set; } = [];
     public IReadOnlyList<Student> Students { get; private set; } = [];
     public IReadOnlyList<StatementRow> Statements { get; private set; } = [];
     public StatementRow? Selected { get; private set; }
@@ -26,6 +32,7 @@ public sealed class BillingModel(KmsDbContext db, BillingService billing, Attend
     public string? Qr { get; private set; }
     public sealed record StatementRow(FeeInvoice Invoice, string Student, string Classroom);
     public sealed record ReceiptView(Payment Payment, string Code);
+    public sealed record ScheduleRow(string AgeGroupName, DateOnly EffectiveFromMonth, decimal TuitionAmount, decimal DailyMealAmount);
 
     public async Task<IActionResult> OnGetAsync(long? id, CancellationToken ct)
     {
@@ -58,6 +65,20 @@ public sealed class BillingModel(KmsDbContext db, BillingService billing, Attend
         if (CanCollect)
         {
             Groups = await db.AgeGroups.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct);
+            var schedules = await db.FeeSchedules.AsNoTracking()
+                .Where(x => x.EffectiveFromMonth <= month)
+                .OrderByDescending(x => x.EffectiveFromMonth)
+                .ThenByDescending(x => x.Id)
+                .ToListAsync(ct);
+            var latestByGroup = schedules.GroupBy(x => x.AgeGroupId).ToDictionary(g => g.Key, g => g.First());
+            CurrentSchedules = Groups
+                .Where(g => latestByGroup.ContainsKey(g.Id))
+                .Select(g =>
+                {
+                    var s = latestByGroup[g.Id];
+                    return new ScheduleRow(g.Name, s.EffectiveFromMonth, s.TuitionAmount, s.DailyMealAmount);
+                })
+                .ToList();
             var end = month.AddMonths(1).AddDays(-1);
             Students = await db.Students.AsNoTracking()
                 .Where(x => db.StudentPlacements.Any(p => p.StudentId == x.Id && p.StartsOn <= end &&

@@ -1,6 +1,12 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
+@inject Microsoft.AspNetCore.Identity.UserManager<KmsUser> Users
 @{
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
     var account = User.Identity?.Name;
+    var currentUser = isAuthenticated ? await Users.GetUserAsync(User) : null;
+    var displayName = !string.IsNullOrWhiteSpace(currentUser?.DisplayName) ? currentUser.DisplayName : account;
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
+    var avatarInitial = SchoolNavigation.AvatarInitial(currentUser?.DisplayName, account);
     var current = Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch
     {
         "/care" => "/suc-khoe",
@@ -13,7 +19,7 @@
         <a class="kms-logo" href="/" aria-label="KMS · Trang chủ">
             <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#sprout"/></svg>KMS
         </a>
-        @if (User.Identity?.IsAuthenticated == true)
+        @if (isAuthenticated)
         {
             <button class="kms-toggle" type="button" aria-expanded="false" aria-controls="kms-menu">
                 <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#menu"/></svg>Menu
@@ -22,7 +28,7 @@
                 <a href="/" aria-current="@(current == "" ? "page" : null)">
                     <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#house"/></svg>Trang chủ
                 </a>
-                @foreach (var item in SchoolNavigation.Visible(ReportService.CanAccess(User, Config)))
+                @foreach (var item in SchoolNavigation.Visible(User, Config))
                 {
                     <a href="@item.Path" aria-current="@(current == item.Path ? "page" : null)">
                         <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#@item.Icon"/></svg>@item.Label
@@ -30,19 +36,38 @@
                 }
             </nav>
             <details class="kms-account">
-                <summary aria-label="Tài khoản @account">
-                    <span>@(string.IsNullOrEmpty(account) ? "K" : account[..1].ToUpperInvariant())</span>
+                <summary aria-label="Tài khoản @displayName">
+                    <span class="kms-avatar">@avatarInitial</span>
+                    <span class="kms-account-meta">@(roleLabel ?? displayName)</span>
                     <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#chevron-down"/></svg>
                 </summary>
                 <form method="post" asp-page="/Account/Login" asp-page-handler="Logout">
-                    <strong>@account</strong>
+                    <strong>@displayName</strong>
+                    @if (!string.IsNullOrEmpty(roleLabel))
+                    {
+                        <span class="kms-account-role">@roleLabel · @account</span>
+                    }
                     <button type="submit"><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#log-out"/></svg>Đăng xuất</button>
                 </form>
             </details>
         }
         else
         {
-            <a class="kms-signin" href="/Account/Login">Đăng nhập</a>
+            <div class="kms-guest-actions">
+                @if (current == "/account/login")
+                {
+                    <a class="kms-signin kms-signin--soft" href="/Account/Register">Đăng ký phụ huynh</a>
+                }
+                else if (current == "/account/register")
+                {
+                    <a class="kms-signin kms-signin--soft" href="/Account/Login">Đăng nhập</a>
+                }
+                else
+                {
+                    <a class="kms-guest-link" href="/Account/Register">Đăng ký phụ huynh</a>
+                    <a class="kms-signin kms-signin--soft" href="/Account/Login">Đăng nhập</a>
+                }
+            </div>
         }
     </div>
 </header>

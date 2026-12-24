@@ -3,7 +3,22 @@
     const state = { workspace: null, selectedId: null };
 
     const $ = (id) => document.getElementById(id);
-    const fmtTime = (iso) => iso ? new Date(iso).toLocaleString("vi-VN", { hour12: false }) : "—";
+    const fullLocalDate = new Intl.DateTimeFormat("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh", dateStyle: "full"
+    });
+    const fmtFullDate = (isoDate) => {
+        if (!isoDate) return "—";
+        const text = fullLocalDate.format(new Date(`${isoDate}T12:00:00Z`));
+        return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+    };
+    const fmtTime = (iso) => {
+        if (!iso) return "—";
+        const normalized = /(?:Z|[+-]\d{2}:\d{2})$/.test(String(iso)) ? iso : `${iso}Z`;
+        const d = new Date(normalized);
+        const day = d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+        const time = d.toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false });
+        return `${day} · ${time}`;
+    };
     const statusLabels = {
         PendingReview: "Chờ BGH duyệt",
         Approved: "Đã duyệt",
@@ -43,13 +58,14 @@
     }
 
     function renderRoleLabel(roles) {
-        const names = [];
-        if (roles.isManagement) names.push("Ban Giám Hiệu");
-        if (roles.isTechnician) names.push("Kỹ thuật Camera");
-        if (roles.isTeacher) names.push("Giáo viên");
-        if (roles.isGuardian) names.push("Phụ huynh");
         const el = $("role-label");
-        el.textContent = names.length ? `Vai trò: ${names.join(" · ")}` : "Chưa có phân quyền camera";
+        const serverRole = el?.dataset.serverRole?.trim();
+        const names = [];
+        if (roles.isManagement) names.push("Ban giám hiệu");
+        if (roles.isTechnician) names.push("Kỹ thuật camera");
+        if (roles.isTeacher) names.push(serverRole || "Giáo viên");
+        if (roles.isGuardian) names.push("Phụ huynh");
+        el.textContent = serverRole || (names.length ? names.join(" · ") : "Tài khoản");
         el.hidden = false;
     }
 
@@ -63,13 +79,19 @@
             ? ws.cameras.filter((c) => c.isActive && c.classroomId === student.classroomId)
             : ws.cameras.filter((c) => c.isActive);
         cameraSelect.innerHTML = matching.length
-            ? matching.map((c) => `<option value="${c.id}">${escapeHtml(c.classroomName)} — ${escapeHtml(c.name)} (lưu ${c.retentionDays} ngày)</option>`).join("")
+            ? matching.map((c) => {
+                const nameHasRoom = c.classroomName && c.name.toLowerCase().includes(c.classroomName.toLowerCase());
+                const label = nameHasRoom || !c.classroomName
+                    ? `${c.name} (lưu ${c.retentionDays} ngày)`
+                    : `${c.classroomName} · ${c.name} (lưu ${c.retentionDays} ngày)`;
+                return `<option value="${c.id}">${escapeHtml(label)}</option>`;
+            }).join("")
             : `<option value="">Chưa có camera đang hoạt động cho lớp này</option>`;
     }
 
     function renderWorkspace(ws) {
         state.workspace = ws;
-        $("workspace-date").textContent = `Ngày làm việc: ${ws.today}`;
+        $("workspace-date").textContent = fmtFullDate(ws.today);
         renderRoleLabel(ws.roles);
 
         const isStaff = ws.roles.isManagement || ws.roles.isTechnician;
@@ -86,8 +108,10 @@
         $("nav-submit").hidden = !canSubmit;
         if (canSubmit) {
             const currentStudent = $("request-student").value;
+            const distinctRooms = new Set(ws.students.map((s) => s.classroomId).filter(Boolean));
+            const showRoomInStudent = distinctRooms.size > 1;
             $("request-student").innerHTML = ws.students
-                .map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.code)}) — ${escapeHtml(s.classroomName)}</option>`)
+                .map((s) => `<option value="${s.id}">${escapeHtml(s.fullName)}${showRoomInStudent && s.classroomName ? ` · ${escapeHtml(s.classroomName)}` : ""}</option>`)
                 .join("");
             if (currentStudent && ws.students.some((s) => String(s.id) === currentStudent)) {
                 $("request-student").value = currentStudent;
@@ -107,8 +131,17 @@
             renderDevices(ws.cameras);
         }
 
+        const statusChip = $("subnav-camera-status");
+        if (statusChip) {
+            const openCount = (ws.requests || []).filter((r) => r.status !== "Closed" && r.status !== "Rejected").length;
+            statusChip.textContent = openCount > 0
+                ? `${openCount} đơn đang theo dõi · Tối đa 60 phút/lần`
+                : "Lưu trữ nội bộ · Tối đa 60 phút/lần";
+        }
+
         renderRequests(ws.requests);
         renderNotices(ws.notices);
+        updateSubnavActive();
 
         const urlReq = Number(new URLSearchParams(location.search).get("request"));
         if (!state.selectedId && urlReq && ws.requests.some((r) => r.id === urlReq)) {
@@ -121,6 +154,8 @@
 
     function renderRequests(requests) {
         const list = $("request-list");
+        const hint = $("requests-hint");
+        if (hint) hint.hidden = !requests.length;
         if (!requests.length) {
             list.innerHTML = `<li class="empty-row">Chưa có yêu cầu trích xuất camera nào trong phạm vi của bạn.</li>`;
             return;
@@ -150,12 +185,12 @@
         list.innerHTML = devices.map((d) => `<li class="request-row">
             <div>
                 <strong class="row-title">${escapeHtml(d.name)} · ${escapeHtml(d.classroomName)}</strong>
-                <span class="row-detail">NVR: ${escapeHtml(d.recorderKey)} / Kênh: ${escapeHtml(d.channelKey)} · Lưu ${d.retentionDays} ngày</span>
-                <div class="actions">
-                    <button type="button" class="button button-secondary" data-edit-device="${d.id}">Chỉnh sửa</button>
-                </div>
+                <span class="row-detail">NVR: ${escapeHtml(d.recorderKey)} · Kênh: ${escapeHtml(d.channelKey)} · Lưu ${d.retentionDays} ngày</span>
             </div>
-            <span class="status" data-status="${d.isActive ? "Approved" : "Rejected"}">${d.isActive ? "Hoạt động" : "Tạm ngưng"}</span>
+            <div class="device-row-actions">
+                <span class="device-status-pill" data-active="${d.isActive ? "true" : "false"}">${d.isActive ? "Hoạt động" : "Tạm ngưng"}</span>
+                <button type="button" class="button button-secondary button-sm" data-edit-device="${d.id}">Chỉnh sửa</button>
+            </div>
         </li>`).join("");
     }
 
@@ -393,6 +428,112 @@
         await loadAudit();
     }
 
+    function parseTimeMinutes(val) {
+        if (!val || !val.includes(":")) return null;
+        const [h, m] = val.split(":").map(Number);
+        if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+        return h * 60 + m;
+    }
+
+    function formatMinutesToTime(totalMinutes) {
+        const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMinutes));
+        const h = String(Math.floor(clamped / 60)).padStart(2, "0");
+        const m = String(clamped % 60).padStart(2, "0");
+        return `${h}:${m}`;
+    }
+
+    function updateDurationPreview() {
+        const badge = $("duration-preview");
+        if (!badge) return;
+        const startMin = parseTimeMinutes($("start-time")?.value);
+        const endMin = parseTimeMinutes($("end-time")?.value);
+        if (startMin === null || endMin === null) {
+            badge.hidden = true;
+            return;
+        }
+        const diff = endMin - startMin;
+        badge.hidden = false;
+        if (diff <= 0) {
+            badge.dataset.invalid = "true";
+            badge.textContent = "Giờ kết thúc phải sau giờ bắt đầu";
+        } else if (diff > 60) {
+            badge.dataset.invalid = "true";
+            badge.textContent = `Vượt quá 60 phút (${diff} phút)`;
+        } else {
+            badge.dataset.invalid = "false";
+            badge.textContent = `Thời lượng: ${diff} phút`;
+        }
+    }
+
+    function updateEvidencePreview() {
+        const input = $("request-evidence");
+        const status = $("evidence-status");
+        const list = $("evidence-file-list");
+        const clearBtn = $("evidence-clear");
+        if (!input || !status || !list) return;
+        const files = Array.from(input.files || []);
+        if (!files.length) {
+            status.textContent = "Chưa chọn ảnh nào";
+            list.innerHTML = "";
+            list.hidden = true;
+            if (clearBtn) clearBtn.hidden = true;
+            return;
+        }
+        status.textContent = `Đã chọn ${files.length} ảnh`;
+        if (clearBtn) clearBtn.hidden = false;
+        list.innerHTML = files.map((f) => {
+            const sizeKb = f.size >= 1024 * 1024
+                ? `${(f.size / (1024 * 1024)).toFixed(1)} MB`
+                : `${Math.max(1, Math.round(f.size / 1024))} KB`;
+            return `<span class="file-chip">${escapeHtml(f.name)} (${sizeKb})</span>`;
+        }).join("");
+        list.hidden = false;
+    }
+
+    function updateSubnavActive() {
+        const links = [...document.querySelectorAll(".sidebar-nav a")].filter((a) => !a.hidden);
+        if (!links.length) return;
+        const matched = links.find((a) => a.hash === location.hash) || links[0];
+        for (const link of links) {
+            if (link === matched) link.setAttribute("aria-current", "location");
+            else link.removeAttribute("aria-current");
+        }
+    }
+
+    window.addEventListener("hashchange", updateSubnavActive);
+    document.querySelector(".sidebar-nav")?.addEventListener("click", (e) => {
+        const link = e.target.closest("a");
+        if (!link) return;
+        document.querySelectorAll(".sidebar-nav a").forEach((a) => {
+            if (a === link) a.setAttribute("aria-current", "location");
+            else a.removeAttribute("aria-current");
+        });
+    });
+
+    $("start-time")?.addEventListener("input", updateDurationPreview);
+    $("end-time")?.addEventListener("input", updateDurationPreview);
+    document.querySelectorAll("[data-duration]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const duration = Number(btn.dataset.duration || 30);
+            const startInput = $("start-time");
+            const endInput = $("end-time");
+            let startMin = parseTimeMinutes(startInput.value);
+            if (startMin === null) {
+                startMin = 8 * 60;
+                startInput.value = formatMinutesToTime(startMin);
+            }
+            endInput.value = formatMinutesToTime(startMin + duration);
+            updateDurationPreview();
+        });
+    });
+
+    $("request-evidence")?.addEventListener("change", updateEvidencePreview);
+    $("evidence-clear")?.addEventListener("click", () => {
+        const input = $("request-evidence");
+        if (input) input.value = "";
+        updateEvidencePreview();
+    });
+
     $("request-student").addEventListener("change", syncCamerasForStudent);
     $("refresh").addEventListener("click", () => refreshAll().catch((err) => showFeedback(err.message, true)));
 
@@ -402,11 +543,36 @@
             const form = new FormData(e.currentTarget);
             const result = await api("/api/camera/requests", { method: "POST", body: form });
             e.currentTarget.reset();
+            if (state.workspace?.today) $("incident-date").value = state.workspace.today;
+            updateDurationPreview();
+            updateEvidencePreview();
             showFeedback(`Đã gửi yêu cầu ${result.code} đến Ban Giám Hiệu.`);
             state.selectedId = result.id;
             await refreshAll();
         } catch (err) {
             showFeedback(err.message, true);
+        }
+    });
+
+    function resetDeviceForm(closeForm = true) {
+        $("device-id").value = "";
+        $("device-form").reset();
+        $("device-retention").value = "30";
+        $("device-active").checked = true;
+        if ($("device-submit-btn")) $("device-submit-btn").textContent = "Lưu thiết bị";
+        if ($("device-reset")) $("device-reset").textContent = "Đóng";
+        if (closeForm) $("device-form").hidden = true;
+    }
+
+    $("toggle-device-form")?.addEventListener("click", () => {
+        const form = $("device-form");
+        if (!form) return;
+        if (form.hidden) {
+            resetDeviceForm(false);
+            form.hidden = false;
+            form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } else {
+            resetDeviceForm(true);
         }
     });
 
@@ -427,10 +593,7 @@
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload)
             });
-            $("device-id").value = "";
-            e.currentTarget.reset();
-            $("device-retention").value = "30";
-            $("device-active").checked = true;
+            resetDeviceForm(true);
             showFeedback("Đã lưu cấu hình thiết bị camera NVR.");
             await refreshAll();
         } catch (err) {
@@ -438,12 +601,7 @@
         }
     });
 
-    $("device-reset").addEventListener("click", () => {
-        $("device-id").value = "";
-        $("device-form").reset();
-        $("device-retention").value = "30";
-        $("device-active").checked = true;
-    });
+    $("device-reset").addEventListener("click", () => resetDeviceForm(true));
 
     $("request-list").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-open-request]");
@@ -463,6 +621,10 @@
         $("device-channel").value = dev.channelKey;
         $("device-retention").value = dev.retentionDays;
         $("device-active").checked = dev.isActive;
+        if ($("device-submit-btn")) $("device-submit-btn").textContent = "Cập nhật thiết bị";
+        if ($("device-reset")) $("device-reset").textContent = "Hủy sửa";
+        $("device-form").hidden = false;
+        $("device-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
     });
 
     refreshAll().catch((err) => showFeedback(err.message, true));

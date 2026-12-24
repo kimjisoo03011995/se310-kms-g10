@@ -1,8 +1,10 @@
 @page "/attend"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     var tokens = Antiforgery.GetAndStoreTokens(HttpContext);
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
 }
 <!doctype html>
 <html lang="vi">
@@ -25,7 +27,7 @@
             <div class="page-intro-main">
                 <div class="page-meta">
                     <p id="workspace-date"></p>
-                    <span class="role-pill" id="role-label" hidden></span>
+                    <span class="role-pill" id="role-label" data-server-role="@roleLabel" hidden="@string.IsNullOrEmpty(roleLabel)">@roleLabel</span>
                 </div>
                 <div class="page-title-row">
                     <svg class="kms-icon page-title-icon page-title-icon--attend" aria-hidden="true"><use href="/school/icons.svg#scan-line"/></svg>
@@ -38,12 +40,12 @@
                     <select id="classroom"></select>
                 </label>
                 <button id="refresh" class="button button-secondary" type="button">
-                    <span aria-hidden="true">↻</span> Cập nhật
+                    <span aria-hidden="true">↻</span> Tải lại
                 </button>
             </div>
         </header>
 
-        <nav class="subnav sidebar-nav" aria-label="Điều hướng trong trang điểm danh">
+        <nav id="attend-subnav" class="subnav sidebar-nav" aria-label="Điều hướng trong trang điểm danh">
             <a href="#workspace" class="nav-overview"><span aria-hidden="true">⌂</span> Tổng quan</a>
             <div id="teacher-nav" hidden>
                 <a href="#arrival-panel"><span aria-hidden="true">✓</span> Điểm danh</a>
@@ -57,17 +59,60 @@
                 <a id="nav-leave" href="#leave"><span aria-hidden="true">≡</span> Gửi đơn nghỉ</a>
                 <a id="nav-notices" href="#notices"><span aria-hidden="true">◷</span> Thông báo</a>
             </div>
+            <span class="subnav-status" id="subnav-class-badge" hidden></span>
         </nav>
 
             <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
-            <p id="workspace-empty" class="panel empty-state" hidden>Tài khoản chưa có lớp phụ trách, trẻ được liên kết hoặc quyền đón hộ đang có hiệu lực.</p>
+            <section id="workspace-empty" class="panel" hidden>
+                <div class="school-empty-box">
+                    <svg class="kms-icon school-empty-icon" aria-hidden="true"><use href="/school/icons.svg#scan-line"/></svg>
+                    <strong>Chưa có phiên điểm danh hoặc ủy quyền đón trẻ đang hiệu lực</strong>
+                    <p>Tài khoản hiện chưa có lớp phụ trách, trẻ liên kết hoặc yêu cầu ủy quyền đón hộ trong hôm nay. Nếu bạn là người đón hộ, hãy nhờ phụ huynh đăng ký ủy quyền trước giờ tan học ít nhất 30 phút.</p>
+                    <div class="actions" style="justify-content:center;margin-top:6px;">
+                        <a class="school-empty-action" href="/tro-ly">Xem hướng dẫn đón hộ</a>
+                        <a class="school-empty-action" href="/">← Về trang chủ</a>
+                    </div>
+                </div>
+            </section>
 
             <div id="teacher" hidden>
-                <dl class="stats" aria-label="Tình hình lớp trong ngày">
-                    <div><dt>Trẻ trong lớp</dt><dd id="stat-students">—</dd></div>
-                    <div><dt>Đã check-in</dt><dd id="stat-arrived">—</dd></div>
-                    <div><dt>Đã bàn giao</dt><dd id="stat-released">—</dd></div>
-                    <div><dt>Yêu cầu đón chờ xử lý</dt><dd id="stat-pickup">—</dd></div>
+                <dl class="stats stats-attend" aria-label="Tình hình lớp trong ngày">
+                    <div class="stat-card">
+                        <div class="stat-content">
+                            <dt>Trẻ trong lớp</dt>
+                            <dd><span id="stat-students">—</span><small class="stat-unit">trẻ</small></dd>
+                        </div>
+                        <span class="stat-icon stat-icon--blue" aria-hidden="true">
+                            <svg class="kms-icon"><use href="/school/icons.svg#users"/></svg>
+                        </span>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-content">
+                            <dt>Đã check-in</dt>
+                            <dd><span id="stat-arrived">—</span><small class="stat-unit" id="stat-arrived-of"></small></dd>
+                        </div>
+                        <span class="stat-icon stat-icon--teal" aria-hidden="true">
+                            <svg class="kms-icon"><use href="/school/icons.svg#circle-check"/></svg>
+                        </span>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-content">
+                            <dt>Đã bàn giao</dt>
+                            <dd><span id="stat-released">—</span><small class="stat-unit" id="stat-released-of"></small></dd>
+                        </div>
+                        <span class="stat-icon stat-icon--amber" aria-hidden="true">
+                            <svg class="kms-icon"><use href="/school/icons.svg#scan-line"/></svg>
+                        </span>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-content">
+                            <dt>Yêu cầu đón chờ xử lý</dt>
+                            <dd><span id="stat-pickup">—</span><small class="stat-unit">yêu cầu</small></dd>
+                        </div>
+                        <span class="stat-icon stat-icon--purple" aria-hidden="true">
+                            <svg class="kms-icon"><use href="/school/icons.svg#messages-square"/></svg>
+                        </span>
+                    </div>
                 </dl>
 
                 <div class="teacher-grid">
@@ -84,8 +129,12 @@
                     <section id="pickup-panel" class="panel" aria-labelledby="pickup-title">
                         <h2 id="pickup-title">Bàn giao trẻ</h2>
                         <p class="panel-note">Cho phụ huynh quét mã của lớp. Đối chiếu người đón trước khi xác nhận.</p>
-                        <button id="open-qr" class="button" type="button">Hiện mã QR</button>
-                        <button id="hide-qr" class="button button-secondary" type="button" hidden>Ẩn mã QR</button>
+                        <div class="actions">
+                            <button id="open-qr" class="button button-soft" type="button">
+                                <svg class="kms-icon button-icon" aria-hidden="true"><use href="/school/icons.svg#scan-line"/></svg>Hiện mã QR
+                            </button>
+                            <button id="hide-qr" class="button button-secondary" type="button" hidden>Ẩn mã QR</button>
+                        </div>
                         <figure id="qr-box" class="qr-box" hidden>
                             <img id="qr-image" width="240" height="240" alt="Mã QR phiên đón trẻ">
                             <figcaption>
@@ -106,7 +155,7 @@
                     <section id="meal-panel" class="panel" aria-labelledby="meal-title">
                         <h2 id="meal-title">Suất ăn</h2>
                         <p class="panel-note">Xem số suất theo ngày trước khi chốt để bàn giao cho kế toán.</p>
-                        <form id="meal" class="fields">
+                        <form id="meal" class="fields meal-fields">
                             <label>Ngày báo ăn <input type="date" name="day" required></label>
                             <div class="actions">
                                 <button class="button button-secondary" type="submit" value="preview">Xem suất ăn</button>
@@ -153,13 +202,19 @@
                         <div class="fields form-grid">
                             <label>Trẻ <select name="studentId" id="delegation-children" required></select></label>
                             <label>Ngày đón <input type="date" name="day" required></label>
-                            <label>Tên tài khoản người đón <input name="account" maxlength="256" required></label>
-                            <label>Họ tên <input name="name" maxlength="150" required></label>
-                            <label>Số điện thoại <input type="tel" name="phone" maxlength="32" required></label>
-                            <label>CCCD <input name="identityNumber" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" autocomplete="off" required></label>
-                            <label class="full-width">Ảnh đối chiếu (JPEG hoặc PNG, tối đa 2 MB)
-                                <input type="file" name="photo" accept="image/jpeg,image/png" required>
-                            </label>
+                            <label>Tên tài khoản người đón <input name="account" maxlength="256" placeholder="VD: g10-don-ho" required></label>
+                            <label>Họ tên <input name="name" maxlength="150" placeholder="VD: Nguyễn Văn A" required></label>
+                            <label>Số điện thoại <input type="tel" name="phone" maxlength="32" placeholder="VD: 0901234567" required></label>
+                            <label>CCCD <input name="identityNumber" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="12 chữ số CCCD" autocomplete="off" required></label>
+                            <div class="full-width">
+                                <span style="display:block;color:#223e50;font-weight:700;font-size:13.5px;margin-bottom:6px;">Ảnh đối chiếu (JPEG hoặc PNG, tối đa 2 MB)</span>
+                                <div class="kms-file-picker" data-file-picker data-empty-text="Chưa chọn ảnh chân dung">
+                                    <input id="delegation-photo" type="file" name="photo" accept="image/jpeg,image/png" required>
+                                    <label for="delegation-photo" class="kms-file-btn">Chọn ảnh từ máy</label>
+                                    <span class="kms-file-name" data-file-name>Chưa chọn ảnh chân dung</span>
+                                    <button type="button" class="kms-file-clear" data-file-clear hidden>Xóa</button>
+                                </div>
+                            </div>
                             <div class="full-width"><button class="button" type="submit">Đăng ký đón hộ</button></div>
                         </div>
                     </form>

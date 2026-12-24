@@ -1,47 +1,119 @@
 @page "/so-lien-lac"
 @model Kms.Web.Pages.JournalModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Sổ liên lạc";
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
+    var unreadCount = Model.Notifications.Count(n => n.ReadAtUtc is null);
+    static string NoticeTone(string title)
+    {
+        var t = (title ?? "").ToLowerInvariant();
+        if (t.Contains("nặng") || t.Contains("béo phì") || t.Contains("khẩn")) return "danger";
+        if (t.Contains("cảnh báo") || t.Contains("dị ứng") || t.Contains("nhẹ cân") || t.Contains("thấp còi")) return "warn";
+        return "info";
+    }
 }
-<h1>Sổ liên lạc</h1>
+<header class="school-page-head">
+    <div class="school-page-head-main">
+        <div class="school-page-meta">
+            <p>@SchoolNavigation.FormatFullDate(Model.Today)</p>
+            @if (!string.IsNullOrEmpty(roleLabel))
+            {
+                <span class="school-role-pill">@roleLabel</span>
+            }
+        </div>
+        <div class="school-title-row">
+            <svg class="kms-icon school-title-icon school-title-icon--journal" aria-hidden="true"><use href="/school/icons.svg#messages-square"/></svg>
+            <h1>Sổ liên lạc</h1>
+        </div>
+        <p class="school-page-desc">
+            @(Model.CanPublish
+                ? "Ghi nhận nhật ký sinh hoạt hằng ngày, trao đổi với phụ huynh và theo dõi thông báo lớp học."
+                : Model.Child is not null
+                    ? "Theo dõi nhật ký sinh hoạt hằng ngày của bé, trao đổi với giáo viên và xem thông báo lớp học."
+                    : "Theo dõi nhật ký sinh hoạt, tin nhắn và thông báo theo phạm vi phân quyền của tài khoản.")
+        </p>
+    </div>
+    @if (Model.Child is { } headerChild)
+    {
+        <div class="school-page-actions">
+            <form method="get">
+                <label>Học sinh đang xem
+                    <select name="StudentId" onchange="this.form.submit()">
+                        @foreach (var student in Model.Children)
+                        {
+                            <option value="@student.Id" selected="@(student.Id == headerChild.Id)">@student.FullName</option>
+                        }
+                    </select>
+                </label>
+                <noscript><button class="btn-sm">Xem sổ</button></noscript>
+            </form>
+        </div>
+    }
+</header>
+
+@if (Model.Child is not null || Model.Notifications.Count > 0)
+{
+    <nav class="school-subnav" aria-label="Điều hướng trong sổ liên lạc">
+        @if (Model.Child is not null)
+        {
+            <a href="#journal-section" aria-current="location">Nhật ký</a>
+            <a href="#messages-section">Tin nhắn</a>
+        }
+        <a href="#notices-section">
+            Thông báo
+            @if (unreadCount > 0)
+            {
+                <span class="school-subnav-badge">@unreadCount</span>
+            }
+        </a>
+        @if (Model.Child is { } navChild)
+        {
+            <span class="school-subnav-status">Đang xem: @navChild.FullName</span>
+        }
+    </nav>
+}
+
 <div asp-validation-summary="All"></div>
 <div id="journal-live" data-last="@(Model.Notifications.FirstOrDefault()?.Id ?? 0)" role="status" aria-live="polite"></div>
 <script src="/school/journal.js" asp-append-version="true" defer></script>
 @if (Model.Child is { } child)
 {
-    <section>
-        <form method="get" class="actions">
-            <label>Chọn trẻ <select name="StudentId">
-                @foreach (var student in Model.Children)
-                { <option value="@student.Id" selected="@(student.Id == child.Id)">@student.FullName (@student.Code)</option> }
-            </select></label>
-            <button>Xem sổ</button>
-        </form>
-    </section>
     @if (Model.CanPublish)
     {
         var current = Model.Current;
-        <section>
-            <h2>Nhật ký ngày @Model.Today.ToString("dd/MM/yyyy")</h2>
+        <section id="journal-section" class="school-card school-card--primary">
+            <div class="school-card-head">
+                <h2>Nhật ký ngày @Model.Today.ToString("dd/MM/yyyy")</h2>
+            </div>
             <form method="post" asp-page-handler="Publish">
                 <input name="StudentId" type="hidden" value="@child.Id">
                 <input name="day" type="hidden" value="@Model.Today.ToString("yyyy-MM-dd")">
-                <div class="grid">
-                    <label>Ăn uống <textarea name="meals" maxlength="1000" rows="2">@current?.Meals</textarea></label>
-                    <label>Giấc ngủ <textarea name="sleep" maxlength="1000" rows="2">@current?.Sleep</textarea></label>
-                    <label>Vệ sinh <textarea name="hygiene" maxlength="1000" rows="2">@current?.Hygiene</textarea></label>
-                    <label>Hoạt động <textarea name="activities" maxlength="2000" rows="2">@current?.Activities</textarea></label>
-                    <label>Sức khỏe <textarea name="health" maxlength="1000" rows="2">@current?.HealthNotes</textarea></label>
-                    <label class="check"><input type="checkbox" name="urgent" value="true" checked="@(current?.IsUrgent == true)"> Gửi cảnh báo sức khỏe</label>
+                <div class="journal-form-grid">
+                    <label>Ăn uống <textarea name="meals" maxlength="1000" rows="2" placeholder="VD: Ăn hết suất sáng và trưa, uống đủ sữa...">@current?.Meals</textarea></label>
+                    <label>Giấc ngủ <textarea name="sleep" maxlength="1000" rows="2" placeholder="VD: Ngủ trưa ngon từ 12:00 – 14:00...">@current?.Sleep</textarea></label>
+                    <label>Vệ sinh <textarea name="hygiene" maxlength="1000" rows="2" placeholder="VD: Đi vệ sinh bình thường, rửa tay sạch...">@current?.Hygiene</textarea></label>
+                    <label>Hoạt động <textarea name="activities" maxlength="2000" rows="2" placeholder="VD: Tham gia vẽ tranh, chơi vận động ngoài trời...">@current?.Activities</textarea></label>
+                    <label class="full-width">Sức khỏe <textarea name="health" maxlength="1000" rows="2" placeholder="VD: Bé vui vẻ, thân nhiệt ổn định (ghi chú thêm nếu có dấu hiệu bất thường)...">@current?.HealthNotes</textarea></label>
                 </div>
-                <div class="actions"><button>Đăng nhật ký</button></div>
+                <div class="journal-form-footer">
+                    <label class="check"><input type="checkbox" name="urgent" value="true" checked="@(current?.IsUrgent == true)"> Gửi cảnh báo sức khỏe tới phụ huynh</label>
+                    <button type="submit">Đăng nhật ký</button>
+                </div>
             </form>
         </section>
     }
-    <section>
-        <h2>Nhật ký của @child.FullName</h2>
-        @if (Model.Journals.Count == 0) { <p class="muted">Chưa có nhật ký.</p> }
+    <section id="@(Model.CanPublish ? "journal-history" : "journal-section")" class="school-card">
+        <div class="school-card-head">
+            <h2>Nhật ký của @child.FullName</h2>
+        </div>
+        @if (Model.Journals.Count == 0)
+        {
+            <div class="school-empty-box school-empty-box--compact">
+                <p>Chưa có nhật ký nào cho @child.FullName.</p>
+            </div>
+        }
         @foreach (var item in Model.Journals)
         {
             <article>
@@ -79,22 +151,29 @@
             </article>
         }
     </section>
-    <section>
-        <h2>Tin nhắn</h2>
+    <section id="messages-section" class="school-card">
+        <div class="school-card-head">
+            <h2>Tin nhắn</h2>
+        </div>
         @if (Model.Recipients.Count > 0)
         {
-            <form method="post" asp-page-handler="Send">
+            <form method="post" asp-page-handler="Send" style="margin-bottom:14px;">
                 <input name="StudentId" type="hidden" value="@child.Id">
-                <div class="grid">
+                <div class="journal-msg-grid">
                     <label>Gửi đến <select name="recipient" required>
                         @foreach (var recipient in Model.Recipients) { <option value="@recipient.Id">@recipient.DisplayName</option> }
                     </select></label>
-                    <label>Nội dung <textarea name="body" maxlength="4000" rows="3" required></textarea></label>
+                    <label>Nội dung <textarea name="body" maxlength="4000" rows="2" placeholder="@(Model.CanPublish ? "Nhập nội dung trao đổi nhanh với phụ huynh..." : "Nhập nội dung trao đổi nhanh với giáo viên...")" required></textarea></label>
                 </div>
-                <div class="actions"><button>Gửi tin nhắn</button></div>
+                <div class="actions"><button type="submit" class="@(Model.CanPublish ? "secondary" : "")">Gửi tin nhắn</button></div>
             </form>
         }
-        @if (Model.Messages.Count == 0) { <p class="muted">Chưa có tin nhắn.</p> }
+        @if (Model.Messages.Count == 0)
+        {
+            <div class="school-empty-box school-empty-box--compact">
+                <p>Chưa có tin nhắn trao đổi nào.</p>
+            </div>
+        }
         @foreach (var item in Model.Messages)
         {
             <article>
@@ -105,7 +184,7 @@
                     <form method="post" asp-page-handler="Read">
                         <input name="StudentId" type="hidden" value="@child.Id">
                         <input name="messageId" type="hidden" value="@item.Message.Id">
-                        <button class="secondary">Đánh dấu đã đọc</button>
+                        <button class="secondary btn-sm">Đánh dấu đã đọc</button>
                     </form>
                 }
             </article>
@@ -114,37 +193,76 @@
 }
 else
 {
-    <p class="muted">Chưa có trẻ được liên kết hoặc lớp được phân công.</p>
+    <section class="school-card">
+        <div class="school-empty-box">
+            <svg class="kms-icon school-empty-icon" aria-hidden="true"><use href="/school/icons.svg#messages-square"/></svg>
+            <strong>Chưa có trẻ thuộc phạm vi theo dõi</strong>
+            <p>Tài khoản chưa có trẻ được liên kết hoặc lớp được phân công để hiển thị sổ liên lạc.</p>
+        </div>
+    </section>
 }
-<section>
-    <h2>Thông báo</h2>
+<section id="notices-section" class="school-card">
+    <div class="school-card-head">
+        <h2>Thông báo</h2>
+        @if (unreadCount > 0)
+        {
+            <form method="post" asp-page-handler="ReadAll" style="margin:0;">
+                <input name="StudentId" type="hidden" value="@Model.StudentId">
+                <button type="submit" class="secondary btn-sm">Đánh dấu tất cả đã đọc (@unreadCount)</button>
+            </form>
+        }
+    </div>
     @if (Model.PushKey is { } key)
     {
-        <form method="post" asp-page-handler="PushSubscription" data-push-key="@key" id="journal-push">
-            <div class="actions">
-                <button type="button" id="enable-push">Bật thông báo trên thiết bị</button>
-                <button type="button" class="secondary" id="disable-push">Tắt thông báo trên thiết bị</button>
+        <form method="post" asp-page-handler="PushSubscription" data-push-key="@key" id="journal-push" style="margin-bottom:12px;">
+            <div class="actions" style="margin-top:0;">
+                <button type="button" id="enable-push" class="btn-sm">Bật thông báo trên thiết bị</button>
+                <button type="button" class="secondary btn-sm" id="disable-push">Tắt thông báo trên thiết bị</button>
             </div>
             <p class="muted" role="status" id="push-status"></p>
         </form>
         <script src="/school/journal-push.js" asp-append-version="true" defer></script>
     }
-    @if (Model.Notifications.Count == 0) { <p class="muted">Chưa có thông báo.</p> }
-    @foreach (var notice in Model.Notifications)
+    @if (Model.Notifications.Count == 0)
     {
-        <article>
-            <strong>@notice.Title</strong>
-            <p>@notice.Body</p>
-            @if (Url.IsLocalUrl(notice.RelativeUrl))
-            { <p><a href="@notice.RelativeUrl">Xem thông báo</a></p> }
-            @if (notice.ReadAtUtc is null)
+        <div class="school-empty-box school-empty-box--compact">
+            <p>Chưa có thông báo mới.</p>
+        </div>
+    }
+    else
+    {
+        <ul class="journal-notice-list">
+            @foreach (var notice in Model.Notifications)
             {
-                <form method="post" asp-page-handler="Read">
-                    <input name="StudentId" type="hidden" value="@Model.StudentId">
-                    <input name="notificationId" type="hidden" value="@notice.Id">
-                    <button class="secondary">Đánh dấu đã đọc</button>
-                </form>
+                var localTime = DateTime.SpecifyKind(notice.CreatedAtUtc, DateTimeKind.Utc).AddHours(7).ToString("dd/MM/yyyy · HH:mm");
+                var tone = NoticeTone(notice.Title);
+                <li class="journal-notice-row">
+                    <span class="journal-notice-dot journal-notice-dot--@tone" aria-hidden="true"></span>
+                    <div class="journal-notice-content">
+                        <strong>@notice.Title</strong>
+                        <p>@notice.Body</p>
+                        <span class="journal-notice-meta">@localTime</span>
+                    </div>
+                    <div class="journal-notice-actions">
+                        @if (Url.IsLocalUrl(notice.RelativeUrl))
+                        {
+                            <a class="btn-pill-link" href="@notice.RelativeUrl">Xem chi tiết</a>
+                        }
+                        @if (notice.ReadAtUtc is null)
+                        {
+                            <form method="post" asp-page-handler="Read" style="margin:0;">
+                                <input name="StudentId" type="hidden" value="@Model.StudentId">
+                                <input name="notificationId" type="hidden" value="@notice.Id">
+                                <button type="submit" class="secondary btn-sm">Đã đọc</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="journal-read-tag">Đã đọc</span>
+                        }
+                    </div>
+                </li>
             }
-        </article>
+        </ul>
     }
 </section>

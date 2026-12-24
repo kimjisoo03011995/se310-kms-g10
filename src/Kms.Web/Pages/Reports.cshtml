@@ -1,23 +1,43 @@
 @page "/bao-cao"
 @model Kms.Web.Pages.ReportsModel
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Báo cáo quản trị";
     var data = Model.Snapshot!;
+    var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
 }
 <style>
-    .kpi-value { font-size: 1.6rem; font-weight: 800; margin: .25rem 0; color: #075975; }
-    .badge { display: inline-block; font-size: .8rem; font-weight: 700; padding: .15rem .5rem; border-radius: .3rem; }
+    .kpi-value { font-size: 1.65rem; font-weight: 850; margin: .25rem 0; color: #075975; font-variant-numeric: tabular-nums; }
+    .badge { display: inline-flex; align-items: center; font-size: .78rem; font-weight: 750; padding: .15rem .55rem; border-radius: 999px; white-space: nowrap; }
     .badge-warn { background: #fff4d6; color: #7c4d00; border: 1px solid #e6c675; }
     .badge-ok { background: #e2f5ee; color: #14765a; border: 1px solid #9bd4be; }
-    .bar { height: .45rem; background: #e2eef3; border-radius: .25rem; overflow: hidden; margin: .4rem 0; }
+    .bar { height: .45rem; background: #e2eef3; border-radius: .25rem; overflow: hidden; margin: .45rem 0; }
     .bar > span { display: block; height: 100%; background: #075975; }
-    .btn-link { display: inline-block; text-decoration: none; border: 1px solid #075975; background: #fff; color: #075975; padding: .4rem .8rem; border-radius: .35rem; font-weight: 650; }
+    .btn-link { display: inline-flex; align-items: center; text-decoration: none; border: 1px solid #075975; background: #fff; color: #075975; padding: .4rem .85rem; border-radius: 9px; font-weight: 700; white-space: nowrap; }
 </style>
 
-<h1>Báo cáo quản trị · Kỳ @data.Month.ToString("MM/yyyy")</h1>
+<header class="school-page-head">
+    <div class="school-page-head-main">
+        <div class="school-page-meta">
+            <p>@SchoolNavigation.FormatToday()</p>
+            @if (!string.IsNullOrEmpty(roleLabel))
+            {
+                <span class="school-role-pill">@roleLabel</span>
+            }
+        </div>
+        <div class="school-title-row">
+            <svg class="kms-icon school-title-icon school-title-icon--reports" aria-hidden="true"><use href="/school/icons.svg#chart-column"/></svg>
+            <h1>Báo cáo quản trị</h1>
+        </div>
+        <p class="school-page-desc">Tổng hợp sĩ số, chuyên cần, doanh thu học phí và đánh giá thể lực WHO theo kỳ.</p>
+    </div>
+    <div class="school-page-actions">
+        <span class="billing-period-pill">Kỳ @data.Month.ToString("MM/yyyy")</span>
+    </div>
+</header>
 
-<section class="hide-print">
+<section class="hide-print school-card">
     <form method="get" class="grid report-filter">
         <label>Kỳ báo cáo
             <input name="Period" type="month" value="@Model.MonthValue" required>
@@ -52,13 +72,13 @@
 
 @if (data.IsProvisional)
 {
-    <p class="notice" role="status">
+    <p class="report-notice report-notice--warn" role="status">
         <strong>Số liệu tạm tính:</strong> @string.Join(" ", data.ProvisionalReasons)
     </p>
 }
 else
 {
-    <p class="notice" role="status">
+    <p class="report-notice" role="status">
         <strong>Đã chốt:</strong> Toàn bộ dữ liệu điểm danh, suất ăn, thu phí và thể lực trong bộ lọc đã hoàn tất.
     </p>
 }
@@ -79,10 +99,10 @@ else
     </section>
 
     <section>
-        <h2><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#wallet"/></svg>Doanh thu đã thu <span class="badge @(data.RevenueProvisional ? "badge-warn" : "badge-ok")">@(data.RevenueProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
+        <h2><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#wallet"/></svg>Doanh thu <span class="badge @(data.RevenueProvisional ? "badge-warn" : "badge-ok")">@(data.RevenueProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
         <p class="kpi-value">@data.CollectedRevenue.ToString("N0") đ</p>
         <div class="bar"><span style="width: @Math.Min(100m, data.CollectionRatePercent).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
-        <p class="muted">Tổng lập: @data.TotalBilled.ToString("N0") đ (@data.CollectionRatePercent.ToString("0.0")%) · Chưa thu: @data.UnpaidInvoices hóa đơn</p>
+        <p class="muted">Đã thu / Tổng lập: @data.TotalBilled.ToString("N0") đ (@data.CollectionRatePercent.ToString("0.0")%) · Chưa thu: @data.UnpaidInvoices hóa đơn</p>
     </section>
 
     <section>
@@ -135,7 +155,7 @@ else
                         <td>@row.PresentDays / @row.TotalAttendanceDays (@row.AttendanceRatePercent.ToString("0.0")%)</td>
                         <td>@row.CollectedRevenue.ToString("N0") đ</td>
                         <td>@row.TotalBilled.ToString("N0") đ</td>
-                        <td>@row.MeasuredStudents đo · @row.HealthAlerts CB</td>
+                        <td>@row.MeasuredStudents đã đo · @row.HealthAlerts cảnh báo</td>
                         <td><span class="badge @(row.IsProvisional ? "badge-warn" : "badge-ok")">@(row.IsProvisional ? "Tạm tính" : "Đã chốt")</span></td>
                     </tr>
                 }

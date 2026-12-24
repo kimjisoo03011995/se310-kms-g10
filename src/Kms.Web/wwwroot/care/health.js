@@ -9,6 +9,7 @@
         studentAlerts: null,
         chart: null,
         activeSeriesKey: "WeightForAge",
+        chartZoomed: true,
         chartInstance: null,
         alertQueue: null
     };
@@ -32,6 +33,16 @@
         return div.innerHTML;
     }
 
+    const fullLocalDate = new Intl.DateTimeFormat("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh", dateStyle: "full"
+    });
+
+    function fmtFullDate(isoDate) {
+        if (!isoDate) return "—";
+        const text = fullLocalDate.format(new Date(`${isoDate}T12:00:00Z`));
+        return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+    }
+
     function fmtDate(isoDate) {
         if (!isoDate) return "—";
         const parts = String(isoDate).split("-");
@@ -41,7 +52,11 @@
 
     function fmtDateTime(iso) {
         if (!iso) return "—";
-        return new Date(iso).toLocaleString("vi-VN", { hour12: false });
+        const normalized = /(?:Z|[+-]\d{2}:\d{2})$/.test(String(iso)) ? iso : `${iso}Z`;
+        const d = new Date(normalized);
+        const day = d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+        const time = d.toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false });
+        return `${day} · ${time}`;
     }
 
     function fmtSex(sex) {
@@ -88,18 +103,19 @@
 
     function renderRoleAndHeader(overview) {
         const roles = overview.roles;
-        const labels = [];
-        if (roles.isHealthStaff) labels.push("Nhân viên Y tế / Dinh dưỡng");
-        if (roles.isManagement) labels.push("Ban Giám Hiệu");
-        if (roles.isAssignedTeacher) labels.push("Giáo viên phụ trách lớp");
-        if (roles.isGuardian) labels.push("Phụ huynh");
-        const roleText = labels.length > 0 ? labels.join(" · ") : "Tài khoản nội bộ";
-
         const roleLabel = $("role-label");
-        roleLabel.textContent = `Vai trò: ${roleText}`;
+        const serverRole = roleLabel?.dataset.serverRole?.trim();
+        const labels = [];
+        if (roles.isHealthStaff) labels.push("Y tế & dinh dưỡng");
+        if (roles.isManagement) labels.push("Ban giám hiệu");
+        if (roles.isAssignedTeacher) labels.push(serverRole || "Giáo viên");
+        if (roles.isGuardian) labels.push("Phụ huynh");
+        const roleText = serverRole || (labels.length > 0 ? labels.join(" · ") : "Tài khoản");
+
+        roleLabel.textContent = roleText;
         roleLabel.hidden = false;
 
-        $("workspace-date").textContent = `Hôm nay ${fmtDate(overview.today)}`;
+        $("workspace-date").textContent = fmtFullDate(overview.today);
 
         if (roles.canManageHealthRecords) {
             $("workspace-description").textContent =
@@ -127,10 +143,14 @@
         $("nav-alerts").hidden = !roles.canViewSchoolAlerts;
         $("who-seed-warning").hidden = !(roles.canViewSchoolAlerts && overview.hasWhoReferences === false);
 
-        $("growth-form").hidden = !roles.canManageHealthRecords;
-        $("exam-form").hidden = !roles.canManageHealthRecords;
-        $("allergy-form").hidden = !roles.canManageHealthRecords;
-        $("vaccination-form").hidden = !roles.canManageHealthRecords;
+        // Staff write forms stay collapsed by default; revealed via + Thêm or Sửa
+        $("growth-form").hidden = true;
+        $("exam-form").hidden = true;
+        $("allergy-form").hidden = true;
+        $("vaccination-form").hidden = true;
+        document.querySelectorAll(".staff-toggle-btn").forEach((el) => {
+            el.hidden = !roles.canManageHealthRecords;
+        });
         document.querySelectorAll(".staff-only-col").forEach((el) => {
             el.hidden = !roles.canManageHealthRecords;
         });
@@ -171,16 +191,32 @@
 
             const classWrap = $("classroom-filter-wrap");
             const classSelect = $("filter-classroom");
-            const hasClassrooms = overview.classrooms.length > 0;
-            classWrap.hidden = !hasClassrooms;
-            if (hasClassrooms) {
+            const hasMultipleClassrooms = overview.classrooms.length > 1;
+            classWrap.hidden = !hasMultipleClassrooms;
+            if (overview.classrooms.length > 0) {
                 const prev = classSelect.value;
                 classSelect.innerHTML = `<option value="">Tất cả lớp</option>` +
                     overview.classrooms.map((c) => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.code)})</option>`).join("");
-                classSelect.value = prev;
+                classSelect.value = hasMultipleClassrooms ? prev : "";
+            }
+
+            const ctxBadge = $("subnav-health-context");
+            if (ctxBadge) {
+                if (overview.classrooms.length === 1) {
+                    ctxBadge.textContent = `Lớp: ${overview.classrooms[0].name}`;
+                    ctxBadge.hidden = false;
+                } else if (overview.students.length > 0) {
+                    ctxBadge.textContent = `${overview.students.length} học sinh`;
+                    ctxBadge.hidden = false;
+                } else {
+                    ctxBadge.hidden = true;
+                }
             }
 
             $("search-filter-wrap").hidden = overview.students.length <= 5;
+        } else {
+            const ctxBadge = $("subnav-health-context");
+            if (ctxBadge) ctxBadge.hidden = true;
         }
 
         applyStudentFilters();
@@ -212,7 +248,17 @@
         }
 
         const hasAny = filtered.length > 0;
+        const hasOverviewStudents = (overview.students || []).length > 0;
         $("no-students-note").hidden = hasAny;
+        if (!isPureGuardian) {
+            $("staff-filters").hidden = !hasOverviewStudents;
+        }
+        const subnav = $("health-subnav");
+        if (subnav) subnav.hidden = !hasAny && !canViewAlerts();
+        const selectorPanel = $("student-selector-panel");
+        if (selectorPanel) {
+            selectorPanel.hidden = isPureGuardian && overview.students.length === 1;
+        }
 
         if (!hasAny) {
             state.selectedStudentId = null;
@@ -227,21 +273,37 @@
         }
 
         if (isPureGuardian) {
+            $("student-pager").hidden = true;
             $("child-pills").innerHTML = filtered.map((s) => `
                 <button type="button" class="child-pill" data-student-id="${s.id}"
                     aria-pressed="${s.id === state.selectedStudentId ? "true" : "false"}">
                     <strong>${escapeHtml(s.fullName)}</strong>
-                    <small>${escapeHtml(s.classroomName || "Chưa xếp lớp")} · ${s.completedMonths} tháng · ${escapeHtml(s.activeReferenceVersion)}</small>
+                    <small>${escapeHtml(s.classroomName || "Chưa xếp lớp")} · ${s.completedMonths} tháng</small>
                 </button>`).join("");
         } else {
             const select = $("student-select");
+            const showClassInOption = overview.classrooms.length > 1;
             select.innerHTML = filtered.map((s) => {
-                const cls = s.classroomName ? ` · ${s.classroomName}` : "";
-                const allergyTag = s.allergyCount > 0 ? ` [Dị ứng: ${s.allergyCount}]` : "";
-                return `<option value="${s.id}">${escapeHtml(s.fullName)} (${escapeHtml(s.code)}${escapeHtml(cls)} · ${s.completedMonths}t)${escapeHtml(allergyTag)}</option>`;
+                const cls = showClassInOption && s.classroomName ? ` · ${s.classroomName}` : "";
+                const allergyTag = s.allergyCount > 0 ? ` · ${s.allergyCount} dị ứng` : "";
+                return `<option value="${s.id}">${escapeHtml(s.fullName)}${escapeHtml(cls)} · ${s.completedMonths} tháng${escapeHtml(allergyTag)}</option>`;
             }).join("");
             select.value = String(state.selectedStudentId);
+            updateStudentPager();
         }
+    }
+
+    function updateStudentPager() {
+        const pager = $("student-pager");
+        if (!pager) return;
+        const list = state.filteredStudents;
+        const idx = list.findIndex((s) => s.id === state.selectedStudentId);
+        const show = list.length > 1 && idx >= 0;
+        pager.hidden = !show;
+        if (!show) return;
+        $("student-pager-index").textContent = `${idx + 1} / ${list.length}`;
+        $("student-prev").disabled = idx <= 0;
+        $("student-next").disabled = idx >= list.length - 1;
     }
 
     function hideStudentPanels() {
@@ -307,35 +369,51 @@
         const alerts = state.studentAlerts;
         const overviewItem = state.overview?.students?.find((x) => x.id === p.studentId);
 
-        $("student-banner-name").textContent = `${p.studentName} (${p.studentCode})`;
-        const classLabel = overviewItem?.classroomName
-            ? `${overviewItem.classroomName}${overviewItem.ageGroupName ? ` · ${overviewItem.ageGroupName}` : ""}`
-            : "Chưa xếp lớp";
+        $("student-banner-name").textContent = p.studentName;
+        const codeEl = $("student-banner-code");
+        if (codeEl) {
+            codeEl.textContent = p.studentCode || "";
+            codeEl.hidden = !p.studentCode;
+        }
+
+        const className = overviewItem?.classroomName;
+        const ageGroup = overviewItem?.ageGroupName;
+        const showAgeGroup = className && ageGroup && !className.toLowerCase().includes(ageGroup.replace(/\s*demo$/i, "").trim().toLowerCase());
+        const classText = className ? `Lớp ${showAgeGroup ? `${className} (${ageGroup})` : className}` : "Chưa xếp lớp";
         $("student-banner-meta").textContent =
-            `Giới tính: ${fmtSex(p.sex)} · Ngày sinh: ${fmtDate(p.dateOfBirth)} · Tuổi hiện tại: ${chart.currentAge.completedMonths} tháng ${chart.currentAge.remainingDays} ngày · Lớp: ${classLabel}`;
+            `${fmtSex(p.sex)} · ${chart.currentAge.completedMonths} tháng ${chart.currentAge.remainingDays} ngày (sinh ${fmtDate(p.dateOfBirth)}) · ${classText}`;
+
+        const pendingStudentAlerts = (alerts?.growthAlerts || [])
+            .filter((x) => x.needsHealthStaffVerification)
+            .slice()
+            .sort((a, b) => {
+                const aSev = severeCategories.has(a.alertCategory) ? 0 : 1;
+                const bSev = severeCategories.has(b.alertCategory) ? 0 : 1;
+                if (aSev !== bSev) return aSev - bSev;
+                return Math.abs(Number(b.zScore || 0)) - Math.abs(Number(a.zScore || 0));
+            });
 
         const badges = [];
-        badges.push(`<span class="badge badge-who">Chuẩn áp dụng: ${escapeHtml(chart.activeReferenceVersion)}</span>`);
-        if (chart.currentAge.completedMonths >= 61) {
-            badges.push(`<span class="badge badge-who">Đánh giá: WFA · HFA · BMI/Tuổi</span>`);
-        } else if (chart.currentAge.completedMonths < 24) {
-            badges.push(`<span class="badge badge-who">Đánh giá: WFA · HFA · WFL (&lt;24t)</span>`);
-        } else {
-            badges.push(`<span class="badge badge-who">Đánh giá: WFA · HFA · WFH (24–60t)</span>`);
+        if (pendingStudentAlerts.length > 0) {
+            badges.push(`<span class="badge badge-danger">⚠ ${pendingStudentAlerts.length} cảnh báo tăng trưởng</span>`);
         }
         if (p.allergies.length > 0) {
             badges.push(`<span class="badge badge-warn">⚠ ${p.allergies.length} dị ứng</span>`);
         }
-        const pendingStudentAlerts = (alerts?.growthAlerts || []).filter((x) => x.needsHealthStaffVerification);
-        if (pendingStudentAlerts.length > 0) {
-            badges.push(`<span class="badge badge-danger">⚠ ${pendingStudentAlerts.length} cảnh báo tăng trưởng chờ xác minh</span>`);
-        }
+        badges.push(`<span class="badge badge-who">${escapeHtml(chart.activeReferenceVersion)}</span>`);
         $("student-banner-badges").innerHTML = badges.join("");
 
         const allergyEl = $("student-allergy-banner");
         if (p.allergies.length > 0) {
-            allergyEl.innerHTML = `<strong>Lưu ý dị ứng quan trọng:</strong> ` +
-                p.allergies.map((a) => `${escapeHtml(a.allergen)}${a.instructions ? ` (${escapeHtml(a.instructions)})` : ""}`).join("; ");
+            const chips = p.allergies
+                .map((a) => `<span class="callout-chip">${escapeHtml(a.allergen)}</span>`)
+                .join("");
+            allergyEl.innerHTML = `
+                <div class="callout-head">
+                    <strong>⚠ Dị ứng cần lưu ý (${p.allergies.length})</strong>
+                    <a href="#allergy-panel" class="callout-link">Xem hướng dẫn xử trí ↓</a>
+                </div>
+                <div class="callout-chips">${chips}</div>`;
             allergyEl.hidden = false;
         } else {
             allergyEl.hidden = true;
@@ -343,21 +421,60 @@
 
         const alertEl = $("student-alert-banner");
         if (pendingStudentAlerts.length > 0) {
-            const latest = pendingStudentAlerts[0];
-            alertEl.innerHTML = `<strong>Cảnh báo tăng trưởng mới nhất:</strong> ${escapeHtml(latest.alertLabel)} (${escapeHtml(indicatorShortLabels[latest.indicator] || latest.indicator)}, Z = ${Number(latest.zScore).toFixed(2)}, nguồn ${escapeHtml(latest.referenceVersion)}, đo ngày ${fmtDate(latest.measuredOn)}) — đang chờ nhân viên y tế xác minh.`;
+            const itemsHtml = pendingStudentAlerts.slice(0, 3).map((item) => {
+                const cls = badgeClassForCategory(item.alertCategory, true);
+                const shortName = indicatorShortLabels[item.indicator] || item.indicator;
+                return `<li>
+                    <span class="badge ${cls}">${escapeHtml(item.alertLabel)}</span>
+                    <span>${escapeHtml(shortName)}: Z = ${Number(item.zScore).toFixed(2)}</span>
+                    <span class="alert-meta-note">· đo ${fmtDate(item.measuredOn)}</span>
+                </li>`;
+            }).join("");
+            const moreText = pendingStudentAlerts.length > 3
+                ? `<div class="alert-meta-note">+ ${pendingStudentAlerts.length - 3} cảnh báo khác đang chờ xác minh</div>`
+                : "";
+            alertEl.innerHTML = `
+                <div class="callout-head">
+                    <strong>⚠ Cảnh báo tăng trưởng chờ y tế xác minh (${pendingStudentAlerts.length})</strong>
+                </div>
+                <ul class="alert-summary-list">${itemsHtml}</ul>
+                ${moreText}`;
             alertEl.hidden = false;
         } else {
             alertEl.hidden = true;
         }
+
+        const calloutsWrap = $("student-callouts");
+        if (calloutsWrap) {
+            calloutsWrap.hidden = allergyEl.hidden && alertEl.hidden;
+        }
+        updateStudentPager();
+    }
+
+    function isSeriesApplicableForAge(seriesKey, months, seriesObj) {
+        const hasPlottablePoints = Boolean(seriesObj?.dataPoints?.some((pt) => pt.status !== "NotApplicable"));
+        if (hasPlottablePoints) return true;
+        if (seriesKey === "WeightForAge" || seriesKey === "HeightForAge") return true;
+        if (seriesKey === "WeightForLength") return months < 24;
+        if (seriesKey === "WeightForHeight") return months >= 24 && months <= 60;
+        if (seriesKey === "BodyMassIndexForAge") return months >= 61;
+        return true;
     }
 
     function renderGrowthChart() {
         const chartData = state.chart;
         if (!chartData) return;
 
-        // Update tab active states
+        const months = chartData.currentAge.completedMonths;
+
+        // Update tab active & applicability states
         document.querySelectorAll("#indicator-tabs .tab-button").forEach((btn) => {
-            btn.setAttribute("aria-selected", btn.dataset.seriesKey === state.activeSeriesKey ? "true" : "false");
+            const key = btn.dataset.seriesKey;
+            const sObj = chartData.series.find((s) => s.seriesKey === key);
+            const applicable = isSeriesApplicableForAge(key, months, sObj);
+            btn.setAttribute("aria-selected", key === state.activeSeriesKey ? "true" : "false");
+            btn.dataset.applicable = String(applicable);
+            btn.title = applicable ? "" : "Chỉ số không áp dụng cho độ tuổi hiện tại của trẻ";
         });
 
         const series = chartData.series.find((s) => s.seriesKey === state.activeSeriesKey) || chartData.series[0];
@@ -367,18 +484,26 @@
             ? series.referenceSources.map((v) => `<span class="badge badge-who">${escapeHtml(v)}</span>`).join(" ")
             : `<span class="badge badge-danger">Chưa nạp dữ liệu chuẩn WHO</span>`;
 
-        const transitionAlert = chartData.currentAge.completedMonths >= 61 && (series.seriesKey === "WeightForHeight" || series.seriesKey === "WeightForLength")
-            ? `<div style="margin-top:.35rem"><strong>Lưu ý mốc 60–61 tháng:</strong> Trẻ đã đạt ${chartData.currentAge.completedMonths} tháng tuổi. Từ mốc 61 tháng, bộ chuẩn WHO-2007 không dùng WFL/WFH mà chuyển sang <strong>BMI theo tuổi (BMI-for-Age)</strong>.</div>`
-            : chartData.currentAge.completedMonths >= 61 && series.seriesKey === "BodyMassIndexForAge"
+        const transitionAlert = months >= 61 && (series.seriesKey === "WeightForHeight" || series.seriesKey === "WeightForLength")
+            ? `<div style="margin-top:.35rem"><strong>Lưu ý mốc 60–61 tháng:</strong> Trẻ đã đạt ${months} tháng tuổi. Từ mốc 61 tháng, bộ chuẩn WHO-2007 chuyển sang <strong>BMI theo tuổi (BMI-for-Age)</strong>.</div>`
+            : months >= 61 && series.seriesKey === "BodyMassIndexForAge"
                 ? `<div style="margin-top:.35rem"><strong>Chuyển đổi chuẩn WHO-2007:</strong> Trẻ từ 61 tháng tuổi dùng chỉ số BMI theo tuổi thay thế cho WFH của WHO-2006.</div>`
                 : (series.seriesKey === "WeightForLength" || series.seriesKey === "WeightForHeight")
-                    ? `<div style="margin-top:.35rem"><strong>Tách chuẩn theo mốc 24 tháng:</strong> Các lần đo &lt; 24 tháng nằm trên tab <strong>WFL (WHO-2006-WFL)</strong>; các lần đo 24–60 tháng nằm trên tab <strong>WFH (WHO-2006)</strong> để đường cong khớp tuyệt đối với Z-score.</div>`
+                    ? `<div style="margin-top:.35rem"><strong>Tách chuẩn theo mốc 24 tháng:</strong> Các lần đo &lt; 24 tháng dùng <strong>WFL</strong>; các lần đo 24–60 tháng dùng <strong>WFH</strong>.</div>`
                     : "";
 
         $("chart-reference-callout").innerHTML = `
-            <div><strong>Nguồn tham chiếu:</strong> ${sourcesText} &nbsp;|&nbsp; <strong>Trục hoành:</strong> ${escapeHtml(series.axisUnit)} &nbsp;|&nbsp; <strong>Đơn vị đo:</strong> ${escapeHtml(series.measurementUnit)}</div>
-            <div style="margin-top:.25rem">${escapeHtml(series.referenceNote)}</div>
+            <div><strong>Nguồn tham chiếu:</strong> ${sourcesText}</div>
+            <div style="margin-top:.35rem">${escapeHtml(series.referenceNote)}</div>
             ${transitionAlert}`;
+
+        $("chart-transition-note").textContent = chartData.transitionSummary;
+
+        const summaryLine = $("chart-summary-line");
+        if (summaryLine) {
+            const sourceLabel = series.referenceSources.length > 0 ? series.referenceSources.join(" · ") : "Chưa nạp chuẩn WHO";
+            summaryLine.innerHTML = `<span>Chuẩn: <strong>${escapeHtml(sourceLabel)}</strong></span><span>·</span><span>Đơn vị: <strong>${escapeHtml(series.measurementUnit)}</strong></span><span>·</span><span>Đường xanh lá: chuẩn trung bình WHO (0SD)</span>`;
+        }
 
         // Render badges for out-of-range / missing-reference points in this series
         const issuePoints = series.dataPoints.filter((pt) => pt.status === "OutOfReferenceRange" || pt.status === "MissingReference");
@@ -394,8 +519,6 @@
             issuesBanner.hidden = true;
             issuesBanner.innerHTML = "";
         }
-
-        $("chart-transition-note").textContent = chartData.transitionSummary;
 
         // Destroy old Chart.js instance safely
         if (state.chartInstance) {
@@ -443,6 +566,47 @@
             meta: pt
         }));
 
+        const zoomBtn = $("chart-zoom-toggle");
+        const canZoom = studentPoints.length > 0 && curvePts.length > 0;
+        if (zoomBtn) {
+            zoomBtn.hidden = !canZoom;
+            zoomBtn.textContent = state.chartZoomed ? "Xem toàn dải chuẩn" : "Thu phóng theo tuổi bé";
+        }
+
+        const xScaleBounds = {};
+        const yScaleBounds = {};
+        if (canZoom && state.chartZoomed) {
+            const xs = studentPoints.map((p) => p.x);
+            const curveXs = curvePts.map((p) => Number(p.axisDisplayValue));
+            const minCurveX = Math.min(...curveXs);
+            const maxCurveX = Math.max(...curveXs);
+            const padX = isStatureSeries ? 10 : 12;
+            const stepX = 5;
+            const rawMinX = Math.max(minCurveX, Math.floor(Math.min(...xs) - padX));
+            const rawMaxX = Math.min(maxCurveX, Math.ceil(Math.max(...xs) + padX));
+            const zMinX = Math.max(minCurveX, Math.floor(rawMinX / stepX) * stepX);
+            const zMaxX = Math.min(maxCurveX, Math.ceil(rawMaxX / stepX) * stepX);
+            if (zMaxX - zMinX >= 6 && (zMaxX - zMinX) < (maxCurveX - minCurveX) * 0.85) {
+                xScaleBounds.min = zMinX;
+                xScaleBounds.max = zMaxX;
+                const visibleCurve = curvePts.filter((p) => {
+                    const vx = Number(p.axisDisplayValue);
+                    return vx >= zMinX && vx <= zMaxX;
+                });
+                const ys = [
+                    ...studentPoints.map((p) => p.y),
+                    ...visibleCurve.flatMap((p) => [Number(p.sd3Neg), Number(p.sd3Pos)])
+                ].filter((n) => Number.isFinite(n));
+                if (ys.length > 0) {
+                    const minY = Math.min(...ys);
+                    const maxY = Math.max(...ys);
+                    const padY = Math.max(1, (maxY - minY) * 0.08);
+                    yScaleBounds.suggestedMin = Math.max(0, Math.floor(minY - padY));
+                    yScaleBounds.suggestedMax = Math.ceil(maxY + padY);
+                }
+            }
+        }
+
         const pointColors = studentPoints.map((pt) => {
             const m = pt.meta;
             if (m.status === "OutOfReferenceRange" || m.status === "MissingReference") return "#6b7280";
@@ -478,6 +642,7 @@
                 ? "Chiều cao đứng chuẩn hóa (cm)"
                 : "Tuổi tròn (tháng)";
         const axisLabelY = `${series.indicatorLabel} (${series.measurementUnit})`;
+        const tickFont = { family: "'Nunito Sans Variable', system-ui, sans-serif", size: 12 };
 
         state.chartInstance = new window.Chart(canvas.getContext("2d"), {
             type: "line",
@@ -489,17 +654,22 @@
                 scales: {
                     x: {
                         type: "linear",
-                        title: { display: true, text: axisLabelX },
-                        ticks: { precision: 1 }
+                        ...xScaleBounds,
+                        title: { display: true, text: axisLabelX, color: "#355061", font: { ...tickFont, weight: "700" } },
+                        ticks: { precision: 1, color: "#455d6e", font: tickFont },
+                        grid: { color: "#edf3f6" }
                     },
                     y: {
-                        title: { display: true, text: axisLabelY }
+                        ...yScaleBounds,
+                        title: { display: true, text: axisLabelY, color: "#355061", font: { ...tickFont, weight: "700" } },
+                        ticks: { color: "#455d6e", font: tickFont },
+                        grid: { color: "#edf3f6" }
                     }
                 },
                 plugins: {
                     legend: {
                         position: "bottom",
-                        labels: { boxWidth: 16, padding: 12 }
+                        labels: { boxWidth: 16, padding: 14, color: "#355061", font: tickFont }
                     },
                     tooltip: {
                         callbacks: {
@@ -548,9 +718,12 @@
         const editable = canManage();
 
         if (records.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${editable ? 8 : 7}" class="empty-row">Chưa có bản ghi đo tăng trưởng nào.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="${editable ? 7 : 6}" class="empty-row">Chưa có bản ghi đo tăng trưởng nào.</td></tr>`;
             return;
         }
+
+        const distinctVersions = new Set(records.map((r) => r.referenceVersion).filter(Boolean));
+        const showPerRowVersion = distinctVersions.size > 1;
 
         tbody.innerHTML = records.map((r) => {
             const zBadges = (r.assessments || []).map((a) => {
@@ -569,14 +742,15 @@
                 return `<span class="badge ${cls}" title="${escapeHtml(s.reason)}">${escapeHtml(shortName)}: ${statusLabel}</span>`;
             });
 
-            const statureLine = `${Number(r.statureCm).toFixed(1)} cm (${fmtMethod(r.statureMethod)})` +
-                (r.statureConversionNote
-                    ? `<span class="row-detail">Chuẩn hóa: ${Number(r.standardizedStatureCm).toFixed(1)} cm</span>`
-                    : "");
+            const statureLine = `<span class="stature-main">${Number(r.statureCm).toFixed(1)} cm</span>` +
+                `<span class="row-detail">${fmtMethod(r.statureMethod)}${r.statureConversionNote ? ` · chuẩn hóa ${Number(r.standardizedStatureCm).toFixed(1)} cm` : ""}</span>`;
+            const versionTag = showPerRowVersion && r.referenceVersion
+                ? `<span class="age-who-tag">${escapeHtml(r.referenceVersion)}</span>`
+                : "";
 
             const actionsCol = editable
-                ? `<td>
-                    <div class="actions">
+                ? `<td class="col-nowrap">
+                    <div class="actions table-actions">
                         <button type="button" class="button button-secondary button-sm" data-action="edit-growth" data-id="${r.id}">Sửa</button>
                         <button type="button" class="button button-danger button-sm" data-action="delete-growth" data-id="${r.id}">Xóa</button>
                     </div>
@@ -584,12 +758,11 @@
                 : "";
 
             return `<tr>
-                <td><strong>${fmtDate(r.measuredOn)}</strong></td>
-                <td>${r.age.completedMonths}t ${r.age.remainingDays}ng</td>
-                <td>${Number(r.weightKg).toFixed(2)} kg</td>
+                <td class="col-nowrap"><strong>${fmtDate(r.measuredOn)}</strong></td>
+                <td class="col-nowrap">${r.age.completedMonths}t ${r.age.remainingDays}ng${versionTag}</td>
+                <td class="col-nowrap">${Number(r.weightKg).toFixed(2)} kg</td>
                 <td>${statureLine}</td>
-                <td>${Number(r.bmi).toFixed(2)}</td>
-                <td><span class="badge badge-who">${escapeHtml(r.referenceVersion)}</span></td>
+                <td class="col-nowrap">${Number(r.bmi).toFixed(2)}</td>
                 <td><div class="zscore-list">${zBadges.concat(skipBadges).join("")}</div></td>
                 ${actionsCol}
             </tr>`;
@@ -608,10 +781,11 @@
             examList.innerHTML = p.healthRecords.map((r) => `
                 <li>
                     <div class="clinical-item-head">
-                        <strong class="row-title">Ngày khám ${fmtDate(r.examinedOn)}</strong>
-                        <span class="row-detail">${escapeHtml(r.recordedByName)}</span>
+                        <strong class="row-title">Khám sức khỏe</strong>
+                        <span class="badge badge-who">${fmtDate(r.examinedOn)}</span>
                     </div>
-                    <p class="row-detail">${escapeHtml(r.notes)}</p>
+                    <p class="clinical-note">${escapeHtml(r.notes)}</p>
+                    <span class="clinical-meta">Ghi nhận bởi: ${escapeHtml(r.recordedByName)}</span>
                     ${editable ? `<div class="actions">
                         <button type="button" class="button button-secondary button-sm" data-action="edit-exam" data-id="${r.id}">Sửa</button>
                         <button type="button" class="button button-danger button-sm" data-action="delete-exam" data-id="${r.id}">Xóa</button>
@@ -625,11 +799,11 @@
             allergyList.innerHTML = `<li class="empty-row">Không ghi nhận dị ứng.</li>`;
         } else {
             allergyList.innerHTML = p.allergies.map((a) => `
-                <li>
+                <li class="allergy-item-card">
                     <div class="clinical-item-head">
                         <strong class="row-title"><span class="badge badge-warn">⚠</span> ${escapeHtml(a.allergen)}</strong>
                     </div>
-                    <p class="row-detail">${escapeHtml(a.instructions || "Chưa có hướng dẫn xử trí cụ thể.")}</p>
+                    <p class="clinical-note">${escapeHtml(a.instructions || "Chưa có hướng dẫn xử trí cụ thể.")}</p>
                     ${editable ? `<div class="actions">
                         <button type="button" class="button button-secondary button-sm" data-action="edit-allergy" data-id="${a.id}">Sửa</button>
                         <button type="button" class="button button-danger button-sm" data-action="delete-allergy" data-id="${a.id}">Xóa</button>
@@ -648,7 +822,7 @@
                         <strong class="row-title">${escapeHtml(v.vaccine)} · Mũi ${v.doseNumber}</strong>
                         <span class="badge badge-normal">${fmtDate(v.givenOn)}</span>
                     </div>
-                    <p class="row-detail">Ghi nhận bởi: ${escapeHtml(v.recordedByName)}</p>
+                    <span class="clinical-meta">Ghi nhận bởi: ${escapeHtml(v.recordedByName)}</span>
                     ${editable ? `<div class="actions">
                         <button type="button" class="button button-secondary button-sm" data-action="edit-vac" data-id="${v.id}">Sửa</button>
                         <button type="button" class="button button-danger button-sm" data-action="delete-vac" data-id="${v.id}">Xóa</button>
@@ -762,6 +936,13 @@
         }
     }
 
+    function noticeTone(title) {
+        const t = (title || "").toLowerCase();
+        if (t.includes("nặng") || t.includes("béo phì")) return "danger";
+        if (t.includes("cảnh báo") || t.includes("dị ứng") || t.includes("nhẹ cân") || t.includes("thấp còi")) return "warn";
+        return "info";
+    }
+
     function renderNotices(notices) {
         const list = $("notice-list");
         if (!notices || !notices.length) {
@@ -769,12 +950,15 @@
             return;
         }
         list.innerHTML = notices.map((n) => `
-            <li>
-                <div class="clinical-item-head">
-                    <strong class="row-title">${escapeHtml(n.title)}</strong>
-                    <span class="row-detail">${fmtDateTime(n.createdAtUtc)}</span>
+            <li class="notice-item">
+                <span class="notice-dot notice-dot--${noticeTone(n.title)}" aria-hidden="true"></span>
+                <div class="notice-body">
+                    <div class="clinical-item-head">
+                        <strong class="row-title">${escapeHtml(n.title)}</strong>
+                        <span class="notice-time">${fmtDateTime(n.createdAtUtc)}</span>
+                    </div>
+                    <p class="row-detail">${escapeHtml(n.body)}</p>
                 </div>
-                <p class="row-detail">${escapeHtml(n.body)}</p>
             </li>`).join("");
     }
 
@@ -800,44 +984,70 @@
         box.hidden = false;
     }
 
-    // Form reset helpers
-    function resetGrowthForm() {
+    // Form reset helpers (also collapse forms cleanly)
+    function resetGrowthForm(closeForm = true) {
         $("growth-edit-id").value = "";
         $("growth-form-title").textContent = "Ghi nhận lần đo mới";
         $("growth-submit-btn").textContent = "Lưu lần đo & tính Z-score";
-        $("growth-cancel-btn").hidden = true;
+        $("growth-cancel-btn").hidden = false;
+        $("growth-cancel-btn").textContent = "Đóng";
         if (state.overview?.today) $("growth-date").value = state.overview.today;
         $("growth-weight").value = "";
         $("growth-stature").value = "";
         const months = state.chart?.currentAge?.completedMonths ?? 36;
         $("growth-method").value = months < 24 ? "RecumbentLength" : "StandingHeight";
+        if (closeForm) $("growth-form").hidden = true;
     }
 
-    function resetExamForm() {
+    function resetExamForm(closeForm = true) {
         $("exam-edit-id").value = "";
         $("exam-submit-btn").textContent = "Lưu lần khám";
-        $("exam-cancel-btn").hidden = true;
+        $("exam-cancel-btn").textContent = "Đóng";
         if (state.overview?.today) $("exam-date").value = state.overview.today;
         $("exam-notes").value = "";
         $("exam-flag-alert").checked = false;
+        if (closeForm) $("exam-form").hidden = true;
     }
 
-    function resetAllergyForm() {
+    function resetAllergyForm(closeForm = true) {
         $("allergy-edit-id").value = "";
         $("allergy-submit-btn").textContent = "Lưu dị ứng";
-        $("allergy-cancel-btn").hidden = true;
+        $("allergy-cancel-btn").textContent = "Đóng";
         $("allergy-name").value = "";
         $("allergy-instructions").value = "";
+        if (closeForm) $("allergy-form").hidden = true;
     }
 
-    function resetVaccinationForm() {
+    function resetVaccinationForm(closeForm = true) {
         $("vaccination-edit-id").value = "";
         $("vaccination-submit-btn").textContent = "Lưu mũi tiêm";
-        $("vaccination-cancel-btn").hidden = true;
+        $("vaccination-cancel-btn").textContent = "Đóng";
         $("vaccination-name").value = "";
         $("vaccination-dose").value = "1";
         if (state.overview?.today) $("vaccination-date").value = state.overview.today;
+        if (closeForm) $("vaccination-form").hidden = true;
     }
+
+    function bindFormToggle(toggleId, formId, resetFn) {
+        const btn = $(toggleId);
+        if (!btn) return;
+        btn.addEventListener("click", () => {
+            const form = $(formId);
+            if (!form) return;
+            const willOpen = form.hidden;
+            if (willOpen) {
+                resetFn(false);
+                form.hidden = false;
+                form.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            } else {
+                resetFn(true);
+            }
+        });
+    }
+    bindFormToggle("toggle-growth-form", "growth-form", resetGrowthForm);
+    bindFormToggle("toggle-exam-form", "exam-form", resetExamForm);
+    bindFormToggle("toggle-allergy-form", "allergy-form", resetAllergyForm);
+    bindFormToggle("toggle-vaccination-form", "vaccination-form", resetVaccinationForm);
 
     async function loadAll(keepStudent = true) {
         showFeedback("");
@@ -883,8 +1093,23 @@
 
     $("student-select").addEventListener("change", (e) => {
         state.selectedStudentId = Number(e.target.value);
+        updateStudentPager();
         loadSelectedStudent(true).catch((err) => showFeedback(err.message, true));
     });
+
+    function stepStudent(delta) {
+        const list = state.filteredStudents;
+        const idx = list.findIndex((s) => s.id === state.selectedStudentId);
+        const next = list[idx + delta];
+        if (!next) return;
+        state.selectedStudentId = next.id;
+        $("student-select").value = String(next.id);
+        updateStudentPager();
+        loadSelectedStudent(true).catch((err) => showFeedback(err.message, true));
+    }
+
+    $("student-prev")?.addEventListener("click", () => stepStudent(-1));
+    $("student-next")?.addEventListener("click", () => stepStudent(1));
 
     $("child-pills").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-student-id]");
@@ -900,6 +1125,42 @@
         state.activeSeriesKey = btn.dataset.seriesKey;
         renderGrowthChart();
     });
+
+    $("chart-zoom-toggle")?.addEventListener("click", () => {
+        state.chartZoomed = !state.chartZoomed;
+        renderGrowthChart();
+    });
+
+    // Close WHO info popover when clicking outside or pressing Escape
+    document.addEventListener("click", (e) => {
+        const pop = $("who-info-popover");
+        if (pop?.open && !pop.contains(e.target)) pop.open = false;
+    });
+    document.addEventListener("keydown", (e) => {
+        const pop = $("who-info-popover");
+        if (e.key === "Escape" && pop?.open) pop.open = false;
+    });
+
+    // Sync active pill state on sub-navigation
+    function updateSubnavActive() {
+        const links = [...document.querySelectorAll(".sidebar-nav a")].filter((a) => !a.hidden);
+        if (!links.length) return;
+        const matched = links.find((a) => a.hash === location.hash) || links[0];
+        for (const link of links) {
+            if (link === matched) link.setAttribute("aria-current", "location");
+            else link.removeAttribute("aria-current");
+        }
+    }
+    window.addEventListener("hashchange", updateSubnavActive);
+    document.querySelector(".sidebar-nav")?.addEventListener("click", (e) => {
+        const link = e.target.closest("a");
+        if (!link) return;
+        document.querySelectorAll(".sidebar-nav a").forEach((a) => {
+            if (a === link) a.setAttribute("aria-current", "location");
+            else a.removeAttribute("aria-current");
+        });
+    });
+    updateSubnavActive();
 
     $("alerts-include-verified").addEventListener("change", () => {
         loadAlertQueue().catch((err) => showFeedback(err.message, true));
@@ -935,7 +1196,7 @@
             showFeedback(err.message, true);
         }
     });
-    $("growth-cancel-btn").addEventListener("click", resetGrowthForm);
+    $("growth-cancel-btn").addEventListener("click", () => resetGrowthForm(true));
 
     // Health exam form submit
     $("exam-form").addEventListener("submit", async (e) => {
@@ -968,7 +1229,7 @@
             showFeedback(err.message, true);
         }
     });
-    $("exam-cancel-btn").addEventListener("click", resetExamForm);
+    $("exam-cancel-btn").addEventListener("click", () => resetExamForm(true));
 
     // Allergy form submit
     $("allergy-form").addEventListener("submit", async (e) => {
@@ -1000,7 +1261,7 @@
             showFeedback(err.message, true);
         }
     });
-    $("allergy-cancel-btn").addEventListener("click", resetAllergyForm);
+    $("allergy-cancel-btn").addEventListener("click", () => resetAllergyForm(true));
 
     // Vaccination form submit
     $("vaccination-form").addEventListener("submit", async (e) => {
@@ -1033,7 +1294,7 @@
             showFeedback(err.message, true);
         }
     });
-    $("vaccination-cancel-btn").addEventListener("click", resetVaccinationForm);
+    $("vaccination-cancel-btn").addEventListener("click", () => resetVaccinationForm(true));
 
     // Delegated click handlers for edit/delete actions and student jump links
     document.addEventListener("click", async (e) => {
@@ -1065,8 +1326,10 @@
                 $("growth-weight").value = String(item.weightKg);
                 $("growth-stature").value = String(item.statureCm);
                 $("growth-method").value = item.statureMethod;
+                $("growth-form").hidden = false;
                 $("growth-form-title").textContent = `Chỉnh sửa lần đo ngày ${fmtDate(item.measuredOn)}`;
                 $("growth-submit-btn").textContent = "Cập nhật & tính lại Z-score";
+                $("growth-cancel-btn").textContent = "Hủy sửa";
                 $("growth-cancel-btn").hidden = false;
                 $("growth-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-growth") {
@@ -1081,7 +1344,9 @@
                 $("exam-date").value = item.examinedOn;
                 $("exam-notes").value = item.notes;
                 $("exam-flag-alert").checked = false;
+                $("exam-form").hidden = false;
                 $("exam-submit-btn").textContent = "Cập nhật lần khám";
+                $("exam-cancel-btn").textContent = "Hủy sửa";
                 $("exam-cancel-btn").hidden = false;
                 $("exam-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-exam") {
@@ -1095,7 +1360,9 @@
                 $("allergy-edit-id").value = String(item.id);
                 $("allergy-name").value = item.allergen;
                 $("allergy-instructions").value = item.instructions || "";
+                $("allergy-form").hidden = false;
                 $("allergy-submit-btn").textContent = "Cập nhật dị ứng";
+                $("allergy-cancel-btn").textContent = "Hủy sửa";
                 $("allergy-cancel-btn").hidden = false;
                 $("allergy-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-allergy") {
@@ -1110,7 +1377,9 @@
                 $("vaccination-name").value = item.vaccine;
                 $("vaccination-dose").value = String(item.doseNumber);
                 $("vaccination-date").value = item.givenOn;
+                $("vaccination-form").hidden = false;
                 $("vaccination-submit-btn").textContent = "Cập nhật mũi tiêm";
+                $("vaccination-cancel-btn").textContent = "Hủy sửa";
                 $("vaccination-cancel-btn").hidden = false;
                 $("vaccination-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-vac") {
