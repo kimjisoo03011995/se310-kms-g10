@@ -14,8 +14,17 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks();
 builder.Services.AddDbContext<KmsDbContext>(options => options.UseMySQL(
     builder.Configuration.GetConnectionString("Kms") ?? "Server=localhost;Database=kms;User ID=kms"));
-builder.Services.AddIdentityCore<KmsUser>().AddRoles<IdentityRole<long>>()
-    .AddEntityFrameworkStores<KmsDbContext>().AddSignInManager();
+builder.Services.AddIdentityCore<KmsUser>(options =>
+    {
+        options.User.AllowedUserNameCharacters = SchoolAccountRules.UsernameCharacters;
+        options.Password.RequiredLength = SchoolAccountRules.PasswordMinLength;
+    })
+    .AddRoles<IdentityRole<long>>()
+    .AddUserValidator<SchoolAccountRules>()
+    .AddPasswordValidator<SchoolAccountRules>()
+    .AddErrorDescriber<SchoolIdentityErrors>()
+    .AddEntityFrameworkStores<KmsDbContext>()
+    .AddSignInManager();
 builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
 builder.Services.AddAuthorization();
 builder.Services.AddRazorPages();

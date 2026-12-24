@@ -24,14 +24,19 @@
                     <input asp-for="FullName" autocomplete="name" placeholder="VD: Nguyễn Minh Anh" autofocus required maxlength="150">
                 </label>
                 <label>Tài khoản đăng nhập
-                    <input asp-for="Username" autocomplete="username" placeholder="VD: phuhuynh.an" required maxlength="64">
+                    <input asp-for="Username" autocomplete="username" placeholder="VD: phuhuynh.an"
+                           required minlength="@SchoolAccountRules.UsernameMinLength" maxlength="@SchoolAccountRules.UsernameMaxLength"
+                           pattern="@SchoolAccountRules.UsernamePattern" aria-describedby="register-username-hint">
+                    <span id="register-username-hint" class="auth-field-hint">@SchoolAccountRules.UsernameHint</span>
                 </label>
                 <label>Mật khẩu
                     <span class="password-field">
-                        <input asp-for="Password" type="password" autocomplete="new-password" placeholder="Tối thiểu 8 ký tự..." required minlength="8" maxlength="128">
+                        <input asp-for="Password" type="password" autocomplete="new-password" required
+                               minlength="@SchoolAccountRules.PasswordMinLength" maxlength="@SchoolAccountRules.PasswordMaxLength"
+                               aria-describedby="register-password-hint">
                         <button type="button" class="password-toggle" data-toggle-password aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
                     </span>
-                    <span class="auth-field-hint">Tối thiểu 8 ký tự, nên kết hợp chữ hoa, chữ thường và số.</span>
+                    <span id="register-password-hint" class="auth-field-hint">@SchoolAccountRules.PasswordHint</span>
                 </label>
                 <button type="submit" class="auth-submit">Tạo tài khoản</button>
             </form>

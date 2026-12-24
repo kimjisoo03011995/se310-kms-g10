@@ -13,8 +13,13 @@ public sealed class RegisterModel(UserManager<KmsUser> accounts, RoleManager<Ide
     SignInManager<KmsUser> signIn, KmsDbContext db) : PageModel
 {
     [BindProperty, Required, StringLength(150)] public string FullName { get; set; } = "";
-    [BindProperty, Required, StringLength(64)] public string Username { get; set; } = "";
-    [BindProperty, Required, StringLength(128, MinimumLength = 8)] public string Password { get; set; } = "";
+    [BindProperty, Required, StringLength(SchoolAccountRules.UsernameMaxLength, MinimumLength = SchoolAccountRules.UsernameMinLength,
+        ErrorMessage = SchoolAccountRules.UsernameHint)]
+    public string Username { get; set; } = "";
+
+    [BindProperty, Required, StringLength(SchoolAccountRules.PasswordMaxLength, MinimumLength = SchoolAccountRules.PasswordMinLength,
+        ErrorMessage = SchoolAccountRules.PasswordHint)]
+    public string Password { get; set; } = "";
 
     public async Task<IActionResult> OnPostAsync()
     {
@@ -25,7 +30,7 @@ public sealed class RegisterModel(UserManager<KmsUser> accounts, RoleManager<Ide
             return Page();
         }
         await using var transaction = await db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
-        var user = new KmsUser { UserName = Username.Trim(), DisplayName = FullName.Trim() };
+        var user = new KmsUser { UserName = Username, DisplayName = FullName.Trim() };
         var result = await accounts.CreateAsync(user, Password);
         if (result.Succeeded) result = await accounts.AddToRoleAsync(user, SchoolSetup.Guardian);
         if (!result.Succeeded)

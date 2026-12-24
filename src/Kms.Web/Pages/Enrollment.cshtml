@@ -79,8 +79,16 @@
             <form method="post" asp-page-handler="Staff">
                 <div class="grid">
                     <label>Họ tên <input name="name" maxlength="150" required></label>
-                    <label>Tài khoản <input name="username" maxlength="64" autocomplete="off" required></label>
-                    <label>Mật khẩu ban đầu <input name="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+                    <label>Tài khoản
+                        <input name="username" required minlength="@SchoolAccountRules.UsernameMinLength" maxlength="@SchoolAccountRules.UsernameMaxLength"
+                               pattern="@SchoolAccountRules.UsernamePattern" autocomplete="off" aria-describedby="staff-username-hint">
+                        <small id="staff-username-hint" class="muted">@SchoolAccountRules.UsernameHint</small>
+                    </label>
+                    <label>Mật khẩu ban đầu
+                        <input name="password" type="password" required minlength="@SchoolAccountRules.PasswordMinLength"
+                               maxlength="@SchoolAccountRules.PasswordMaxLength" autocomplete="new-password" aria-describedby="staff-password-hint">
+                        <small id="staff-password-hint" class="muted">@SchoolAccountRules.PasswordHint</small>
+                    </label>
                     <label>Vai trò <select name="role"><option value="Teacher">Giáo viên</option><option value="Caregiver">Bảo mẫu</option><option value="Accountant">Kế toán</option></select></label>
                 </div>
                 <div class="actions"><button>Tạo tài khoản</button></div>

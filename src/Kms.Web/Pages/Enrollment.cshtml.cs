@@ -116,10 +116,10 @@ public sealed class EnrollmentModel(KmsDbContext db, EnrollmentService enrollmen
     {
         if (role != SchoolSetup.Teacher && role != SchoolSetup.Caregiver && role != SchoolSetup.Accountant)
             throw new AttendanceFailure(400, "Vai trò nhân viên không hợp lệ.");
-        if (password is null || password.Length is < 8 or > 128)
-            throw new AttendanceFailure(400, "Mật khẩu cần từ 8 đến 128 ký tự.");
+        if (password is null)
+            throw new AttendanceFailure(400, "Nhập mật khẩu ban đầu.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var staff = new KmsUser { UserName = AttendanceScope.Text(username, 64, "Tên đăng nhập"),
+        var staff = new KmsUser { UserName = username,
             DisplayName = AttendanceScope.Text(name, 150, "Họ tên nhân viên") };
         var result = await accounts.CreateAsync(staff, password);
         if (result.Succeeded) result = await accounts.AddToRoleAsync(staff, role);
