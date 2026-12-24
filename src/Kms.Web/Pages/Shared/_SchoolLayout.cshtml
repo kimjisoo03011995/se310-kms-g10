@@ -1,4 +1,3 @@
-@inject Microsoft.Extensions.Configuration.IConfiguration Config
 <!doctype html>
 <html lang="vi">
 <head>
@@ -6,33 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@ViewData["Title"] | KMS</title>
     <link rel="stylesheet" href="/school/school.css" asp-append-version="true">
+    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
 </head>
 <body>
-<header>
-    <nav aria-label="Điều hướng chính">
-        <a class="brand" href="/">KMS</a>
-        @if (User.Identity?.IsAuthenticated == true)
-        {
-            <a href="/tuyen-sinh">Tuyển sinh</a>
-            <a href="/attend">Điểm danh</a>
-            <a href="/so-lien-lac">Sổ liên lạc</a>
-            <a href="/suc-khoe">Sức khỏe</a>
-            <a href="/thuc-don">Dinh dưỡng &amp; Thực đơn</a>
-            <a href="/hoc-phi">Học phí</a>
-            <a href="/camera">Camera</a>
-            @if (Kms.Web.School.ReportService.CanAccess(User, Config))
-            {
-                <a href="/bao-cao">Báo cáo</a>
-            }
-            <a href="/tro-ly">Trợ lý</a>
-            <form method="post" asp-page="/Account/Login" asp-page-handler="Logout"><button class="secondary">Đăng xuất</button></form>
-        }
-        else
-        {
-            <a href="/Account/Login">Đăng nhập</a>
-        }
-    </nav>
-</header>
+<partial name="_SchoolNav" />
 <main>
     @if (TempData["Success"] is string success)
     {

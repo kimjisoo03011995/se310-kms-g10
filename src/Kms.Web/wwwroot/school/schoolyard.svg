@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 570 200">
+<defs>
+ <g id="tree"><ellipse cy="-36" rx="25" ry="39" fill="#48b590"/><path d="M0 0v-43m0 25 12-14M0-27l-10-10" stroke="#247361" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+ <g id="window"><rect width="30" height="39" fill="#5aaec7" stroke="white" stroke-width="4" rx="4"/><path d="M15 0v39M0 16h30" stroke="white" stroke-width="3"/></g>
+ <path id="cloud" d="M0 0a15 15 0 0 1 17-15 21 21 0 0 1 41 3A13 13 0 0 1 74 0Z" fill="white"/>
+</defs>
+<circle cx="425" cy="49" r="29" fill="#ffd05a"/>
+<circle cx="425" cy="49" r="37" stroke="#ffbb42" stroke-width="7" stroke-dasharray="1 13.53" stroke-linecap="round" fill="none"/>
+<path d="M414 45v3m22-3v3m-17 6q6 7 12 0" fill="none" stroke="#935928" stroke-width="3" stroke-linecap="round"/>
+<use href="#cloud" x="114" y="49"/><use href="#cloud" x="465" y="85"/>
+<path d="M0 200Q135 70 300 156Q464 65 570 120V200" fill="#a3e4cd"/>
+<path d="M35 200Q220 134 385 167Q511 117 570 147V200" fill="#6ec9a0"/>
+<use href="#tree" x="144" y="173"/><use href="#tree" transform="translate(464 166) scale(1.18)"/>
+<path d="M300 63V13" stroke="#497788" stroke-width="4"/><path d="M302 13l40 10-40 10" fill="#ef7154"/>
+<rect x="184" y="102" width="232" height="76" fill="#ffd573"/>
+<path d="M169 109l20-32h222l20 32" fill="#e76b4e"/>
+<path d="M250 176V94l50-41 50 41v82" fill="#fff0bb"/>
+<path d="M240 98l60-49 60 49" stroke="#fc8858" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<circle cx="300" cy="95" r="17" fill="white" stroke="#317e91" stroke-width="4"/>
+<path d="M300 84v11l8 4" stroke="#317e91" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M278 177v-33a22 22 0 0 1 44 0v33" fill="#208b93"/><path d="M300 123v54" stroke="white" stroke-width="3"/>
+<use href="#window" x="202" y="122"/><use href="#window" x="368" y="122"/>
+<path d="M0 200Q170 152 300 177Q429 148 570 175V200" fill="#9edb89"/>
+<path d="M277 175h46l40 25H230" fill="#ffe7b7"/>
+<use href="#tree" transform="translate(103 188) scale(.72)"/><use href="#tree" transform="translate(516 180) scale(.82)"/>
+<g transform="translate(164 179)"><circle r="4" stroke="white" stroke-width="6" stroke-dasharray="1 4" stroke-linecap="round" fill="#ffd04d"/></g><g transform="translate(192 185)"><circle r="4" stroke="#ff8065" stroke-width="6" stroke-dasharray="1 4" stroke-linecap="round" fill="#ffd04d"/></g><g transform="translate(221 191)"><circle r="4" stroke="white" stroke-width="6" stroke-dasharray="1 4" stroke-linecap="round" fill="#ffd04d"/></g><g transform="translate(405 179)"><circle r="4" stroke="#ff8065" stroke-width="6" stroke-dasharray="1 4" stroke-linecap="round" fill="#ffd04d"/></g><g transform="translate(438 185)"><circle r="4" stroke="white" stroke-width="6" stroke-dasharray="1 4" stroke-linecap="round" fill="#ffd04d"/></g><g transform="translate(477 191)"><circle r="4" stroke="#ff8065" stroke-width="6" stroke-dasharray="1 4" stroke-linecap="round" fill="#ffd04d"/></g><g transform="translate(545 179)"><circle r="4" stroke="white" stroke-width="6" stroke-dasharray="1 4" stroke-linecap="round" fill="#ffd04d"/></g>
+</svg>

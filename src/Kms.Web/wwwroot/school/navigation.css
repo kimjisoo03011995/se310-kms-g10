@@ -1,0 +1,126 @@
+/* nunito-sans-vietnamese-wght-normal */
+@font-face {
+  font-family: 'Nunito Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url(./vietnamese.woff2) format('woff2-variations');
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;
+}
+
+/* nunito-sans-latin-ext-wght-normal */
+@font-face {
+  font-family: 'Nunito Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url(./latin-ext.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* nunito-sans-latin-wght-normal */
+@font-face {
+  font-family: 'Nunito Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url(./latin.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+:root {
+    --ink:#19364a; --background:#f4f7fa; --border:#dce6ec; --accent:#08796e;
+    --accent-border:#08796e; --accent-hover:#075f59; --radius:10px;
+    font-family:'Nunito Sans Variable',sans-serif; background:var(--background); color:var(--ink);
+}
+.kms-icon { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.kms-header { background:white; border-bottom:1px solid var(--border); position:relative; z-index:4; font-size:15px; }
+.kms-row { max-width:1400px; padding:10px 2%; display:flex; align-items:center; justify-content:space-between; margin:auto; gap:16px; }
+.kms-header a,.module-card,.kms-signin { text-decoration:none; }
+.kms-logo,.kms-account summary,.kms-menu a,.kms-account button,.school-welcome p,.metrics h2 { display:flex; align-items:center; gap:8px; }
+.kms-logo { font-size:26px; font-weight:950; color:var(--accent); letter-spacing:-1px; }
+.kms-logo svg { background:var(--accent); color:white; width:40px; height:40px; padding:6px; border-radius:14px 14px 4px; }
+.kms-menu { display:flex; justify-content:center; flex:1; gap:4px; }
+.kms-menu a { flex:1; max-width:104px; flex-direction:column; gap:4px; padding:9px 0; border-radius:12px; color:#445b6b; font-size:14px; font-weight:750; white-space:nowrap; }
+.kms-menu a:hover,.kms-account button:hover { background:#e7f7f3; color:var(--accent); }
+.kms-menu a[aria-current] { color:white; background:var(--accent); }
+.kms-account { position:relative; border:0; margin:0; padding:0; }
+.kms-account summary { list-style:none; cursor:pointer; gap:4px; }
+.kms-account summary::-webkit-details-marker { display:none; }
+.kms-account summary span { display:grid; place-items:center; width:39px; height:39px; background:#ffe5c7; color:#934614; font-weight:900; border-radius:50%; font-size:19px; }
+.kms-account summary svg { width:16px; }
+.kms-account form,.kms-toggle[aria-expanded=true]+.kms-menu { position:absolute; background:white; border:1px solid var(--border); box-shadow:0 10px 25px #17384d20; border-radius:14px; padding:12px; }
+.kms-account form { right:0; top:calc(100% + 10px); min-width:185px; }
+.kms-account strong { display:block; padding:8px; overflow-wrap:anywhere; }
+.kms-account button { background:white; color:#b93536; border:none; padding:8px; cursor:pointer; width:100%; font-weight:700; }
+.kms-toggle { display:none; }
+.kms-signin,.kms-toggle { background:var(--accent); color:white; font-weight:750; padding:9px 16px; border:0; border-radius:10px; }
+body>main { max-width:1210px; padding:28px 24px; }
+body>main :is(section,article,details) { border-radius:15px; border-color:var(--border); padding:20px; }
+body>main :is(input,button,textarea,select),body .report-filter .btn-link { border-radius:9px; min-height:40px; }
+body>main :is(input,textarea,select) { border-color:#bfcfd9; color:var(--ink); }
+body>main input[type=checkbox],body>main input[type=radio] { min-height:auto; }
+body>main button:hover { background:var(--accent-hover); color:white; }
+body .report-filter .btn-link { border-color:#99cfc6; color:var(--accent); }
+body .report-filter .btn-link:hover { background:#ebfaf6; }
+body .report-filter { grid-template-columns:repeat(3,1fr) auto; align-items:end; }
+.metrics h2 { flex-wrap:wrap; font-size:17px; gap:6px; }
+.metrics section { --tone:#2476ce; }
+.metrics section:nth-child(2) { --tone:#08796e; }
+.metrics section:nth-child(3) { --tone:#986016; }
+.metrics section:nth-child(4) { --tone:#a34480; }
+.metrics .bar span { background:var(--tone); }
+.metrics svg,.metrics .kpi-value { color:var(--tone); }
+.metrics .muted { font-size:14px; }
+.workspace .sidebar .brand { display:none; }
+.school-welcome { background:#dcf5ef url(./schoolyard.svg) right bottom/auto 100% no-repeat; padding:34px 38px; border-radius:22px; color:#114c49; min-height:195px; }
+.school-welcome p { margin:0; font-weight:700; color:#196a62; }
+.school-welcome p::first-letter { text-transform:uppercase; }
+.school-welcome h1 { font-weight:900; margin:12px 0 6px; letter-spacing:-.7px; }
+.school-welcome span { font-size:18px; }
+.module-heading { margin:28px 0 15px; font-weight:850; font-size:23px; }
+.school-modules { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+.module-card { display:flex; align-items:center; gap:15px; padding:21px 18px; background:white; color:var(--ink); border-radius:16px; border:1px solid var(--border); box-shadow:0 3px 6px #244c6606; transition:box-shadow .16s,border-color .16s; }
+.module-card:hover { border-color:#75beb3; box-shadow:0 5px 14px #19564812; }
+.module-card strong { display:block; font-size:18px; font-weight:820; }
+.module-card span { display:block; color:#536a7a; font-size:14px; margin-top:4px; }
+.module-card svg:last-child { margin-left:auto; width:17px; color:#8195a4; }
+.module-icon { width:52px; height:52px; padding:12px; border-radius:16px; background:#e5efff; color:#256aca; }
+[href="/attend"] .module-icon,[href="/bao-cao"] .module-icon { background:#ddf6ed; color:#008568; }
+[href="/so-lien-lac"] .module-icon,[href="/tro-ly"] .module-icon { background:#efeaff; color:#7353c5; }
+[href="/suc-khoe"] .module-icon { background:#ffe9ea; color:#d44759; }
+[href="/thuc-don"] .module-icon { background:#fff0da; color:#c6600a; }
+[href="/hoc-phi"] .module-icon { background:#dff5fa; color:#087f99; }
+@media(max-width:1050px) {
+    .kms-menu { display:none; }
+    .kms-toggle { display:flex; align-items:center; gap:6px; margin-left:auto; cursor:pointer; }
+    .kms-toggle[aria-expanded=true]+.kms-menu { display:grid; top:100%; right:2%; width:min(420px,96%); grid-template-columns:1fr 1fr; }
+    .kms-menu a { flex-direction:row; gap:8px; padding:12px 6px; max-width:none; }
+    .school-modules { grid-template-columns:repeat(2,1fr); }
+    .school-welcome { background-size:50% auto; padding:26px; min-height:160px; }
+    .school-welcome h1 { font-size:3.4vw; }
+    body .report-filter { grid-template-columns:repeat(3,1fr); }
+    .report-filter .actions { grid-column:1/-1; }
+}
+@media(max-width:680px) {
+    .kms-row { padding:10px 14px; gap:10px; }
+    body>main { padding:16px 12px; }
+    .school-modules,body .report-filter { grid-template-columns:1fr; gap:10px; }
+    .school-welcome { padding:20px 16px 110px; background-size:auto 110px; }
+    .school-welcome h1 { font-size:clamp(21px,6vw,30px); }
+    .module-card { padding:16px 12px; gap:10px; }
+    .module-card strong { font-size:16px; }
+    .module-icon { width:44px; height:44px; padding:10px; }
+}
+@media print { .kms-header { display:none; } }
+
+
+/* Keep all destinations visible on tablets and split-screen laptops. */
+@media(min-width:720px) and (max-width:1050px) {
+    .kms-row { flex-wrap:wrap; gap:8px; padding:8px 10px; }
+    .kms-toggle { display:none; }
+    .kms-menu,.kms-toggle[aria-expanded=true]+.kms-menu {
+        position:static; display:flex; order:3; flex:1 0 100%; gap:2px;
+        border:0; box-shadow:none; padding:0;
+    }
+    .kms-menu a { flex-direction:column; font-size:clamp(12px,1.55vw,14px); padding:7px 0; gap:3px; }
+}

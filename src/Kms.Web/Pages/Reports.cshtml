@@ -18,7 +18,7 @@
 <h1>Báo cáo quản trị · Kỳ @data.Month.ToString("MM/yyyy")</h1>
 
 <section class="hide-print">
-    <form method="get" class="grid">
+    <form method="get" class="grid report-filter">
         <label>Kỳ báo cáo
             <input name="Period" type="month" value="@Model.MonthValue" required>
         </label>
@@ -63,30 +63,30 @@ else
     </p>
 }
 
-<div class="grid">
+<div class="grid metrics">
     <section>
-        <h2>Sĩ số</h2>
+        <h2><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#users"/></svg>Sĩ số</h2>
         <p class="kpi-value">@data.EnrolledStudents / @data.TotalCapacity</p>
         <div class="bar"><span style="width: @Math.Min(100m, data.OccupancyRatePercent).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
         <p class="muted">@data.OccupancyRatePercent.ToString("0.0")% công suất · @data.AgeGroupLabel · @data.ClassroomLabel</p>
     </section>
 
     <section>
-        <h2>Chuyên cần <span class="badge @(data.AttendanceProvisional ? "badge-warn" : "badge-ok")">@(data.AttendanceProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
+        <h2><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#circle-check"/></svg>Chuyên cần <span class="badge @(data.AttendanceProvisional ? "badge-warn" : "badge-ok")">@(data.AttendanceProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
         <p class="kpi-value">@data.AttendanceRatePercent.ToString("0.0")%</p>
         <div class="bar"><span style="width: @Math.Min(100m, data.AttendanceRatePercent).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
         <p class="muted">Có mặt: @data.PresentDays · Có phép: @data.ExcusedDays · Không phép: @data.UnexcusedDays · Chưa chốt sổ: @data.UnclosedAttendanceDays</p>
     </section>
 
     <section>
-        <h2>Doanh thu đã thu <span class="badge @(data.RevenueProvisional ? "badge-warn" : "badge-ok")">@(data.RevenueProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
+        <h2><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#wallet"/></svg>Doanh thu đã thu <span class="badge @(data.RevenueProvisional ? "badge-warn" : "badge-ok")">@(data.RevenueProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
         <p class="kpi-value">@data.CollectedRevenue.ToString("N0") đ</p>
         <div class="bar"><span style="width: @Math.Min(100m, data.CollectionRatePercent).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
         <p class="muted">Tổng lập: @data.TotalBilled.ToString("N0") đ (@data.CollectionRatePercent.ToString("0.0")%) · Chưa thu: @data.UnpaidInvoices hóa đơn</p>
     </section>
 
     <section>
-        <h2>Thể lực WHO <span class="badge @(data.HealthProvisional ? "badge-warn" : "badge-ok")">@(data.HealthProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
+        <h2><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#heart-pulse"/></svg>Thể lực WHO <span class="badge @(data.HealthProvisional ? "badge-warn" : "badge-ok")">@(data.HealthProvisional ? "Tạm tính" : "Đã chốt")</span></h2>
         <p class="kpi-value">@data.MeasuredStudents / @data.EnrolledStudents trẻ</p>
         @if (data.MeasuredStudents == 0)
         {

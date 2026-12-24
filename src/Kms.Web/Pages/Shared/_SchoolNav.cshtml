@@ -1,0 +1,49 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
+@{
+    var account = User.Identity?.Name;
+    var current = Context.Request.Path.Value?.TrimEnd('/').ToLowerInvariant() switch
+    {
+        "/care" => "/suc-khoe",
+        "/dinh-duong" => "/thuc-don",
+        var path => path
+    };
+}
+<header class="kms-header">
+    <div class="kms-row">
+        <a class="kms-logo" href="/" aria-label="KMS · Trang chủ">
+            <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#sprout"/></svg>KMS
+        </a>
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <button class="kms-toggle" type="button" aria-expanded="false" aria-controls="kms-menu">
+                <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#menu"/></svg>Menu
+            </button>
+            <nav class="kms-menu" id="kms-menu" aria-label="Điều hướng chính">
+                <a href="/" aria-current="@(current == "" ? "page" : null)">
+                    <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#house"/></svg>Trang chủ
+                </a>
+                @foreach (var item in SchoolNavigation.Visible(ReportService.CanAccess(User, Config)))
+                {
+                    <a href="@item.Path" aria-current="@(current == item.Path ? "page" : null)">
+                        <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#@item.Icon"/></svg>@item.Label
+                    </a>
+                }
+            </nav>
+            <details class="kms-account">
+                <summary aria-label="Tài khoản @account">
+                    <span>@(string.IsNullOrEmpty(account) ? "K" : account[..1].ToUpperInvariant())</span>
+                    <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#chevron-down"/></svg>
+                </summary>
+                <form method="post" asp-page="/Account/Login" asp-page-handler="Logout">
+                    <strong>@account</strong>
+                    <button type="submit"><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#log-out"/></svg>Đăng xuất</button>
+                </form>
+            </details>
+        }
+        else
+        {
+            <a class="kms-signin" href="/Account/Login">Đăng nhập</a>
+        }
+    </div>
+</header>
+<script src="/school/navigation.js" asp-append-version="true" defer></script>

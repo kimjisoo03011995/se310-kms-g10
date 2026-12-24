@@ -3,26 +3,31 @@
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Trang chủ";
+    var today = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
 }
-<h1>Quản lý trường mầm non</h1>
+<div class="school-welcome">
+    <p><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#calendar-days"/></svg>@today.ToString("dddd, dd/MM/yyyy", new System.Globalization.CultureInfo("vi-VN"))</p>
+    <h1>Quản lý trường mầm non</h1>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <span>Xin chào, <strong>@User.Identity.Name</strong>!</span>
+    }
+    else
+    {
+        <div class="actions"><a class="kms-signin" href="/Account/Login">Đăng nhập</a><a href="/Account/Register">Tạo tài khoản phụ huynh</a></div>
+    }
+</div>
 @if (User.Identity?.IsAuthenticated == true)
 {
-    <div class="grid">
-        <section><h2><a href="/tuyen-sinh">Tuyển sinh</a></h2><p>Gửi và theo dõi hồ sơ tuyển sinh.</p></section>
-        <section><h2><a href="/attend">Điểm danh và đón trẻ</a></h2><p>Điểm danh, QR đón trẻ và đơn nghỉ.</p></section>
-        <section><h2><a href="/so-lien-lac">Sổ liên lạc</a></h2><p>Nhật ký, tin nhắn và thông báo.</p></section>
-        <section><h2><a href="/hoc-phi">Học phí</a></h2><p>Hóa đơn, thanh toán và biên lai.</p></section>
-        <section><h2><a href="/suc-khoe">Sức khỏe &amp; WHO</a></h2><p>Hồ sơ khám, dị ứng, tiêm chủng và biểu đồ tăng trưởng WHO.</p></section>
-        <section><h2><a href="/thuc-don">Dinh dưỡng &amp; Thực đơn</a></h2><p>Thực đơn tuần theo khối, tính Kcal/P:L:G, kho nguyên liệu và cảnh báo dị ứng.</p></section>
-        <section><h2><a href="/camera">Yêu cầu camera</a></h2><p>Gửi đơn và theo dõi lịch hẹn xem tại trường.</p></section>
-        @if (Kms.Web.School.ReportService.CanAccess(User, Config))
+    <h2 class="module-heading">Các phân hệ</h2>
+    <div class="school-modules">
+        @foreach (var item in SchoolNavigation.Visible(ReportService.CanAccess(User, Config)))
         {
-            <section><h2><a href="/bao-cao">Báo cáo quản trị</a></h2><p>KPI sĩ số, chuyên cần, doanh thu, thể lực và xuất Excel/PDF.</p></section>
+            <a href="@item.Path" class="module-card">
+                <svg class="kms-icon module-icon" aria-hidden="true"><use href="/school/icons.svg#@item.Icon"/></svg>
+                <div><strong>@item.Title</strong><span>@item.Description</span></div>
+                <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#chevron-right"/></svg>
+            </a>
         }
-        <section><h2><a href="/tro-ly">Trợ lý quy trình</a></h2><p>Hỏi đáp nhanh về đón hộ, hoàn tiền ăn và camera.</p></section>
     </div>
-}
-else
-{
-    <p><a href="/Account/Login">Đăng nhập</a> để vào hệ thống hoặc <a href="/Account/Register">tạo tài khoản phụ huynh</a>.</p>
 }
