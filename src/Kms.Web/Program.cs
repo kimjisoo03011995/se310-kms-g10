@@ -1,3 +1,4 @@
+using Kms.Web.Assistant;
 using Kms.Web.Attendance;
 using Kms.Web.Camera;
 using Kms.Web.Care;
@@ -42,6 +43,20 @@ builder.Services.AddScoped<WhoGrowthSeeder>();
 builder.Services.AddScoped<HealthService>();
 builder.Services.AddScoped<NutritionService>();
 builder.Services.AddScoped<MenuPlanningService>();
+var assistantOptions = AssistantOptions.FromConfiguration(builder.Configuration);
+builder.Services.AddSingleton(assistantOptions);
+builder.Services.AddSingleton<AssistantSessionStore>();
+builder.Services.AddSingleton<KmsPolicyTools>();
+builder.Services.AddSingleton(sp =>
+{
+    var opts = sp.GetRequiredService<AssistantOptions>();
+    return new AssistantService(
+        opts,
+        sp.GetRequiredService<AssistantSessionStore>(),
+        sp.GetRequiredService<KmsPolicyTools>(),
+        AssistantOptions.CreateChatClient(opts),
+        sp.GetRequiredService<ILogger<AssistantService>>());
+});
 
 var app = builder.Build();
 if (app.Configuration.GetValue<bool>("Push:GenerateKeys"))
@@ -76,6 +91,7 @@ app.MapAttendance();
 app.MapCamera();
 app.MapHealth();
 app.MapNutrition();
+app.MapAssistant();
 app.MapHealthChecks("/health");
 
 app.Run();
