@@ -13,56 +13,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="nutrition-token" content="@tokens.RequestToken">
     <title>Dinh dưỡng, Thực đơn theo khối &amp; Nguyên liệu | KMS</title>
+    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
     <link rel="stylesheet" href="/attendance/attendance.css" asp-append-version="true">
     <link rel="stylesheet" href="/care/health.css" asp-append-version="true">
     <link rel="stylesheet" href="/care/nutrition.css" asp-append-version="true">
     <script src="/care/nutrition.js" asp-append-version="true" defer></script>
-    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
 </head>
 <body>
 <a class="skip-link" href="#workspace">Đến nội dung chính</a>
 <partial name="_SchoolNav" />
-<div class="workspace">
-    <aside class="sidebar">
-        <a class="brand brand-link" href="/">
-            <span class="brand-mark" aria-hidden="true">K</span>
-            <div><strong>KMS</strong><small>Quản lý mầm non</small></div>
-        </a>
-        <nav class="sidebar-nav" aria-label="Điều hướng phân hệ dinh dưỡng">
-            <a href="/"><span aria-hidden="true">⌂</span> Trang chủ</a>
-            <a href="/attend"><span aria-hidden="true">✓</span> Điểm danh</a>
-            <a href="/so-lien-lac"><span aria-hidden="true">✉</span> Sổ liên lạc</a>
-            <a href="/suc-khoe"><span aria-hidden="true">♥</span> Sức khỏe &amp; WHO</a>
-            <a href="#workspace" aria-current="location"><span aria-hidden="true">◈</span> Dinh dưỡng &amp; Thực đơn</a>
-            <a href="/camera"><span aria-hidden="true">◉</span> Camera nội bộ</a>
-            <a href="#panel-menus" data-switch-tab="menus"><span aria-hidden="true">▦</span> Thực đơn tuần</a>
-            <a id="nav-tab-ingredients" href="#panel-ingredients" data-switch-tab="ingredients" hidden><span aria-hidden="true">◫</span> Kho nguyên liệu</a>
-            <a id="nav-tab-targets" href="#panel-targets" data-switch-tab="targets" hidden><span aria-hidden="true">◎</span> Định mức theo khối</a>
-        </nav>
-        <div class="sidebar-role" id="role-label" hidden></div>
-    </aside>
-
-    <main id="workspace" tabindex="-1">
-        <header class="topbar">
-            <p id="workspace-date">Đang tải dữ liệu dinh dưỡng...</p>
-            <div class="topbar-actions">
+<main id="workspace" tabindex="-1">
+    <div class="page-body">
+        <header class="page-intro">
+            <div class="page-intro-main">
+                <div class="page-meta">
+                    <p id="workspace-date">Đang tải dữ liệu dinh dưỡng...</p>
+                    <span class="role-pill" id="role-label" hidden></span>
+                </div>
+                <div class="page-title-row">
+                    <svg class="kms-icon page-title-icon page-title-icon--nutrition" aria-hidden="true"><use href="/school/icons.svg#soup"/></svg>
+                    <h1>Dinh dưỡng, Thực đơn theo khối &amp; Nguyên liệu</h1>
+                </div>
+                <p id="workspace-description">Lập thực đơn tuần theo khối tuổi, tính năng lượng Kcal &amp; tỷ lệ P:L:G đối chiếu định mức, kiểm tra tồn kho và cảnh báo dị ứng theo phạm vi quyền.</p>
+            </div>
+            <div class="page-intro-actions">
                 <button id="refresh" class="button button-secondary" type="button">
                     <span aria-hidden="true">↻</span> Cập nhật
                 </button>
-                <form method="post" action="/Account/Login?handler=Logout" class="inline-form">
-                    @Html.AntiForgeryToken()
-                    <button class="button button-secondary" type="submit">Đăng xuất</button>
-                </form>
             </div>
         </header>
-
-        <div class="page-body">
-            <header class="page-intro">
-                <div>
-                    <h1>Dinh dưỡng, Thực đơn theo khối &amp; Nguyên liệu</h1>
-                    <p id="workspace-description">Lập thực đơn tuần theo khối tuổi, tính năng lượng Kcal &amp; tỷ lệ P:L:G đối chiếu định mức, kiểm tra tồn kho và cảnh báo dị ứng theo phạm vi quyền.</p>
-                </div>
-            </header>
 
             <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
 
@@ -406,8 +385,7 @@
                     </div>
                 </section>
             </div>
-        </div>
-    </main>
-</div>
+    </div>
+</main>
 </body>
 </html>

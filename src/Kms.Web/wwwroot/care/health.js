@@ -99,7 +99,7 @@
         roleLabel.textContent = `Vai trò: ${roleText}`;
         roleLabel.hidden = false;
 
-        $("workspace-date").textContent = `Hôm nay ${fmtDate(overview.today)} · ${roleText}`;
+        $("workspace-date").textContent = `Hôm nay ${fmtDate(overview.today)}`;
 
         if (roles.canManageHealthRecords) {
             $("workspace-description").textContent =

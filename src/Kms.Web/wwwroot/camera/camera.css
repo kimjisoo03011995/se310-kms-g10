@@ -1,7 +1,7 @@
 .camera-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    gap: 16px;
     align-items: start;
 }
 
@@ -9,25 +9,32 @@
     grid-column: 1 / -1;
 }
 
+#submit-panel,
+#detail-panel {
+    border-top: 3px solid var(--accent);
+}
+
 #submit-panel > h2,
 #detail-panel > h2 {
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-tint);
+    color: #114c49;
 }
 
 .time-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .5rem;
+    gap: 8px;
+    align-items: end;
 }
 
 .checkbox-label {
     display: flex;
     align-items: center;
-    gap: .45rem;
+    gap: 8px;
     align-self: end;
-    min-height: 34px;
-    font-weight: 400;
+    min-height: 40px;
+    font-weight: 500;
+    cursor: pointer;
 }
 
 .checkbox-label input[type="checkbox"] {
@@ -40,26 +47,26 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: .75rem;
+    gap: 12px;
 }
 
 .request-row.selected {
-    background: #eef5fb;
-    margin: 0 -.5rem;
-    padding-left: .5rem;
-    padding-right: .5rem;
-    border-radius: var(--radius);
+    background: var(--accent-soft);
+    margin: 0 -10px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-radius: 10px;
 }
 
 .status[data-status="PendingReview"],
 .status[data-status="Queued"],
 .status[data-status="Running"] {
-    color: #765b2e;
+    color: #986016;
 }
 
 .status[data-status="Approved"],
 .status[data-status="Succeeded"] {
-    color: #3c763d;
+    color: #14765a;
 }
 
 .status[data-status="Closed"] {
@@ -68,46 +75,48 @@
 
 .status[data-status="Rejected"],
 .status[data-status="Failed"] {
-    color: #a94442;
+    color: #b93536;
 }
 
 .detail-sections {
     display: grid;
-    gap: 1rem;
+    gap: 16px;
 }
 
 .detail-meta {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-    gap: .65rem;
-    padding: .75rem;
+    gap: 12px;
+    padding: 14px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--background);
+    border-radius: 12px;
+    background: #f8fbfc;
 }
 
 .detail-meta dt {
     color: var(--muted);
-    font-size: .86rem;
+    font-size: 13px;
+    font-weight: 700;
 }
 
 .detail-meta dd {
-    margin: .15rem 0 0;
-    font-weight: 600;
+    margin: 3px 0 0;
+    font-weight: 650;
+    color: var(--ink);
 }
 
 .evidence-grid {
     display: flex;
     flex-wrap: wrap;
-    gap: .75rem;
-    margin-top: .5rem;
+    gap: 12px;
+    margin-top: 8px;
 }
 
 .evidence-grid a {
     display: block;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: .25rem;
+    border-radius: 10px;
+    padding: 4px;
     background: #fff;
 }
 
@@ -116,7 +125,7 @@
     max-width: 11rem;
     max-height: 8rem;
     object-fit: cover;
-    border-radius: 2px;
+    border-radius: 6px;
 }
 
 .clip-player {
@@ -124,27 +133,27 @@
     max-height: 24rem;
     background: #000;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 12px;
 }
 
 .sub-card {
-    padding: .85rem;
+    padding: 14px 16px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: #fcfcfc;
+    border-radius: 12px;
+    background: #f8fbfc;
 }
 
 .sub-card h3 {
-    margin-bottom: .5rem;
+    margin-bottom: 8px;
 }
 
 .hash-code {
     font-family: Consolas, Menlo, monospace;
-    font-size: .85rem;
+    font-size: 13px;
     word-break: break-all;
 }
 
-@media (max-width: 52rem) {
+@media (max-width: 1050px) {
     .camera-grid {
         grid-template-columns: minmax(0, 1fr);
     }

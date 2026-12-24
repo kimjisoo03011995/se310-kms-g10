@@ -11,21 +11,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="attendance-token" content="@tokens.RequestToken">
     <title>Điểm danh và đón trẻ | KMS</title>
-    <link rel="stylesheet" href="/attendance/attendance.css">
+    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
+    <link rel="stylesheet" href="/attendance/attendance.css" asp-append-version="true">
     <script src="/attendance/vendor/jsqr/jsQR.js" defer></script>
     <script src="/attendance/attendance.js" asp-append-version="true" defer></script>
-    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
 </head>
 <body>
 <a class="skip-link" href="#workspace">Đến nội dung chính</a>
 <partial name="_SchoolNav" />
-<div class="workspace">
-    <aside class="sidebar">
-        <div class="brand">
-            <span class="brand-mark" aria-hidden="true">K</span>
-            <div><strong>KMS</strong><small>Quản lý mầm non</small></div>
-        </div>
-        <nav class="sidebar-nav" aria-label="Điều hướng nghiệp vụ">
+<main id="workspace" tabindex="-1">
+    <div class="page-body">
+        <header class="page-intro">
+            <div class="page-intro-main">
+                <div class="page-meta">
+                    <p id="workspace-date"></p>
+                    <span class="role-pill" id="role-label" hidden></span>
+                </div>
+                <div class="page-title-row">
+                    <svg class="kms-icon page-title-icon page-title-icon--attend" aria-hidden="true"><use href="/school/icons.svg#scan-line"/></svg>
+                    <h1>Điểm danh và đón trẻ</h1>
+                </div>
+                <p id="workspace-description" hidden></p>
+            </div>
+            <div class="page-intro-actions">
+                <label id="classroom-control" hidden>Lớp đang xem
+                    <select id="classroom"></select>
+                </label>
+                <button id="refresh" class="button button-secondary" type="button">
+                    <span aria-hidden="true">↻</span> Cập nhật
+                </button>
+            </div>
+        </header>
+
+        <nav class="subnav sidebar-nav" aria-label="Điều hướng trong trang điểm danh">
             <a href="#workspace" class="nav-overview"><span aria-hidden="true">⌂</span> Tổng quan</a>
             <div id="teacher-nav" hidden>
                 <a href="#arrival-panel"><span aria-hidden="true">✓</span> Điểm danh</a>
@@ -40,31 +58,6 @@
                 <a id="nav-notices" href="#notices"><span aria-hidden="true">◷</span> Thông báo</a>
             </div>
         </nav>
-        <nav class="sidebar-nav" aria-label="Các phân hệ">
-            <a href="/">Trang chủ KMS</a>
-            <a href="/so-lien-lac">Sổ liên lạc</a>
-        </nav>
-        <div class="sidebar-role" id="role-label" hidden></div>
-    </aside>
-
-    <main id="workspace" tabindex="-1">
-        <header class="topbar">
-            <p id="workspace-date"></p>
-            <button id="refresh" class="button button-secondary" type="button">
-                <span aria-hidden="true">↻</span> Cập nhật
-            </button>
-        </header>
-
-        <div class="page-body">
-            <header class="page-intro">
-                <div>
-                    <h1>Điểm danh và đón trẻ</h1>
-                    <p id="workspace-description" hidden></p>
-                </div>
-                <label id="classroom-control" hidden>Lớp đang xem
-                    <select id="classroom"></select>
-                </label>
-            </header>
 
             <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
             <p id="workspace-empty" class="panel empty-state" hidden>Tài khoản chưa có lớp phụ trách, trẻ được liên kết hoặc quyền đón hộ đang có hiệu lực.</p>
@@ -188,8 +181,7 @@
                     </section>
                 </div>
             </div>
-        </div>
-    </main>
-</div>
+    </div>
+</main>
 </body>
 </html>

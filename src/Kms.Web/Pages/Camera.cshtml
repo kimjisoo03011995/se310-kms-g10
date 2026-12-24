@@ -12,47 +12,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="camera-token" content="@tokens.RequestToken">
     <title>Giám sát &amp; trích xuất Camera nội bộ | KMS</title>
-    <link rel="stylesheet" href="/attendance/attendance.css">
-    <link rel="stylesheet" href="/camera/camera.css">
-    <script src="/camera/camera.js" asp-append-version="true" defer></script>
     <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
+    <link rel="stylesheet" href="/attendance/attendance.css" asp-append-version="true">
+    <link rel="stylesheet" href="/camera/camera.css" asp-append-version="true">
+    <script src="/camera/camera.js" asp-append-version="true" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#workspace">Đến nội dung chính</a>
 <partial name="_SchoolNav" />
-<div class="workspace">
-    <aside class="sidebar">
-        <div class="brand">
-            <span class="brand-mark" aria-hidden="true">K</span>
-            <div><strong>KMS</strong><small>Quản lý mầm non</small></div>
-        </div>
-        <nav class="sidebar-nav" aria-label="Điều hướng phân hệ camera">
-            <a href="/attend"><span aria-hidden="true">✓</span> Điểm danh</a>
-            <a href="#workspace" aria-current="location"><span aria-hidden="true">◉</span> Camera nội bộ</a>
+<main id="workspace" tabindex="-1">
+    <div class="page-body">
+        <header class="page-intro">
+            <div class="page-intro-main">
+                <div class="page-meta">
+                    <p id="workspace-date"></p>
+                    <span class="role-pill" id="role-label" hidden></span>
+                </div>
+                <div class="page-title-row">
+                    <svg class="kms-icon page-title-icon page-title-icon--camera" aria-hidden="true"><use href="/school/icons.svg#cctv"/></svg>
+                    <h1>Giám sát &amp; trích xuất Camera lớp học nội bộ</h1>
+                </div>
+                <p id="workspace-description">Camera ghi hình cục bộ trên đầu ghi NVR tại trường, không mở phát trực tuyến ra Internet. Khung giờ yêu cầu tối đa 60 phút/lần.</p>
+            </div>
+            <div class="page-intro-actions">
+                <button id="refresh" class="button button-secondary" type="button">
+                    <span aria-hidden="true">↻</span> Cập nhật
+                </button>
+            </div>
+        </header>
+
+        <nav class="subnav sidebar-nav" aria-label="Điều hướng trong trang camera">
             <a id="nav-submit" href="#submit-panel" hidden><span aria-hidden="true">+</span> Gửi yêu cầu</a>
             <a href="#requests-panel"><span aria-hidden="true">≡</span> Danh sách đơn</a>
             <a id="nav-devices" href="#devices-panel" hidden><span aria-hidden="true">⚙</span> Thiết bị NVR</a>
             <a id="nav-audit" href="#audit-panel" hidden><span aria-hidden="true">◷</span> Nhật ký kiểm toán</a>
             <a href="#notices-panel"><span aria-hidden="true">✉</span> Thông báo</a>
         </nav>
-        <div class="sidebar-role" id="role-label" hidden></div>
-    </aside>
-
-    <main id="workspace" tabindex="-1">
-        <header class="topbar">
-            <p id="workspace-date"></p>
-            <button id="refresh" class="button button-secondary" type="button">
-                <span aria-hidden="true">↻</span> Cập nhật
-            </button>
-        </header>
-
-        <div class="page-body">
-            <header class="page-intro">
-                <div>
-                    <h1>Giám sát &amp; trích xuất Camera lớp học nội bộ</h1>
-                    <p id="workspace-description">Camera ghi hình cục bộ trên đầu ghi NVR tại trường, không mở phát trực tuyến ra Internet. Khung giờ yêu cầu tối đa 60 phút/lần.</p>
-                </div>
-            </header>
 
             <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
 
@@ -150,8 +145,7 @@
                     <ul id="audit-list" class="item-list"></ul>
                 </section>
             </div>
-        </div>
-    </main>
-</div>
+    </div>
+</main>
 </body>
 </html>

@@ -13,28 +13,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="health-token" content="@tokens.RequestToken">
     <title>Hồ sơ sức khỏe &amp; Biểu đồ tăng trưởng WHO | KMS</title>
+    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
     <link rel="stylesheet" href="/attendance/attendance.css" asp-append-version="true">
     <link rel="stylesheet" href="/care/health.css" asp-append-version="true">
     <script src="/care/vendor/chartjs/chart.umd.min.js" defer></script>
     <script src="/care/health.js" asp-append-version="true" defer></script>
-    <link rel="stylesheet" href="/school/navigation.css" asp-append-version="true">
 </head>
 <body>
 <a class="skip-link" href="#workspace">Đến nội dung chính</a>
 <partial name="_SchoolNav" />
-<div class="workspace">
-    <aside class="sidebar">
-        <a class="brand brand-link" href="/">
-            <span class="brand-mark" aria-hidden="true">K</span>
-            <div><strong>KMS</strong><small>Quản lý mầm non</small></div>
-        </a>
-        <nav class="sidebar-nav" aria-label="Điều hướng phân hệ sức khỏe">
-            <a href="/"><span aria-hidden="true">⌂</span> Trang chủ</a>
-            <a href="/attend"><span aria-hidden="true">✓</span> Điểm danh</a>
-            <a href="/so-lien-lac"><span aria-hidden="true">✉</span> Sổ liên lạc</a>
-            <a href="/camera"><span aria-hidden="true">◉</span> Camera nội bộ</a>
-            <a href="#workspace" aria-current="location"><span aria-hidden="true">♥</span> Sức khỏe &amp; WHO</a>
-            <a href="/thuc-don"><span aria-hidden="true">◈</span> Dinh dưỡng &amp; Thực đơn</a>
+<main id="workspace" tabindex="-1">
+    <div class="page-body">
+        <header class="page-intro">
+            <div class="page-intro-main">
+                <div class="page-meta">
+                    <p id="workspace-date">Đang tải dữ liệu sức khỏe...</p>
+                    <span class="role-pill" id="role-label" hidden></span>
+                </div>
+                <div class="page-title-row">
+                    <svg class="kms-icon page-title-icon page-title-icon--health" aria-hidden="true"><use href="/school/icons.svg#heart-pulse"/></svg>
+                    <h1>Hồ sơ sức khỏe &amp; Biểu đồ tăng trưởng WHO</h1>
+                </div>
+                <p id="workspace-description">Theo dõi khám sức khỏe, dị ứng, tiêm chủng và đánh giá tăng trưởng theo chuẩn WHO-2006 (0–60 tháng) &amp; WHO-2007 (từ 61 tháng).</p>
+            </div>
+            <div class="page-intro-actions">
+                <button id="refresh" class="button button-secondary" type="button">
+                    <span aria-hidden="true">↻</span> Cập nhật
+                </button>
+            </div>
+        </header>
+
+        <nav class="subnav sidebar-nav" aria-label="Điều hướng trong trang sức khỏe">
             <a href="#growth-chart-panel"><span aria-hidden="true">↗</span> Biểu đồ tăng trưởng</a>
             <a href="#growth-records-panel"><span aria-hidden="true">▦</span> Số đo tăng trưởng</a>
             <a href="#clinical-grid"><span aria-hidden="true">✚</span> Khám · Dị ứng · Tiêm</a>
@@ -44,30 +53,6 @@
             </a>
             <a href="#notices-panel"><span aria-hidden="true">◷</span> Thông báo y tế</a>
         </nav>
-        <div class="sidebar-role" id="role-label" hidden></div>
-    </aside>
-
-    <main id="workspace" tabindex="-1">
-        <header class="topbar">
-            <p id="workspace-date">Đang tải dữ liệu sức khỏe...</p>
-            <div class="topbar-actions">
-                <button id="refresh" class="button button-secondary" type="button">
-                    <span aria-hidden="true">↻</span> Cập nhật
-                </button>
-                <form method="post" action="/Account/Login?handler=Logout" class="inline-form">
-                    @Html.AntiForgeryToken()
-                    <button class="button button-secondary" type="submit">Đăng xuất</button>
-                </form>
-            </div>
-        </header>
-
-        <div class="page-body">
-            <header class="page-intro">
-                <div>
-                    <h1>Hồ sơ sức khỏe &amp; Biểu đồ tăng trưởng WHO</h1>
-                    <p id="workspace-description">Theo dõi khám sức khỏe, dị ứng, tiêm chủng và đánh giá tăng trưởng theo chuẩn WHO-2006 (0–60 tháng) &amp; WHO-2007 (từ 61 tháng).</p>
-                </div>
-            </header>
 
             <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
             <p id="who-seed-warning" class="feedback" data-error="true" role="alert" hidden>
@@ -268,8 +253,7 @@
                 <h2 id="notices-title">Thông báo sức khỏe gần đây</h2>
                 <ul id="notice-list" class="item-list"></ul>
             </section>
-        </div>
-    </main>
-</div>
+    </div>
+</main>
 </body>
 </html>

@@ -1,86 +1,91 @@
 .workspace-tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: .45rem;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 2px 6px #17384d06;
 }
 
 .tab-panel {
     display: grid;
-    gap: 1rem;
+    gap: 16px;
 }
 
 .full-span {
     flex: 1 0 100%;
 }
 
-.menu-header-card > h2,
-#menu-avg-title,
-#ing-form-title,
-#active-targets-title {
-    /* keep default panel header style, highlight main section headers */
-}
-
 #menu-selector-title,
 #portions-title {
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-tint);
+    color: #114c49;
+}
+
+#panel-menus > .panel:first-child {
+    border-top: 3px solid var(--accent);
 }
 
 .allergy-panel {
-    margin-top: .85rem;
-    padding: .75rem .9rem;
+    margin-top: 14px;
+    padding: 12px 16px;
     border-radius: var(--radius);
-    border: 1px solid #c3e2c3;
-    background: #f2faf2;
-    color: #245725;
+    border: 1px solid #9bd4be;
+    border-left: 4px solid #14765a;
+    background: #e2f5ee;
+    color: #114c49;
 }
 
 .allergy-panel[data-has-warning="true"] {
     border-color: #efc5c3;
-    background: #fff2f0;
+    border-left-color: #a53224;
+    background: #fff0eb;
     color: #8a201b;
 }
 
 .allergy-panel[data-has-warning="false"][data-needs-review="true"] {
-    border-color: #edc984;
+    border-color: #e6c675;
+    border-left-color: #c68600;
     background: #fff9eb;
     color: #7c4d08;
 }
 
 .allergen-review-box {
-    margin-top: .65rem;
-    padding: .6rem .75rem;
+    margin-top: 10px;
+    padding: 10px 14px;
     border-radius: var(--radius);
-    border: 1px solid #edc984;
+    border: 1px solid #e6c675;
     background: #fff9eb;
     color: #7c4d08;
 }
 
 .allergen-field-group {
     display: grid;
-    gap: .5rem;
-    padding: .65rem .75rem;
+    gap: 10px;
+    padding: 12px 14px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: #fcfcfc;
+    border-radius: 10px;
+    background: #f8fbfc;
 }
 
 .allergen-declared-box {
     display: grid;
-    gap: .5rem;
+    gap: 10px;
 }
 
 .allergen-checkbox-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
-    gap: .35rem .65rem;
+    gap: 6px 12px;
 }
 
 .allergen-checkbox-item {
     display: flex;
     align-items: center;
-    gap: .4rem;
-    font-size: .88rem;
+    gap: 7px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--ink);
     cursor: pointer;
@@ -88,106 +93,107 @@
 
 .allergen-checkbox-item input[type="checkbox"] {
     width: auto;
+    min-height: auto;
     margin: 0;
 }
 
 .allergen-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: .25rem;
+    gap: 4px;
 }
 
 .allergy-warning-list {
-    margin: .5rem 0 0;
-    padding-left: 1.15rem;
+    margin: 8px 0 0;
+    padding-left: 1.2rem;
     display: grid;
-    gap: .45rem;
+    gap: 8px;
 }
 
 .metric-cards {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: .75rem;
+    gap: 12px;
 }
 
 .metric-card {
-    padding: .75rem .85rem;
+    padding: 14px 16px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: #fcfcfc;
+    border-radius: 12px;
+    background: #f8fbfc;
     display: grid;
-    gap: .3rem;
+    gap: 5px;
 }
 
 .metric-card[data-status="InRange"] {
-    border-color: #b7ddb7;
-    background: #f3fbf3;
+    border-color: #9bd4be;
+    background: #eef9f4;
 }
 
 .metric-card[data-status="BelowMin"] {
-    border-color: #edc984;
+    border-color: #e6c675;
     background: #fff9eb;
 }
 
 .metric-card[data-status="AboveMax"] {
-    border-color: #eab3b0;
+    border-color: #efc5c3;
     background: #fff1f0;
 }
 
 .metric-card .metric-label {
     color: var(--muted);
-    font-size: .88rem;
-    font-weight: 700;
+    font-size: 13.5px;
+    font-weight: 750;
 }
 
 .metric-card .metric-value {
-    font-size: 1.35rem;
-    font-weight: 700;
+    font-size: 1.4rem;
+    font-weight: 850;
     color: var(--ink);
     font-variant-numeric: tabular-nums;
 }
 
 .metric-card .metric-target {
-    font-size: .85rem;
+    font-size: 13px;
     color: var(--muted);
 }
 
 /* Table cell highlights for out-of-range nutrition values */
 .cell-in-range {
-    background: #f4fbf4;
+    background: #f2fbf6;
 }
 
 .cell-below-min {
     background: #fff7e2;
     color: #7c4d08;
-    font-weight: 600;
+    font-weight: 650;
 }
 
 .cell-above-max {
     background: #ffecea;
     color: #8f1f19;
-    font-weight: 600;
+    font-weight: 650;
 }
 
 .cell-sub {
     display: block;
-    font-size: .82rem;
-    font-weight: 400;
+    font-size: 12.5px;
+    font-weight: 450;
     color: var(--muted);
-    margin-top: .15rem;
+    margin-top: 2px;
 }
 
 .portion-editor {
     display: grid;
-    gap: .75rem;
+    gap: 12px;
 }
 
 .ingredient-builder {
     display: grid;
-    gap: .5rem;
-    padding: .75rem;
+    gap: 10px;
+    padding: 14px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 12px;
     background: #fff;
 }
 
@@ -195,44 +201,45 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: .5rem;
+    gap: 8px;
     flex-wrap: wrap;
 }
 
 .ingredient-rows {
     display: grid;
-    gap: .45rem;
+    gap: 8px;
 }
 
 .ingredient-row {
     display: grid;
     grid-template-columns: minmax(12rem, 1fr) minmax(8rem, 10rem) auto;
-    gap: .5rem;
+    gap: 8px;
     align-items: center;
 }
 
 .live-preview {
-    padding: .5rem .7rem;
-    border-radius: var(--radius);
-    background: #eef5fb;
-    color: #24527a;
-    font-size: .9rem;
-    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--accent-tint);
+    border: 1px solid #b8e3d9;
+    color: #114c49;
+    font-size: 14px;
+    font-weight: 700;
 }
 
 .days-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .85rem;
+    gap: 14px;
 }
 
-.day-card {
+body > main article.day-card {
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: #fcfcfc;
-    padding: .75rem .85rem;
+    border-radius: 13px;
+    background: #f8fbfc;
+    padding: 14px 16px;
     display: grid;
-    gap: .6rem;
+    gap: 10px;
     align-content: start;
 }
 
@@ -240,70 +247,70 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: .5rem;
-    padding-bottom: .45rem;
+    gap: 8px;
+    padding-bottom: 8px;
     border-bottom: 1px solid var(--border);
     flex-wrap: wrap;
 }
 
 .portion-card {
-    padding: .55rem .65rem;
+    padding: 10px 12px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 10px;
     background: #fff;
     display: grid;
-    gap: .35rem;
+    gap: 6px;
 }
 
 .portion-card-head {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: .5rem;
+    gap: 8px;
 }
 
 .portion-ing-list {
     margin: 0;
-    padding-left: 1.05rem;
-    font-size: .88rem;
+    padding-left: 1.1rem;
+    font-size: 13.5px;
     color: var(--muted);
 }
 
 .nutrition-two-col {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    gap: 16px;
     align-items: start;
 }
 
 .targets-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: .75rem;
+    gap: 14px;
 }
 
-.target-card {
-    padding: .75rem .85rem;
+body > main article.target-card {
+    padding: 14px 16px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: #fcfcfc;
+    border-radius: 13px;
+    background: #f8fbfc;
     display: grid;
-    gap: .4rem;
+    gap: 6px;
 }
 
 .target-card-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: .5rem;
+    gap: 8px;
 }
 
 .stock-zero {
-    color: #9e2620;
-    font-weight: 700;
+    color: #b93536;
+    font-weight: 750;
 }
 
-@media (max-width: 64rem) {
+@media (max-width: 1050px) {
     .metric-cards {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -314,7 +321,7 @@
     }
 }
 
-@media (max-width: 36rem) {
+@media (max-width: 680px) {
     .metric-cards {
         grid-template-columns: minmax(0, 1fr);
     }

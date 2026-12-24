@@ -110,7 +110,7 @@
         roleLabel.textContent = `Vai trò: ${roleText}`;
         roleLabel.hidden = false;
 
-        $("workspace-date").textContent = `Hôm nay ${fmtDate(overview.today)} · ${roleText}`;
+        $("workspace-date").textContent = `Hôm nay ${fmtDate(overview.today)}`;
 
         if (roles.canManageHealthRecords) {
             $("workspace-description").textContent =
@@ -126,8 +126,8 @@
         const editable = roles.canManageHealthRecords;
         $("tab-btn-ingredients").hidden = !editable;
         $("tab-btn-targets").hidden = !editable;
-        $("nav-tab-ingredients").hidden = !editable;
-        $("nav-tab-targets").hidden = !editable;
+        if ($("nav-tab-ingredients")) $("nav-tab-ingredients").hidden = !editable;
+        if ($("nav-tab-targets")) $("nav-tab-targets").hidden = !editable;
         $("create-menu-form").hidden = !editable;
         $("portion-form").hidden = !editable;
         $("menu-demand-panel").hidden = !editable;
