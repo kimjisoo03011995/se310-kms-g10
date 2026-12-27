@@ -35,7 +35,7 @@
         <h2 id="guardian-account-title">Cấp tài khoản phụ huynh</h2>
         <p class="muted">Gửi thông tin đăng nhập trực tiếp cho phụ huynh. Tài khoản sẽ được liên kết với trẻ sau khi hồ sơ nhập học được duyệt.</p>
         <form method="post" asp-page-handler="GuardianAccount">
-            <div class="grid">
+            <div class="grid enrollment-fields">
                 <label>Họ tên phụ huynh <input name="name" maxlength="150" required></label>
                 <label>Tên đăng nhập
                     <input name="username" required minlength="@SchoolAccountRules.UsernameMinLength" maxlength="@SchoolAccountRules.UsernameMaxLength"
@@ -59,7 +59,7 @@
         <section>
             <h2>Thêm năm học</h2>
             <form method="post" asp-page-handler="Year">
-                <div class="grid">
+                <div class="grid enrollment-fields">
                     <label>Mã năm học <input name="code" maxlength="20" required></label>
                     <label>Từ ngày <input name="start" type="date" required></label>
                     <label>Đến ngày <input name="end" type="date" required></label>
@@ -70,7 +70,7 @@
         <section>
             <h2>Thêm nhóm tuổi</h2>
             <form method="post" asp-page-handler="Group">
-                <div class="grid">
+                <div class="grid enrollment-fields">
                     <label>Mã nhóm <input name="code" maxlength="10" pattern="[A-Za-z]+" required></label>
                     <label>Tên nhóm <input name="name" maxlength="80" required></label>
                     <label>Từ tháng tuổi <input name="min" type="number" min="18" max="72" required></label>
@@ -83,7 +83,7 @@
         <section>
             <h2>Thêm lớp</h2>
             <form method="post" asp-page-handler="Room">
-                <div class="grid">
+                <div class="grid enrollment-fields">
                     <label>Năm học <select name="yearId" required>
                         @foreach (var year in Model.Years) { <option value="@year.Id">@year.Code</option> }
                     </select></label>
@@ -100,7 +100,7 @@
         <section>
             <h2>Tạo tài khoản nhân viên</h2>
             <form method="post" asp-page-handler="Staff">
-                <div class="grid">
+                <div class="grid enrollment-fields">
                     <label>Họ tên <input name="name" maxlength="150" required></label>
                     <label>Tài khoản
                         <input name="username" required minlength="@SchoolAccountRules.UsernameMinLength" maxlength="@SchoolAccountRules.UsernameMaxLength"
@@ -120,7 +120,7 @@
         <section>
             <h2>Phân công vào lớp</h2>
             <form method="post" asp-page-handler="Assign">
-                <div class="grid">
+                <div class="grid enrollment-fields">
                     <label>Lớp <select name="roomId" required>
                         @foreach (var room in Model.Rooms) { <option value="@room.Id">@room.Name</option> }
                     </select></label>
@@ -141,7 +141,7 @@
             <h2>Nộp hồ sơ mới</h2>
         </div>
         <form method="post" asp-page-handler="Submit" enctype="multipart/form-data">
-            <div class="grid">
+            <div class="grid enrollment-fields">
                 <label>Năm học <select name="yearId" required>
                     @foreach (var year in Model.Years.Where(x => x.EndsOn >= Model.Today))
                     { <option value="@year.Id">@year.Code</option> }
@@ -150,7 +150,7 @@
                 <label>Ngày sinh <input name="birth" type="date" required></label>
                 <label>Giới tính <select name="sex"><option value="Female">Nữ</option><option value="Male">Nam</option></select></label>
                 <div class="field-group">
-                    <span style="display:block;font-weight:700;font-size:.92rem;color:#223e50;margin-bottom:6px;">Giấy khai sinh</span>
+                    <span class="enrollment-field-title">Giấy khai sinh</span>
                     <div class="kms-file-picker" data-file-picker data-empty-text="Chưa chọn tệp nào (PDF, JPG, PNG)">
                         <input id="enrollment-certificate" name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png">
                         <label for="enrollment-certificate" class="kms-file-btn">Chọn tệp</label>
@@ -211,7 +211,7 @@
             {
                 <form method="post" asp-page-handler="Review" style="margin-top:10px;">
                     <input name="id" type="hidden" value="@application.Id">
-                    <div class="grid">
+                    <div class="grid enrollment-fields">
                         <label>Lớp <select name="roomId">
                             <option value="">Tự chọn lớp phù hợp</option>
                             @foreach (var room in Model.Rooms.Where(x => x.SchoolYearId == application.SchoolYearId))
@@ -233,7 +233,7 @@
     <details class="school-card">
         <summary>+ Tạo hồ sơ nhập học trực tiếp (tại trường)</summary>
         <form method="post" asp-page-handler="Submit" enctype="multipart/form-data" style="margin-top:14px;">
-            <div class="grid">
+            <div class="grid enrollment-fields">
                 <label>Năm học <select name="yearId" required>
                     @foreach (var year in Model.Years.Where(x => x.EndsOn >= Model.Today))
                     { <option value="@year.Id">@year.Code</option> }
@@ -242,7 +242,7 @@
                 <label>Ngày sinh <input name="birth" type="date" required></label>
                 <label>Giới tính <select name="sex"><option value="Female">Nữ</option><option value="Male">Nam</option></select></label>
                 <div class="field-group">
-                    <span style="display:block;font-weight:700;font-size:.92rem;color:#223e50;margin-bottom:6px;">Giấy khai sinh</span>
+                    <span class="enrollment-field-title">Giấy khai sinh</span>
                     <div class="kms-file-picker" data-file-picker data-empty-text="Chưa chọn tệp nào (PDF, JPG, PNG)">
                         <input id="enrollment-certificate-bgh" name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png">
                         <label for="enrollment-certificate-bgh" class="kms-file-btn">Chọn tệp</label>
@@ -250,7 +250,7 @@
                         <button type="button" class="kms-file-clear" data-file-clear hidden>Xóa</button>
                     </div>
                 </div>
-                <label>Tài khoản phụ huynh <input name="guardianUsername" maxlength="256" placeholder="VD: g10-ph-a" required></label>
+                <label>Tài khoản phụ huynh <input name="guardianUsername" maxlength="256" placeholder="VD: ph1" required></label>
             </div>
             <div class="actions"><button>Nộp hồ sơ</button></div>
         </form>

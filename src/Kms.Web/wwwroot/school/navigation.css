@@ -201,6 +201,13 @@ body>main button.btn-danger-outline:hover { background:#c93b2f; border-color:#c9
 @media(max-width:900px) { .billing-issue-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:600px) { .billing-issue-grid { grid-template-columns:1fr; } }
 .enrollment-item-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+.enrollment-fields { align-items:start; }
+.enrollment-fields > label,
+.enrollment-fields > .field-group { display:grid; align-content:start; gap:.25rem; min-width:0; }
+.enrollment-fields .enrollment-field-title { font-weight:600; }
+body > main .enrollment-fields > label > :is(input,select),
+body > main .enrollment-fields .password-field > input { min-width:0; height:42px; }
+.enrollment-fields .kms-file-picker { flex-wrap:nowrap; }
 .school-page-desc { margin:0; color:#455d6e; font-size:14.5px; }
 .school-page-actions { display:flex; align-items:flex-end; justify-content:flex-end; gap:10px; flex:0 0 auto; margin-left:auto; }
 .school-page-actions label { font-size:13px; color:#223e50; gap:5px; }
