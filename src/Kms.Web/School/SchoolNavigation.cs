@@ -11,7 +11,7 @@ public static class SchoolNavigation
 {
     private static readonly SchoolModule[] Modules =
     [
-        new("/tuyen-sinh", "Tuyển sinh", "Tuyển sinh", "user-round-plus", "Gửi và theo dõi hồ sơ nhập học"),
+        new("/tuyen-sinh", "Tuyển sinh", "Tuyển sinh", "user-round-plus", "Theo dõi hồ sơ và kết quả xếp lớp"),
         new("/attend", "Điểm danh", "Điểm danh và đón trẻ", "scan-line", "Điểm danh, quét QR và đón hộ", IsDaily: true),
         new("/so-lien-lac", "Sổ liên lạc", "Sổ liên lạc", "messages-square", "Nhật ký, tin nhắn và thông báo", IsDaily: true),
         new("/suc-khoe", "Sức khỏe", "Sức khỏe và tăng trưởng", "heart-pulse", "Hồ sơ sức khỏe và biểu đồ WHO", IsDaily: true),

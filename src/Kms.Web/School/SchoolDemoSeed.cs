@@ -55,39 +55,32 @@ internal static class SchoolDemoSeed
     {
         await SchoolSetup.EnsureRoles(services, config);
         var accounts = services.GetRequiredService<UserManager<KmsUser>>();
-        var manager = await SchoolSetup.EnsureAccount(accounts, "g10-bgh", password, "Ban giám hiệu Demo",
+        var manager = await SchoolSetup.EnsureAccount(accounts, "g10-bgh", password, "Ban giám hiệu",
             SchoolSetup.Management(config), config["Camera:ManagementRole"] ?? "SchoolManagement",
             config["Care:ManagementRole"] ?? "SchoolManagement");
-        var teacherA = await SchoolSetup.EnsureAccount(accounts, "g10-gv-a", password, "Giáo viên lớp A Demo", SchoolSetup.Teacher);
-        var teacherB = await SchoolSetup.EnsureAccount(accounts, "g10-gv-b", password, "Giáo viên lớp B Demo", SchoolSetup.Teacher);
-        var caregiver = await SchoolSetup.EnsureAccount(accounts, "g10-baomau", password, "Bảo mẫu Demo", SchoolSetup.Caregiver);
-        var familyA = await SchoolSetup.EnsureAccount(accounts, "g10-ph-a", password, "Phụ huynh lớp A Demo", SchoolSetup.Guardian);
-        var familyB = await SchoolSetup.EnsureAccount(accounts, "g10-ph-b", password, "Phụ huynh lớp B Demo", SchoolSetup.Guardian);
-        await SchoolSetup.EnsureAccount(accounts, "g10-don-ho", password, "Người đón hộ Demo");
-        await SchoolSetup.EnsureAccount(accounts, "g10-ketoan", password, "Kế toán Demo", SchoolSetup.Accountant);
-        await SchoolSetup.EnsureAccount(accounts, "g10-camera", password, "Kỹ thuật camera Demo",
+        var teacherA = await SchoolSetup.EnsureAccount(accounts, "g10-gv-a", password, "Giáo viên lớp A", SchoolSetup.Teacher);
+        var teacherB = await SchoolSetup.EnsureAccount(accounts, "g10-gv-b", password, "Giáo viên lớp B", SchoolSetup.Teacher);
+        var caregiver = await SchoolSetup.EnsureAccount(accounts, "g10-baomau", password, "Bảo mẫu", SchoolSetup.Caregiver);
+        var familyA = await SchoolSetup.EnsureAccount(accounts, "g10-ph-a", password, "Phụ huynh lớp A", SchoolSetup.Guardian);
+        var familyB = await SchoolSetup.EnsureAccount(accounts, "g10-ph-b", password, "Phụ huynh lớp B", SchoolSetup.Guardian);
+        await SchoolSetup.EnsureAccount(accounts, "g10-don-ho", password, "Người đón hộ");
+        await SchoolSetup.EnsureAccount(accounts, "g10-ketoan", password, "Kế toán", SchoolSetup.Accountant);
+        await SchoolSetup.EnsureAccount(accounts, "g10-camera", password, "Kỹ thuật camera",
             config["Camera:TechnicianRole"] ?? "CameraTechnician");
-        var healthStaff = await SchoolSetup.EnsureAccount(accounts, "g10-yte", password, "Nhân viên y tế & dinh dưỡng Demo",
+        var healthStaff = await SchoolSetup.EnsureAccount(accounts, "g10-yte", password, "Nhân viên y tế & dinh dưỡng",
             SchoolSetup.Health(config));
 
         var today = attendance.Today;
         var yearStart = new DateOnly(today.Month >= 9 ? today.Year : today.Year - 1, 9, 1);
-        var yearCode = $"G10-DEMO-{yearStart.Year}";
-        var year = await db.SchoolYears.SingleOrDefaultAsync(x => x.Code == yearCode);
+        var yearCode = $"{yearStart.Year}-{yearStart.Year + 1}";
+        var year = await db.SchoolYears.OrderBy(x => x.Id).FirstOrDefaultAsync(x => x.StartsOn == yearStart);
         if (year is null)
         {
             year = new SchoolYear { Code = yearCode, StartsOn = yearStart, EndsOn = yearStart.AddYears(1).AddDays(-1) };
             db.SchoolYears.Add(year);
         }
 
-        var definitions = new[]
-        {
-            ("GNHATRE", "Nhà trẻ bé Demo", 18, 23),
-            ("GNHO", "Nhà trẻ lớn Demo", 24, 35),
-            ("GMAM", "Mầm Demo", 36, 47),
-            ("GCHOI", "Chồi Demo", 48, 59),
-            ("GLA", "Lá Demo", 60, 72)
-        };
+        var definitions = EnrollmentCatalog.AgeBands;
         var groups = await db.AgeGroups.ToDictionaryAsync(x => x.Code);
         foreach (var (code, name, min, max) in definitions)
         {
@@ -103,8 +96,8 @@ internal static class SchoolDemoSeed
         var studentsBySection = new Dictionary<string, Student>(StringComparer.OrdinalIgnoreCase);
         var seeds = new[]
         {
-            new DemoClass("A", "Mầm A Demo", "GMAM", 6, 36, ChildSex.Female, "Bé An Demo", teacherA, familyA),
-            new DemoClass("B", "Lá B Demo", "GLA", 1, 60, ChildSex.Male, "Bé Bình Demo", teacherB, familyB)
+            new DemoClass("A", "Mầm A", "GMAM", 6, 36, ChildSex.Female, "Bé An", teacherA, familyA),
+            new DemoClass("B", "Lá B", "GLA", 1, 60, ChildSex.Male, "Bé Bình", teacherB, familyB)
         };
         foreach (var seed in seeds)
         {
@@ -120,8 +113,9 @@ internal static class SchoolDemoSeed
             await Assign(db, room.Id, seed.Teacher.Id, year, ClassStaffRole.LeadTeacher);
             if (seed.Section == "A") await Assign(db, room.Id, caregiver.Id, year, ClassStaffRole.Caregiver);
 
-            var studentCode = $"G10DEMO{yearStart.Year}{seed.Section}";
-            var student = await db.Students.SingleOrDefaultAsync(x => x.Code == studentCode);
+            var studentCode = $"G10HS{yearStart.Year}{seed.Section}";
+            var legacyCode = $"G10DEMO{yearStart.Year}{seed.Section}";
+            var student = await db.Students.SingleOrDefaultAsync(x => x.Code == studentCode || x.Code == legacyCode);
             if (student is null)
             {
                 student = new Student { Code = studentCode, FullName = seed.ChildName,
@@ -129,15 +123,15 @@ internal static class SchoolDemoSeed
                 db.Students.Add(student);
                 await db.SaveChangesAsync();
                 db.GuardianStudents.Add(new GuardianStudent { StudentId = student.Id, GuardianUserId = seed.Guardian.Id,
-                    Relationship = "Phụ huynh demo", CanPickUp = true });
+                    Relationship = "Phụ huynh", CanPickUp = true });
                 db.StudentPlacements.Add(new StudentPlacement { StudentId = student.Id, ClassroomId = room.Id,
                     StartsOn = year.StartsOn, EndsOn = year.EndsOn, ApprovedById = manager.Id });
             }
             studentsBySection[seed.Section] = student;
 
-            var candidate = $"Bé Hồ Sơ {seed.Section} Demo";
+            var candidate = $"Bé Hồ Sơ {seed.Section}";
             if (!await db.EnrollmentApplications.AnyAsync(x => x.SchoolYearId == year.Id &&
-                    x.GuardianUserId == seed.Guardian.Id && x.ChildName == candidate))
+                    x.GuardianUserId == seed.Guardian.Id && (x.ChildName == candidate || x.ChildName == candidate + " Demo")))
                 db.EnrollmentApplications.Add(new EnrollmentApplication
                 {
                     SchoolYearId = year.Id, SubmittedById = seed.Guardian.Id, GuardianUserId = seed.Guardian.Id,
@@ -145,9 +139,9 @@ internal static class SchoolDemoSeed
                     Channel = AdmissionChannel.Online, Status = AdmissionStatus.Submitted, SubmittedAtUtc = attendance.UtcNow
                 });
             var channel = $"{yearStart.Year}-{seed.Section}";
-            if (!await db.CameraDevices.AnyAsync(x => x.RecorderKey == "G10-DEMO-SIM" && x.ChannelKey == channel))
+            if (!await db.CameraDevices.AnyAsync(x => (x.RecorderKey == "G10-NVR-SIM" || x.RecorderKey == "G10-DEMO-SIM") && x.ChannelKey == channel))
                 db.CameraDevices.Add(new CameraDevice { ClassroomId = room.Id, Name = $"Camera {room.Name}",
-                    RecorderKey = "G10-DEMO-SIM", ChannelKey = channel, RetentionDays = 30, IsActive = true });
+                    RecorderKey = "G10-NVR-SIM", ChannelKey = channel, RetentionDays = 30, IsActive = true });
             await db.SaveChangesAsync();
         }
 
@@ -308,7 +302,7 @@ internal static class SchoolDemoSeed
             if (!await db.IngredientMovements.AsNoTracking().AnyAsync(x => x.IngredientId == ingId))
             {
                 await nutrition.RecordIngredientMovementAsync(
-                    healthStaffId, ingId, def.InitialStockGrams, "Nhập tồn kho đầu kỳ demo");
+                    healthStaffId, ingId, def.InitialStockGrams, "Nhập tồn kho đầu kỳ");
             }
         }
 

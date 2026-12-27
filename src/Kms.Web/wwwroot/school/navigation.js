@@ -1,4 +1,19 @@
 (() => {
+    const assignment = document.querySelector("[data-enrollment-assignment]");
+    if (assignment) {
+        const year = assignment.elements.yearId;
+        const room = assignment.elements.roomId;
+        const filterRooms = () => {
+            for (const option of room.options) {
+                if (!option.value) continue;
+                option.hidden = option.disabled = option.dataset.year !== year.value;
+            }
+            if (room.selectedOptions[0]?.disabled) room.value = "";
+        };
+        year.addEventListener("change", filterRooms);
+        filterRooms();
+    }
+
     const syncFilePicker = picker => {
         const input = picker?.querySelector('input[type="file"]');
         const label = picker?.querySelector("[data-file-name]");

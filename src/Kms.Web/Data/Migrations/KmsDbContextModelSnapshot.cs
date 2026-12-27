@@ -458,7 +458,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<DateTime>("DateOfBirth")
                         .HasColumnType("date");
 
-                    b.Property<long>("GuardianUserId")
+                    b.Property<long?>("GuardianUserId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("ReviewNotes")
@@ -2207,8 +2207,7 @@ namespace Kms.Web.Data.Migrations
                     b.HasOne("Kms.Web.Data.KmsUser", null)
                         .WithMany()
                         .HasForeignKey("GuardianUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Kms.Web.Data.KmsUser", null)
                         .WithMany()

@@ -117,10 +117,10 @@ Báo cáo được thiết kế lấy sĩ số từ phân lớp, chuyên cần t
 | Vai trò | Đọc | Ghi và phạm vi |
 |---|---|---|
 | Chưa đăng nhập | Trang chủ và đăng nhập | API và trang nghiệp vụ yêu cầu đăng nhập. |
-| Ban giám hiệu | Danh sách hồ sơ tuyển sinh và hồ sơ camera toàn trường | Duyệt, từ chối, xếp lớp, cấp tài khoản phụ huynh, tạo tài khoản nhân viên và phân công lớp. Với camera, duyệt yêu cầu, đặt lịch, lập biên bản và truy cập clip nội bộ theo vai trò. |
+| Ban giám hiệu | Danh sách hồ sơ tuyển sinh và hồ sơ camera toàn trường | Ghi nhận hồ sơ tại trường, duyệt, từ chối, xếp lớp, cấp tài khoản phụ huynh cho trẻ đã xếp lớp, tạo tài khoản nhân viên và phân công lớp. Với camera, duyệt yêu cầu, đặt lịch, lập biên bản và truy cập clip nội bộ theo vai trò. |
 | Giáo viên tuyển sinh | Theo BA, đọc hồ sơ phục vụ tiếp nhận và kiểm tra giấy tờ | BA cho phép nhập hồ sơ tại trường. Bản hiện tại giao thao tác nhập tại trường cho ban giám hiệu. Phát xác nhận với nhóm trước khi tách quyền này. |
 | Giáo viên và bảo mẫu đã phân công | Trẻ, nhật ký và yêu cầu đón/nghỉ thuộc lớp phụ trách; camera trong phạm vi lớp | Điểm danh, chốt suất ăn, duyệt nghỉ, xác nhận bàn giao, đăng nhật ký và nhắn với phụ huynh của trẻ. Kiểm ngày phân công, ngày xếp lớp và trạng thái từng hồ sơ. Thao tác camera áp dụng [ma trận riêng](camera-nvr.md#3-ma-trận-phân-quyền-theo-vai-trò-và-phạm-vi-dữ-liệu). |
-| Phụ huynh | Hồ sơ do tài khoản đứng tên, trẻ được liên kết, nhật ký, tin nhắn, hóa đơn và tình trạng đơn camera của trẻ | Gửi hồ sơ và đơn nghỉ, gửi tin nhắn hoặc yêu cầu camera của trẻ. Quét QR và tạo ủy quyền cần quyền đón trong liên kết. Tệp nhật ký và giấy khai sinh tải qua endpoint đã kiểm quyền. |
+| Phụ huynh | Hồ sơ do tài khoản đứng tên, trẻ được liên kết, nhật ký, tin nhắn, hóa đơn và tình trạng đơn camera của trẻ | Gửi đơn nghỉ, tin nhắn hoặc yêu cầu camera của trẻ. Quét QR và tạo ủy quyền cần quyền đón trong liên kết. Tệp nhật ký và giấy khai sinh tải qua endpoint đã kiểm quyền. |
 | Người đón hộ | Trẻ và ủy quyền hợp lệ trong thời gian được phép | Quét QR cho đúng trẻ, lớp và phiên khi có hiệu lực. |
 | Kế toán | Bảng kê phí, hóa đơn và thanh toán | Cấu hình biểu phí, chốt hóa đơn, xác nhận số thực nhận và phát hành biên lai. Người nhận hóa đơn xem theo liên kết phụ huynh với trẻ. |
 | Kỹ thuật camera | Thiết bị, tác vụ và clip nội bộ theo ma trận camera | Vận hành thiết bị và retry tác vụ. Quyết định duyệt hồ sơ thuộc ban giám hiệu. |

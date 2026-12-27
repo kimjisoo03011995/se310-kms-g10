@@ -74,7 +74,7 @@ jobs:
           seed
           growth_before=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e "SELECT COUNT(*) FROM growth_records;")
           docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot kms_seed_demo -e \
-            "UPDATE students SET FullName='Edited before reseed' WHERE Code LIKE 'G10DEMO%A';"
+            "UPDATE students SET FullName='Edited before reseed' WHERE Code LIKE 'G10HS%A';"
           seed
           growth_after=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e "SELECT COUNT(*) FROM growth_records;")
           test "$growth_before" -ge 3 && test "$growth_before" = "$growth_after"

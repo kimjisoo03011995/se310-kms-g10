@@ -34,6 +34,7 @@ builder.Services.AddScoped<AttendanceScope>();
 builder.Services.AddScoped<ArrivalAndMeals>();
 builder.Services.AddScoped<Pickup>();
 builder.Services.AddScoped<EnrollmentService>();
+builder.Services.AddScoped<EnrollmentCatalog>();
 builder.Services.AddScoped<BillingService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<JournalService>();

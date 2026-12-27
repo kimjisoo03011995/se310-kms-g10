@@ -14,7 +14,7 @@ public sealed class EnrollmentService(KmsDbContext db, AttendanceScope scope, IW
     private readonly string certificateDirectory =
         Path.Combine(environment.ContentRootPath, "App_Data", "enrollment-certificates");
 
-    public async Task<EnrollmentApplication> Submit(long actor, long guardian, long yearId, string? name,
+    public async Task<EnrollmentApplication> Submit(long actor, long? guardian, long yearId, string? name,
         DateOnly birth, ChildSex sex, bool atSchool, IFormFile? certificate, CancellationToken ct)
     {
         if (!Enum.IsDefined(sex) || birth == default || birth >= scope.Today)
@@ -160,11 +160,12 @@ public sealed class EnrollmentService(KmsDbContext db, AttendanceScope scope, IW
                     StudentId = student.Id, ClassroomId = proposed.Room.Id, StartsOn = start,
                     EndsOn = year.EndsOn, ApprovedById = actor
                 });
-                db.GuardianStudents.Add(new GuardianStudent
-                {
-                    StudentId = student.Id, GuardianUserId = entry.GuardianUserId,
-                    Relationship = "Phụ huynh", CanPickUp = true
-                });
+                if (entry.GuardianUserId is { } guardianId)
+                    db.GuardianStudents.Add(new GuardianStudent
+                    {
+                        StudentId = student.Id, GuardianUserId = guardianId,
+                        Relationship = "Phụ huynh", CanPickUp = true
+                    });
                 message = $"Đã xếp lớp {proposed.Room.Name}, mã học sinh {student.Code}.";
             }
         }
@@ -181,7 +182,7 @@ public sealed class EnrollmentService(KmsDbContext db, AttendanceScope scope, IW
         return message;
     }
 
-    private async Task<IDbContextTransaction> LockYear(long yearId, CancellationToken ct)
+    internal async Task<IDbContextTransaction> LockYear(long yearId, CancellationToken ct)
     {
         var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         try
