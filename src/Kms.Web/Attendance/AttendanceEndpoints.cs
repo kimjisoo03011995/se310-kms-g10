@@ -50,11 +50,11 @@ internal static class AttendanceEndpoints
             return Results.Ok(new { record.Id, Status = record.Status.ToString() });
         });
         api.MapPost("/classes/{classroom:long}/qr", async (long classroom, HttpContext http, Pickup pickup,
-            AttendanceScope scope, CancellationToken ct) =>
-            DisplayQr(http.Request, await pickup.OpenSession(Actor(http), classroom, ct), scope.UtcNow));
+            AttendanceScope scope, IConfiguration config, CancellationToken ct) =>
+            DisplayQr(http.Request, await pickup.OpenSession(Actor(http), classroom, ct), scope.UtcNow, config));
         api.MapPost("/classes/{classroom:long}/qr/{previousId:long}/renew", async (long classroom,
-            long previousId, HttpContext http, Pickup pickup, AttendanceScope scope, CancellationToken ct) =>
-            DisplayQr(http.Request, await pickup.RenewSession(Actor(http), classroom, previousId, ct), scope.UtcNow));
+            long previousId, HttpContext http, Pickup pickup, AttendanceScope scope, IConfiguration config, CancellationToken ct) =>
+            DisplayQr(http.Request, await pickup.RenewSession(Actor(http), classroom, previousId, ct), scope.UtcNow, config));
         api.MapPost("/scan", async (ScanInput input, HttpContext http, Pickup pickup, CancellationToken ct) =>
             Results.Ok(new { Id = await pickup.Scan(Actor(http), input.StudentId, input.Token, input.DelegationId, ct) }));
         api.MapPost("/delegations", AuthorizeDelegate);
@@ -88,10 +88,20 @@ internal static class AttendanceEndpoints
             Results.Ok(new { Id = await arrival.CloseMeals(Actor(http), classroom, day, ct) }));
     }
 
-    private static IResult DisplayQr(HttpRequest request, PickupQr session, DateTime now)
+    private static IResult DisplayQr(HttpRequest request, PickupQr session, DateTime now, IConfiguration config)
     {
+        var origin = $"{request.Scheme}://{request.Host}";
+        if (config["Attendance:PickupQrPublicOrigin"] is { Length: > 0 } configured)
+        {
+            if (!Uri.TryCreate(configured, UriKind.Absolute, out var publicOrigin) ||
+                publicOrigin.Scheme != Uri.UriSchemeHttps || publicOrigin.AbsolutePath != "/" ||
+                publicOrigin.UserInfo.Length != 0 || publicOrigin.Query.Length != 0 || publicOrigin.Fragment.Length != 0)
+                throw new InvalidOperationException("Attendance:PickupQrPublicOrigin must be an HTTPS origin.");
+
+            origin = publicOrigin.GetLeftPart(UriPartial.Authority);
+        }
         // The token stays in the URL fragment, which the browser does not send in GET requests.
-        var url = $"{request.Scheme}://{request.Host}{request.PathBase}/attend#qr={session.Token}";
+        var url = $"{origin}{request.PathBase}/attend#qr={session.Token}";
         using var generator = new QRCodeGenerator();
         using var qr = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.M);
         using var png = new PngByteQRCode(qr);
