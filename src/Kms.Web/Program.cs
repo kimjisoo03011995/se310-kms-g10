@@ -96,6 +96,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
+app.MapGet("/Account/Register", () => Results.Redirect("/Account/Login")).AllowAnonymous();
 app.MapAttendance();
 app.MapCamera();
 app.MapHealth();

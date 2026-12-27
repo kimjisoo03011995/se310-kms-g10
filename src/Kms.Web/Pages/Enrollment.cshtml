@@ -21,7 +21,7 @@
         </div>
         <p class="school-page-desc">
             @(Model.Management
-                ? "Quản lý năm học, nhóm tuổi, lớp học, nhân sự và phê duyệt hồ sơ đăng ký nhập học."
+                ? "Cấp tài khoản phụ huynh, quản lý lớp học và phê duyệt hồ sơ đăng ký nhập học."
                 : Model.CanSubmit
                     ? "Gửi hồ sơ đăng ký nhập học trực tuyến và theo dõi kết quả xếp lớp."
                     : "Theo dõi hồ sơ tuyển sinh theo phạm vi phân quyền của tài khoản.")
@@ -31,6 +31,29 @@
 <div asp-validation-summary="All"></div>
 @if (Model.Management)
 {
+    <section aria-labelledby="guardian-account-title">
+        <h2 id="guardian-account-title">Cấp tài khoản phụ huynh</h2>
+        <p class="muted">Gửi thông tin đăng nhập trực tiếp cho phụ huynh. Tài khoản sẽ được liên kết với trẻ sau khi hồ sơ nhập học được duyệt.</p>
+        <form method="post" asp-page-handler="GuardianAccount">
+            <div class="grid">
+                <label>Họ tên phụ huynh <input name="name" maxlength="150" required></label>
+                <label>Tên đăng nhập
+                    <input name="username" required minlength="@SchoolAccountRules.UsernameMinLength" maxlength="@SchoolAccountRules.UsernameMaxLength"
+                           pattern="@SchoolAccountRules.UsernamePattern" autocomplete="off" aria-describedby="guardian-username-hint">
+                    <small id="guardian-username-hint" class="muted">@SchoolAccountRules.UsernameHint</small>
+                </label>
+                <label>Mật khẩu
+                    <span class="password-field">
+                        <input name="password" type="password" required minlength="@SchoolAccountRules.PasswordMinLength"
+                               maxlength="@SchoolAccountRules.PasswordMaxLength" autocomplete="new-password" aria-describedby="guardian-password-hint">
+                        <partial name="_PasswordToggle" />
+                    </span>
+                    <small id="guardian-password-hint" class="muted">@SchoolAccountRules.PasswordHint</small>
+                </label>
+            </div>
+            <div class="actions"><button type="submit">Cấp tài khoản</button></div>
+        </form>
+    </section>
     <details>
         <summary>Năm học, lớp và nhân sự</summary>
         <section>

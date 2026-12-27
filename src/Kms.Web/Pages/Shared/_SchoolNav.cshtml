@@ -51,22 +51,10 @@
                 </form>
             </details>
         }
-        else
+        else if (current != "/account/login")
         {
             <div class="kms-guest-actions">
-                @if (current == "/account/login")
-                {
-                    <a class="kms-signin kms-signin--soft" href="/Account/Register">Đăng ký phụ huynh</a>
-                }
-                else if (current == "/account/register")
-                {
-                    <a class="kms-signin kms-signin--soft" href="/Account/Login">Đăng nhập</a>
-                }
-                else
-                {
-                    <a class="kms-guest-link" href="/Account/Register">Đăng ký phụ huynh</a>
-                    <a class="kms-signin kms-signin--soft" href="/Account/Login">Đăng nhập</a>
-                }
+                <a class="kms-signin kms-signin--soft" href="/Account/Login">Đăng nhập</a>
             </div>
         }
     </div>

@@ -54,7 +54,7 @@ public sealed class EnrollmentModel(KmsDbContext db, EnrollmentService enrollmen
             ? await accounts.FindByNameAsync(AttendanceScope.Text(guardianUsername, 256, "Tài khoản phụ huynh"))
             : await accounts.GetUserAsync(User);
         if (guardian is null || !await accounts.IsInRoleAsync(guardian, SchoolSetup.Guardian))
-            throw new AttendanceFailure(400, "Tài khoản phụ huynh chưa đăng ký.");
+            throw new AttendanceFailure(400, "Tài khoản phụ huynh chưa được cấp hoặc không hợp lệ.");
         await enrollment.Submit(Actor, guardian.Id, yearId, name, birth, sex, Management, certificate, ct);
         return "Đã nộp hồ sơ tuyển sinh.";
     }, ct);
@@ -116,17 +116,29 @@ public sealed class EnrollmentModel(KmsDbContext db, EnrollmentService enrollmen
     {
         if (role != SchoolSetup.Teacher && role != SchoolSetup.Caregiver && role != SchoolSetup.Accountant)
             throw new AttendanceFailure(400, "Vai trò nhân viên không hợp lệ.");
+        await CreateAccount(username, name, password, role, "Họ tên nhân viên", ct);
+        return "Đã tạo tài khoản nhân viên.";
+    }, ct);
+
+    public Task<IActionResult> OnPostGuardianAccountAsync(string? username, string? name, string? password,
+        CancellationToken ct) => Save(Management, async () =>
+    {
+        await CreateAccount(username, name, password, SchoolSetup.Guardian, "Họ tên phụ huynh", ct);
+        return "Đã cấp tài khoản phụ huynh.";
+    }, ct);
+
+    private async Task CreateAccount(string? username, string? name, string? password, string role,
+        string nameLabel, CancellationToken ct)
+    {
         if (password is null)
             throw new AttendanceFailure(400, "Nhập mật khẩu ban đầu.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var staff = new KmsUser { UserName = username,
-            DisplayName = AttendanceScope.Text(name, 150, "Họ tên nhân viên") };
-        var result = await accounts.CreateAsync(staff, password);
-        if (result.Succeeded) result = await accounts.AddToRoleAsync(staff, role);
+        var user = new KmsUser { UserName = username, DisplayName = AttendanceScope.Text(name, 150, nameLabel) };
+        var result = await accounts.CreateAsync(user, password);
+        if (result.Succeeded) result = await accounts.AddToRoleAsync(user, role);
         if (!result.Succeeded) throw new AttendanceFailure(400, string.Join(" ", result.Errors.Select(x => x.Description)));
         await tx.CommitAsync(ct);
-        return "Đã tạo tài khoản nhân viên.";
-    }, ct);
+    }
 
     public Task<IActionResult> OnPostAssignAsync(long roomId, string? username, ClassStaffRole role,
         DateOnly start, DateOnly? end, CancellationToken ct) => Save(Management, async () =>

@@ -116,8 +116,8 @@ Báo cáo được thiết kế lấy sĩ số từ phân lớp, chuyên cần t
 
 | Vai trò | Đọc | Ghi và phạm vi |
 |---|---|---|
-| Chưa đăng nhập | Trang chủ, đăng nhập và đăng ký phụ huynh | Tạo tài khoản phụ huynh qua Identity. API và trang nghiệp vụ yêu cầu đăng nhập. |
-| Ban giám hiệu | Danh sách hồ sơ tuyển sinh và hồ sơ camera toàn trường | Duyệt, từ chối, xếp lớp, tạo nhân viên và phân công lớp. Với camera, duyệt yêu cầu, đặt lịch, lập biên bản và truy cập clip nội bộ theo vai trò. |
+| Chưa đăng nhập | Trang chủ và đăng nhập | API và trang nghiệp vụ yêu cầu đăng nhập. |
+| Ban giám hiệu | Danh sách hồ sơ tuyển sinh và hồ sơ camera toàn trường | Duyệt, từ chối, xếp lớp, cấp tài khoản phụ huynh, tạo tài khoản nhân viên và phân công lớp. Với camera, duyệt yêu cầu, đặt lịch, lập biên bản và truy cập clip nội bộ theo vai trò. |
 | Giáo viên tuyển sinh | Theo BA, đọc hồ sơ phục vụ tiếp nhận và kiểm tra giấy tờ | BA cho phép nhập hồ sơ tại trường. Bản hiện tại giao thao tác nhập tại trường cho ban giám hiệu. Phát xác nhận với nhóm trước khi tách quyền này. |
 | Giáo viên và bảo mẫu đã phân công | Trẻ, nhật ký và yêu cầu đón/nghỉ thuộc lớp phụ trách; camera trong phạm vi lớp | Điểm danh, chốt suất ăn, duyệt nghỉ, xác nhận bàn giao, đăng nhật ký và nhắn với phụ huynh của trẻ. Kiểm ngày phân công, ngày xếp lớp và trạng thái từng hồ sơ. Thao tác camera áp dụng [ma trận riêng](camera-nvr.md#3-ma-trận-phân-quyền-theo-vai-trò-và-phạm-vi-dữ-liệu). |
 | Phụ huynh | Hồ sơ do tài khoản đứng tên, trẻ được liên kết, nhật ký, tin nhắn, hóa đơn và tình trạng đơn camera của trẻ | Gửi hồ sơ và đơn nghỉ, gửi tin nhắn hoặc yêu cầu camera của trẻ. Quét QR và tạo ủy quyền cần quyền đón trong liên kết. Tệp nhật ký và giấy khai sinh tải qua endpoint đã kiểm quyền. |

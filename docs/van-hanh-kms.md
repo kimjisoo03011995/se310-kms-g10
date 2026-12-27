@@ -47,12 +47,12 @@ try {
 dotnet run --project src/Kms.Web --urls http://localhost:5080
 ```
 
-Tên vai trò mặc định là `SchoolManagement`, `Teacher`, `Caregiver`, `Accountant`, `Guardian`, `CameraTechnician` và `HealthNutritionStaff`. Nếu nhóm cấu hình tên ban giám hiệu riêng, đặt đồng nhất `Attendance__ManagementRole`, `Camera__ManagementRole` và `Care__ManagementRole`. Tạo tài khoản nhân viên và phân lớp trong mục **Tuyển sinh**. Phụ huynh tự đăng ký ở màn hình đăng nhập, rồi liên kết với trẻ khi hồ sơ được duyệt.
+Tên vai trò mặc định là `SchoolManagement`, `Teacher`, `Caregiver`, `Accountant`, `Guardian`, `CameraTechnician` và `HealthNutritionStaff`. Nếu nhóm cấu hình tên ban giám hiệu riêng, đặt đồng nhất `Attendance__ManagementRole`, `Camera__ManagementRole` và `Care__ManagementRole`. Trong **Tuyển sinh**, ban giám hiệu có thể tạo tài khoản nhân viên, phân lớp và **Cấp tài khoản phụ huynh**. Gửi thông tin đăng nhập trực tiếp cho phụ huynh. Phụ huynh được liên kết với trẻ khi hồ sơ được duyệt.
 
 ## Trình tự trình bày
 
 1. **Ban giám hiệu:** tạo năm học, nhóm tuổi, lớp và tài khoản giáo viên, sau đó phân công giáo viên vào lớp. Có thể thiết lập hai hồ sơ cho lớp sĩ số 1 để minh họa danh sách chờ.
-2. **Phụ huynh:** đăng ký, nộp hồ sơ và đính kèm giấy khai sinh giả nếu cần. Ban giám hiệu mở hồ sơ và duyệt. Khi duyệt, hệ thống cấp mã trẻ và gắn trẻ vào lớp cùng tài khoản phụ huynh.
+2. **Phụ huynh:** đăng nhập bằng tài khoản do ban giám hiệu cấp, nộp hồ sơ và đính kèm giấy khai sinh giả nếu cần. Ban giám hiệu mở hồ sơ và duyệt. Khi duyệt, hệ thống cấp mã trẻ và gắn trẻ vào lớp cùng tài khoản phụ huynh.
 3. **Giáo viên:** mở **Điểm danh**, check-in trẻ rồi chạy luồng đón trả bằng QR. Vào **Sổ liên lạc** để đăng nhật ký hoặc bật cảnh báo sức khỏe. Mở sổ liên lạc ở phiên phụ huynh để nhận thông báo và nhắn lại.
 4. **Kế toán:** thêm biểu phí, chọn trẻ và kỳ, nhập số ngày ăn dự kiến rồi lập hóa đơn. Khi kỳ trước có hóa đơn tiền ăn và suất hoàn đã chốt, hệ thống dùng đơn giá của kỳ trước. Xác nhận số tiền thực nhận và mở biên lai. Có thể in biên lai từ trình duyệt.
 
