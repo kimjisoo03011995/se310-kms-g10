@@ -27,7 +27,7 @@
                 <label>Mật khẩu
                     <span class="password-field">
                         <input asp-for="Password" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu..." required maxlength="128">
-                        <button type="button" class="password-toggle" data-toggle-password aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                        <partial name="_PasswordToggle" />
                     </span>
                 </label>
                 <button type="submit" class="auth-submit">Đăng nhập</button>

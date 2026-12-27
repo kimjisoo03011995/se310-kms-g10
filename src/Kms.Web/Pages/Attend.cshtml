@@ -170,24 +170,37 @@
             <div class="family-grid">
                 <section id="pickup" class="panel" aria-labelledby="scan-title" hidden>
                     <h2 id="scan-title">Quét mã QR đón trẻ</h2>
-                    <p class="panel-note">Hướng camera vào mã QR đang hiển thị trên màn hình giáo viên.</p>
+                    <p class="panel-note">Đưa mã QR trên màn hình giáo viên vào khung. Web sẽ tự nhận mã.</p>
+                    <p class="panel-note" id="scan-camera-help" hidden>Để bật camera trong web trên điện thoại, mở địa chỉ HTTPS đã thiết lập.</p>
                     <div class="actions qr-scan-actions">
-                        <button id="start-camera" class="button button-secondary" type="button" hidden>Quét trực tiếp</button>
+                        <button id="start-camera" class="button" type="button" hidden>
+                            <svg class="kms-icon button-icon" aria-hidden="true"><use href="/school/icons.svg#scan-line"/></svg>
+                            Quét trực tiếp
+                        </button>
                         <button id="stop-camera" class="button button-secondary" type="button" hidden>Dừng camera</button>
-                        <label class="button button-secondary qr-file">
-                            Chụp mã QR <input id="qr-camera-photo" type="file" accept="image/*" capture="environment">
-                        </label>
-                        <label class="button button-secondary qr-file">
-                            Chọn ảnh QR <input id="qr-image-file" type="file" accept="image/*">
-                        </label>
                     </div>
-                    <video id="camera" playsinline muted hidden></video>
-                    <p id="scan-result" class="scan-result" role="status"></p>
-                    <form id="scan" class="fields">
+                    <div id="qr-viewfinder" class="qr-viewfinder" hidden>
+                        <video id="camera" playsinline muted aria-label="Xem trước camera quét mã QR"></video>
+                        <span class="qr-viewfinder-frame" aria-hidden="true"></span>
+                    </div>
+                    <p id="scan-result" class="scan-result" role="status" aria-atomic="true" tabindex="-1"></p>
+                    <form id="scan" class="fields" hidden>
                         <label>Trẻ <select id="eligible-children" required></select></label>
-                        <label>Mã hoặc liên kết QR <input name="token" maxlength="300" required autocomplete="off"></label>
+                        <label id="qr-manual-field" hidden>Mã hoặc liên kết QR <input name="token" maxlength="300" autocomplete="off"></label>
                         <button class="button" type="submit">Gửi yêu cầu</button>
                     </form>
+                    <details class="qr-fallback">
+                        <summary>Cách quét khác</summary>
+                        <div class="actions">
+                            <label class="button button-secondary qr-file">
+                                Chụp mã QR <input id="qr-camera-photo" type="file" accept="image/*" capture="environment">
+                            </label>
+                            <label class="button button-secondary qr-file">
+                                Chọn ảnh QR <input id="qr-image-file" type="file" accept="image/*">
+                            </label>
+                            <button id="open-manual-scan" class="button button-secondary" type="button">Dán mã QR</button>
+                        </div>
+                    </details>
                 </section>
 
                 <section id="notices" class="panel" aria-labelledby="notices-title" hidden>

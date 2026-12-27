@@ -7,6 +7,7 @@ const labels = {
 };
 let snapshot;
 let cameraStream;
+let scanVersion = 0;
 let classVersion = 0;
 let dashboardVersion = 0;
 let qrVersion = 0;
@@ -235,6 +236,11 @@ async function dashboard() {
     ];
     byId('pickup').hidden = pickups.length === 0;
     optionsFor(byId('eligible-children'), pickups);
+    if (pickups.length && linkedQr) {
+        const token = linkedQr;
+        linkedQr = null;
+        useScannedToken(token);
+    }
     const direct = snapshot.children.filter(child => child.canPickUp);
     byId('delegation').hidden = direct.length === 0;
     const notices = guardian || snapshot.notices.length > 0;
@@ -454,22 +460,43 @@ function scanFeedback(message, failed = false) {
     status.dataset.error = failed;
 }
 
+const scanForm = byId('scan');
+const scanVideo = byId('camera');
+const startCameraButton = byId('start-camera');
+const stopCameraButton = byId('stop-camera');
+const canScanLive = window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof window.jsQR === 'function';
+
 function useScannedToken(token) {
-    byId('scan').elements.token.value = token;
-    scanFeedback('Đã đọc mã QR. Hãy chọn trẻ và gửi yêu cầu.');
+    scanForm.elements.token.value = token;
+    byId('qr-manual-field').hidden = true;
+    scanForm.hidden = false;
+    scanFeedback('Đã nhận mã QR. Kiểm tra tên trẻ rồi gửi yêu cầu đón.');
+    byId('scan-result').focus();
 }
 
 const pageToken = new URLSearchParams(location.hash.slice(1)).get('qr');
+let linkedQr = pageToken ? tokenFrom(pageToken) : null;
 if (pageToken) {
-    byId('scan').elements.token.value = pageToken;
     history.replaceState(null, '', location.pathname + location.search);
 }
+
 onSubmit('scan', async form => {
     const [student, delegation] = byId('eligible-children').value.split(':');
     const token = tokenFrom(form.elements.token.value);
-    if (!token) throw new Error('Hãy quét hoặc dán đúng mã QR của lớp.');
-    await request('/scan', { studentId: Number(student), delegationId: delegation ? Number(delegation) : null, token });
-    feedback('Đã gửi yêu cầu. Vui lòng chờ giáo viên đối chiếu và xác nhận.');
+    if (!token) {
+        scanFeedback('Hãy quét hoặc dán đúng mã QR của lớp.', true);
+        return;
+    }
+    try {
+        await request('/scan', { studentId: Number(student), delegationId: delegation ? Number(delegation) : null, token });
+        form.elements.token.value = '';
+        form.hidden = true;
+        scanFeedback('Đã gửi yêu cầu đón trẻ. Vui lòng chờ giáo viên xác nhận.');
+        byId('scan-result').focus();
+    } catch (error) {
+        scanFeedback(error.message, true);
+        byId('scan-result').focus();
+    }
 });
 
 onSubmit('delegation', async form => {
@@ -501,12 +528,108 @@ onSubmit('meal', async (form, button) => {
 });
 
 function stopCamera() {
-    cameraStream?.getTracks().forEach(track => track.stop());
+    ++scanVersion;
+    const stream = cameraStream;
     cameraStream = null;
-    byId('camera').srcObject = null;
-    byId('camera').hidden = true;
-    byId('stop-camera').hidden = true;
+    stream?.getTracks().forEach(track => track.stop());
+    scanVideo.srcObject = null;
+    byId('qr-viewfinder').hidden = true;
+    stopCameraButton.hidden = true;
+    startCameraButton.hidden = !canScanLive;
 }
+
+function resetScanResult() {
+    scanForm.hidden = true;
+    scanForm.elements.token.value = '';
+}
+
+function decodeQr(context, width, height, options) {
+    const { data } = context.getImageData(0, 0, width, height);
+    const code = window.jsQR(data, width, height, options);
+    return code?.data ?? null;
+}
+
+async function startCamera() {
+    stopCamera();
+    resetScanResult();
+    const version = scanVersion;
+    startCameraButton.hidden = true;
+    stopCameraButton.hidden = false;
+    scanFeedback('Đang mở camera…');
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        });
+        if (version !== scanVersion) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
+        cameraStream = stream;
+        for (const track of stream.getVideoTracks()) {
+            track.addEventListener('ended', () => {
+                if (cameraStream !== stream) return;
+                stopCamera();
+                scanFeedback('Camera đã ngừng. Hãy bấm Quét trực tiếp để thử lại.', true);
+            }, { once: true });
+        }
+        scanVideo.srcObject = stream;
+        byId('qr-viewfinder').hidden = false;
+        await scanVideo.play();
+        if (version !== scanVersion) return;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 640;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        scanFeedback('Đưa mã QR của lớp vào trong khung.');
+        while (cameraStream === stream) {
+            const side = Math.min(scanVideo.videoWidth, scanVideo.videoHeight);
+            if (side && scanVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+                context.drawImage(scanVideo, (scanVideo.videoWidth - side) / 2, (scanVideo.videoHeight - side) / 2,
+                    side, side, 0, 0, canvas.width, canvas.height);
+                const value = decodeQr(context, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
+                const token = value && tokenFrom(value);
+                if (token) {
+                    stopCamera();
+                    useScannedToken(token);
+                    return;
+                }
+                if (value) scanFeedback('Đây chưa phải mã QR của lớp. Hãy hướng camera vào mã trên máy giáo viên.', true);
+            }
+            await new Promise(resolve => setTimeout(resolve, 180));
+        }
+    } catch (error) {
+        if (version !== scanVersion) return;
+        stopCamera();
+        const denied = error.name === 'NotAllowedError' || error.name === 'SecurityError';
+        scanFeedback(denied
+            ? 'Hãy cấp quyền camera cho trang rồi bấm Quét trực tiếp lại.'
+            : 'Không mở được camera. Hãy thử lại hoặc mở Cách quét khác.', true);
+    }
+}
+
+startCameraButton.hidden = !canScanLive;
+byId('scan-camera-help').hidden = canScanLive;
+startCameraButton.addEventListener('click', () => void startCamera());
+stopCameraButton.addEventListener('click', () => {
+    stopCamera();
+    scanFeedback('');
+    startCameraButton.focus();
+});
+byId('open-manual-scan').addEventListener('click', () => {
+    stopCamera();
+    scanForm.hidden = false;
+    byId('qr-manual-field').hidden = false;
+    scanFeedback('Dán mã hoặc liên kết đón trẻ từ giáo viên.');
+    scanForm.elements.token.focus();
+});
+window.addEventListener('pagehide', stopCamera);
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden && !stopCameraButton.hidden) {
+        stopCamera();
+        scanFeedback('Camera đã tạm dừng. Bấm Quét trực tiếp để mở lại.');
+    }
+});
 
 const qrImageInputs = [byId('qr-camera-photo'), byId('qr-image-file')];
 for (const input of qrImageInputs) {
@@ -515,27 +638,28 @@ for (const input of qrImageInputs) {
         if (!file) return;
         input.value = '';
         stopCamera();
+        const version = scanVersion;
         for (const control of qrImageInputs) control.disabled = true;
-        byId('scan').elements.token.value = '';
+        resetScanResult();
         scanFeedback('Đang đọc ảnh QR…');
         const objectUrl = URL.createObjectURL(file);
         try {
             const image = new Image();
             image.src = objectUrl;
             await image.decode();
+            if (version !== scanVersion) return;
             const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
             const canvas = document.createElement('canvas');
             canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
             canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
             const context = canvas.getContext('2d', { willReadFrequently: true });
             context.drawImage(image, 0, 0, canvas.width, canvas.height);
-            const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
-            const code = window.jsQR(data, width, height);
-            const token = code ? tokenFrom(code.data) : null;
+            const value = decodeQr(context, canvas.width, canvas.height);
+            const token = value && tokenFrom(value);
             if (token) useScannedToken(token);
-            else scanFeedback('Chưa đọc được mã QR của lớp. Hãy chụp rõ hơn hoặc dán liên kết bên dưới.', true);
+            else scanFeedback('Chưa đọc được mã QR của lớp. Hãy chụp rõ hơn hoặc chọn Dán mã QR.', true);
         } catch {
-            scanFeedback('Không đọc được ảnh. Hãy thử ảnh JPEG hoặc PNG.', true);
+            if (version === scanVersion) scanFeedback('Không đọc được ảnh. Hãy thử ảnh JPEG hoặc PNG.', true);
         } finally {
             URL.revokeObjectURL(objectUrl);
             for (const control of qrImageInputs) control.disabled = false;
@@ -543,33 +667,6 @@ for (const input of qrImageInputs) {
     });
 }
 
-if ('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {
-    byId('start-camera').hidden = false;
-    byId('stop-camera').addEventListener('click', stopCamera);
-    window.addEventListener('pagehide', stopCamera);
-    byId('start-camera').addEventListener('click', () => run(async () => {
-        stopCamera();
-        try {
-            const detector = new BarcodeDetector({ formats: ['qr_code'] });
-            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-            cameraStream = stream;
-            const video = byId('camera');
-            video.srcObject = stream;
-            video.hidden = false;
-            byId('stop-camera').hidden = false;
-            await video.play();
-            while (cameraStream === stream) {
-                const codes = await detector.detect(video);
-                const value = codes.map(code => tokenFrom(code.rawValue)).find(Boolean);
-                if (value) {
-                    useScannedToken(value);
-                    break;
-                }
-                await new Promise(resolve => setTimeout(resolve, 250));
-            }
-        } finally { stopCamera(); }
-    }, byId('start-camera')));
-}
 run(dashboard);
 setInterval(() => {
     if (!document.hidden && snapshot) dashboard().catch(() => {});

@@ -285,8 +285,9 @@ body>main .kms-file-clear:hover { background:#fff0eb; color:#85231d; }
 .auth-form input { min-height:42px; padding:9px 12px; font-weight:500; }
 .auth-field-hint { font-size:12.5px; font-weight:550; color:#556e7f; }
 .password-field { position:relative; display:flex; align-items:center; }
-.password-field input { padding-right:64px; }
-body>main .password-toggle { position:absolute; right:6px; min-height:30px; padding:4px 10px; border:0; border-radius:7px; background:transparent; color:#3d5566; font-size:13px; font-weight:750; cursor:pointer; }
+.password-field input { padding-right:52px; }
+.password-field input::-ms-reveal { display:none; }
+body>main .password-toggle { position:absolute; right:4px; display:grid; place-items:center; width:42px; min-height:38px; padding:0; border:0; border-radius:7px; background:transparent; color:#3d5566; cursor:pointer; }
 body>main .password-toggle:hover { background:#e8f7f3; color:var(--accent); }
 body>main .auth-submit { width:100%; min-height:44px; margin-top:4px; font-size:15px; font-weight:800; border-radius:10px; }
 .auth-footer { margin-top:18px; padding-top:14px; border-top:1px solid #e2ecf0; text-align:center; font-size:14px; color:#455d6e; }

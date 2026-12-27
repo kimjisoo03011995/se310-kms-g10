@@ -34,7 +34,7 @@
                         <input asp-for="Password" type="password" autocomplete="new-password" required
                                minlength="@SchoolAccountRules.PasswordMinLength" maxlength="@SchoolAccountRules.PasswordMaxLength"
                                aria-describedby="register-password-hint">
-                        <button type="button" class="password-toggle" data-toggle-password aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button>
+                        <partial name="_PasswordToggle" />
                     </span>
                     <span id="register-password-hint" class="auth-field-hint">@SchoolAccountRules.PasswordHint</span>
                 </label>

@@ -39,10 +39,10 @@
         if (!input) return;
         const show = input.type === "password";
         input.type = show ? "text" : "password";
-        btn.textContent = show ? "Ẩn" : "Hiện";
-        btn.setAttribute("aria-pressed", String(show));
-        btn.setAttribute("aria-label", show ? "Ẩn mật khẩu" : "Hiện mật khẩu");
-        input.focus();
+        const label = show ? "Ẩn mật khẩu" : "Hiện mật khẩu";
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+        btn.querySelector("use").setAttribute("href", show ? "/school/icons.svg#eye-off" : "/school/icons.svg#eye");
     });
 
     const header = document.querySelector(".kms-header");
