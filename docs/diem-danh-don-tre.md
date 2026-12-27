@@ -12,9 +12,11 @@ Phần thông báo ghi vào bảng `notifications` sau cùng giao dịch xác nh
 
 ## Kịch bản trình bày ngắn
 
+Khi giáo viên mở web qua `http://localhost:5080` còn phụ huynh mở qua HTTPS, cấu hình `Attendance__PickupQrPublicOrigin` bằng địa chỉ HTTPS mà điện thoại sử dụng, ví dụ `https://192.168.1.50:5443`. Giá trị chỉ gồm giao thức, máy chủ và cổng. KMS dùng địa chỉ này khi tạo hoặc đổi mã QR. Nếu bỏ trống, mã dùng địa chỉ của trang đang mở trên máy giáo viên.
+
 1. Chuẩn bị một lớp, hai trẻ đã xếp lớp, giáo viên phụ trách, phụ huynh và người đón hộ bằng dữ liệu giả. Mở các phiên trình duyệt riêng và đăng nhập trước khi thử quét QR.
 2. Giáo viên mở `/attend` và check-in trẻ bằng thân nhiệt. Phụ huynh gửi đơn nghỉ cho trẻ còn lại. Giáo viên duyệt và xem suất ăn trước khi chốt.
-3. Phụ huynh đăng ký người đón hộ kèm ảnh trước giờ tan học. Sau giờ tan học giáo viên vào mục **Đón trả trẻ** để web tự hiện mã của lớp. Người đón có thể dùng camera điện thoại để mở liên kết, chụp ảnh mã trong mục **Quét mã QR**, hoặc quét trực tiếp nếu trình duyệt hỗ trợ BarcodeDetector và kết nối bảo mật. Mỗi mã hết hạn sau 5 phút. Khi màn hình đang hiển thị mã, web tự tạo mã tiếp theo. Nút **Ẩn mã QR** dừng việc tự đổi mã trên màn hình đó.
+3. Phụ huynh đăng ký người đón hộ kèm ảnh trước giờ tan học. Sau giờ tan học giáo viên vào mục **Đón trả trẻ** để web tự hiện mã của lớp. Trên địa chỉ HTTPS được điện thoại tin cậy, người đón vào **Quét mã QR → Quét trực tiếp**, cấp quyền camera và đưa mã vào khung. Web tự nhận mã và mở bước xác nhận trẻ. Có thể dùng ảnh QR trong **Cách quét khác**. Mỗi mã hết hạn sau 5 phút. Khi màn hình đang hiển thị mã, web tự tạo mã tiếp theo. Nút **Ẩn mã QR** dừng việc tự đổi mã trên màn hình đó.
 4. Giáo viên chọn đúng yêu cầu, đối chiếu người đón và bấm xác nhận bàn giao. Thử nhánh ảnh không khớp bằng nút từ chối và báo động. Giáo viên phải bấm xác nhận trong 10 phút từ khi yêu cầu đến.
 5. Kế toán lấy suất ăn từ các roster đã chốt. Phần này bàn giao bản ghi nguồn cho module tính học phí.
 
