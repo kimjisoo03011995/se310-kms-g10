@@ -14,7 +14,7 @@ public static class KmsPolicyCatalog
             - Đón trả trẻ thực hiện qua mã QR của lớp trong phiên còn hiệu lực.
             - Phụ huynh nhờ người khác đón hộ phải tạo ủy quyền trước giờ tan trường ít nhất 30 phút.
             - Hồ sơ ủy quyền bắt buộc có ảnh chân dung rõ mặt, họ tên, số điện thoại và khung giờ có hiệu lực.
-            - Giáo viên đối chiếu trực tiếp người đón với ảnh trên hồ sơ trước khi xác nhận bàn giao. Nếu không khớp, giáo viên từ chối bàn giao và gửi cảnh báo cho phụ huynh/BGH.
+            - Người đón hộ mang giấy tờ gốc đến cổng. Giáo viên đối chiếu khuôn mặt, họ tên và nhập bốn số cuối trên giấy tờ trước khi bàn giao. Người đón hộ không cần tài khoản.
             - Phụ huynh thao tác đăng ký đón hộ và theo dõi tại trang Điểm danh và đón trẻ (/attend).
             """);
 
@@ -36,10 +36,9 @@ public static class KmsPolicyCatalog
         Url: "/camera",
         Summary: """
             - Thời hạn lưu trữ NVR mặc định trong hệ thống demo là 30 ngày; mỗi yêu cầu trích xuất tối đa 60 phút.
-            - Phụ huynh gửi đơn kèm lý do và bằng chứng (nếu có) tại trang Yêu cầu camera (/camera).
-            - Ban giám hiệu xét duyệt hoặc từ chối có lý do. Đơn được duyệt sẽ đưa vào hàng đợi trích xuất nội bộ kèm watermark và mã băm SHA-256.
-            - Clip camera lưu trong mạng nội bộ nhà trường; nhà trường đặt lịch hẹn để phụ huynh xem trực tiếp tại trường và lập biên bản.
-            - Phụ huynh theo dõi trạng thái đơn và lịch hẹn tại /camera.
+            - Phụ huynh có thể gửi yêu cầu tại /camera bất cứ lúc nào, chọn khung giờ đã qua còn trong hạn lưu. Ghi chú là tùy chọn.
+            - Giáo viên đang phụ trách lớp duyệt hoặc từ chối có lý do. Yêu cầu được duyệt sẽ chuyển sang trích xuất clip có watermark.
+            - Khi clip sẵn sàng, phụ huynh đã gửi yêu cầu nhận thông báo trong KMS và xem clip tại chi tiết yêu cầu.
             """);
 
     public static readonly IReadOnlyList<PolicyReference> AllGuideLinks =

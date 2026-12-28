@@ -175,11 +175,21 @@ using (var ms = new MemoryStream(transferExcel.Content))
 using (var wb = new XLWorkbook(ms))
 {
     var ws = wb.Worksheet("Báo cáo kỳ");
-    Assert(ws.Cell(6, 2).GetString() == "2/22", $"Excel groupA capacity must exclude old school year (expected 2/22, got {ws.Cell(6, 2).GetString()}).");
+    Assert(ws.Cell(6, 2).GetString() == "2 trẻ" && ws.Cell(6, 3).GetString() == "2 lớp",
+        "Excel must show actual enrollment and the number of classes in the selected school year.");
     Assert(ws.Cell(9, 2).GetString() == "1/2 trẻ đã đo", "Excel total measured must match dashboard.");
-    var excelRows = Enumerable.Range(12, 2).ToDictionary(r => ws.Cell(r, 1).GetString(), r => ws.Cell(r, 9).GetString());
-    Assert(excelRows[roomA.Name] == "1/1", "Excel roomA must show 1 measured / 1 alert.");
-    Assert(excelRows[roomA2.Name] == "0/0", "Excel roomA2 must show 0 measured / 0 alerts.");
+    Assert(ws.Cell(11, 3).GetString() == "Sĩ số" && ws.Cell(11, 4).GetString() == "Chỉ tiêu lớp",
+        "Excel must show enrollment and capacity in separate columns.");
+    var excelRows = Enumerable.Range(12, 2).ToDictionary(r => ws.Cell(r, 1).GetString());
+    foreach (var classroom in novGroupA.Classes)
+    {
+        var row = excelRows[classroom.ClassroomName];
+        Assert(ws.Cell(row, 3).GetValue<int>() == classroom.EnrolledStudents &&
+               ws.Cell(row, 4).GetValue<int>() == classroom.Capacity,
+            $"Excel enrollment and capacity must match the dashboard for {classroom.ClassroomName}.");
+    }
+    Assert(ws.Cell(excelRows[roomA.Name], 10).GetString() == "1/1", "Excel roomA must show 1 measured / 1 alert.");
+    Assert(ws.Cell(excelRows[roomA2.Name], 10).GetString() == "0/0", "Excel roomA2 must show 0 measured / 0 alerts.");
 }
 
 var transferPdf = await reports.ExportPdfAsync(manager.Id, "Ban giám hiệu", periodOpen, groupA.Id, null, default);

@@ -4,9 +4,14 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
+@inject SchoolNavigation Navigation
 @{
     var tokens = Antiforgery.GetAndStoreTokens(HttpContext);
     var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
+    var showLocalNoticeCount = Navigation.ShowsNoticeCountOnlyInModule(User, "/suc-khoe");
+    var unread = showLocalNoticeCount
+        ? (await Navigation.UnreadAsync(User, HttpContext.RequestAborted)).GetValueOrDefault("/suc-khoe")
+        : 0;
 }
 <!doctype html>
 <html lang="vi">
@@ -53,7 +58,12 @@
                 <span aria-hidden="true">⚠</span> Cảnh báo chờ xem
                 <strong id="nav-alerts-badge" class="nav-badge" hidden>0</strong>
             </a>
-            <a href="#notices-panel"><span aria-hidden="true">◷</span> Thông báo y tế</a>
+            <a id="nav-health-notices" href="#kms-module-notices" data-open-module-notices="/suc-khoe"
+               data-notice-count-button-only="@(showLocalNoticeCount ? "true" : null)" aria-haspopup="dialog" hidden="@(!showLocalNoticeCount)">
+                <span aria-hidden="true">◷</span> Thông báo y tế
+                <span class="kms-unread" data-unread-for="/suc-khoe" hidden="@(unread == 0)"
+                      aria-label="@unread thông báo chưa đọc">@unread</span>
+            </a>
             <span class="subnav-status" id="subnav-health-context" hidden></span>
         </nav>
 
@@ -171,6 +181,7 @@
                     <button type="button" id="chart-zoom-toggle" class="button button-secondary button-sm" hidden>Xem toàn dải</button>
                 </div>
                 <div id="chart-summary-line" class="chart-summary-line"></div>
+                <p class="panel-note growth-chart-guide">Đường nối các lần đo cho thấy trẻ thay đổi theo thời gian. Đối chiếu với đường tham chiếu WHO để phát hiện số đo cần nhân viên y tế kiểm tra thêm.</p>
                 <div id="chart-issues-banner" class="issue-badges" hidden></div>
                 <div class="chart-canvas-wrap">
                     <canvas id="who-growth-chart" aria-label="Biểu đồ tăng trưởng WHO"></canvas>
@@ -186,6 +197,7 @@
                     <input type="hidden" id="growth-edit-id">
                     <div class="full-width editor-header">
                         <strong id="growth-form-title">Ghi nhận lần đo mới</strong>
+                        <span class="row-detail">Học sinh: <strong id="growth-form-student"></strong></span>
                         <span class="row-detail">Hệ thống tự chuẩn hóa nằm/đứng (±0.7 cm quanh mốc 24 tháng) và chọn WHO-2006 / WHO-2007 theo tuổi.</span>
                     </div>
                     <label>Ngày đo
@@ -216,7 +228,7 @@
                         <thead>
                             <tr>
                                 <th>Ngày đo</th>
-                                <th>Tuổi</th>
+                                <th>Học sinh</th>
                                 <th>Cân nặng</th>
                                 <th>Chiều cao</th>
                                 <th>BMI</th>
@@ -224,7 +236,7 @@
                                 <th class="staff-only-col" hidden>Thao tác</th>
                             </tr>
                         </thead>
-                        <tbody id="growth-table-body"></tbody>
+                        <tbody id="growth-table-body" data-paged-items="tr"></tbody>
                     </table>
                 </div>
             </section>
@@ -251,13 +263,13 @@
                             <button class="button button-secondary" type="button" id="exam-cancel-btn">Đóng</button>
                         </div>
                     </form>
-                    <ul id="exam-list" class="item-list"></ul>
+                    <ul id="exam-list" data-paged-items="li" class="item-list"></ul>
                 </section>
 
                 <section id="allergy-panel" class="panel" aria-labelledby="allergy-title">
                     <div class="panel-header-bar panel-header-bar--card">
-                        <h2 id="allergy-title">Danh mục dị ứng &amp; lưu ý</h2>
-                        <button type="button" id="toggle-allergy-form" class="button button-soft button-sm staff-toggle-btn" hidden>+ Thêm</button>
+                        <h2 id="allergy-title">Dị ứng và lưu ý chăm sóc</h2>
+                        <button type="button" id="toggle-allergy-form" class="button button-soft button-sm" hidden>+ Khai báo</button>
                     </div>
                     <form id="allergy-form" class="fields form-grid editor-box" hidden>
                         <input type="hidden" id="allergy-edit-id">
@@ -272,7 +284,7 @@
                             <button class="button button-secondary" type="button" id="allergy-cancel-btn">Đóng</button>
                         </div>
                     </form>
-                    <ul id="allergy-list" class="item-list"></ul>
+                    <ul id="allergy-list" data-paged-items="li" class="item-list"></ul>
                 </section>
 
                 <section id="vaccination-panel" class="panel" aria-labelledby="vaccination-title">
@@ -296,12 +308,12 @@
                             <button class="button button-secondary" type="button" id="vaccination-cancel-btn">Đóng</button>
                         </div>
                     </form>
-                    <ul id="vaccination-list" class="item-list"></ul>
+                    <ul id="vaccination-list" data-paged-items="li" class="item-list"></ul>
                 </section>
             </div>
 
             <section id="alerts-queue-panel" class="panel" aria-labelledby="alerts-queue-title" hidden>
-                <h2 id="alerts-queue-title">Cảnh báo tăng trưởng chờ nhân viên y tế xác minh</h2>
+                <h2 id="alerts-queue-title">Cảnh báo tăng trưởng theo học sinh</h2>
                 <div class="queue-toolbar">
                     <p class="panel-note">Các chỉ số bất thường theo chuẩn WHO và bản ghi thiếu/ngoài khoảng tham chiếu cần nhân viên y tế kiểm tra và ghi nhận kết quả xác minh (lưu lịch sử kiểm tra).</p>
                     <label class="checkbox-label">
@@ -310,16 +322,12 @@
                 </div>
 
                 <h3 class="list-heading">Cảnh báo Z-score bất thường</h3>
-                <ul id="growth-alerts-queue" class="item-list"></ul>
+                <ul id="growth-alerts-queue" data-paged-items="li" class="item-list"></ul>
 
                 <h3 class="list-heading">Số đo ngoài khoảng chuẩn / thiếu dòng WHO</h3>
-                <ul id="ref-issues-queue" class="item-list"></ul>
+                <ul id="ref-issues-queue" data-paged-items="li" class="item-list"></ul>
             </section>
 
-            <section id="notices-panel" class="panel" aria-labelledby="notices-title">
-                <h2 id="notices-title">Thông báo sức khỏe gần đây</h2>
-                <ul id="notice-list" class="item-list"></ul>
-            </section>
     </div>
 </main>
 </body>

@@ -172,7 +172,7 @@ h3 { font-size: .96rem; font-weight: 750; color: var(--ink); }
     white-space: nowrap;
     transition: background .15s, color .15s, box-shadow .15s;
 }
-.subnav.sidebar-nav a span { color: var(--accent); font-size: 14px; }
+.subnav.sidebar-nav a span:not(.kms-unread) { color: var(--accent); font-size: 14px; }
 .subnav.sidebar-nav a:hover { background: #e8f7f3; color: var(--accent); }
 .subnav.sidebar-nav a[aria-current="location"] {
     background: var(--accent-soft);
@@ -180,7 +180,7 @@ h3 { font-size: .96rem; font-weight: 750; color: var(--ink); }
     font-weight: 800;
     box-shadow: inset 0 0 0 1px #b8e3d8;
 }
-.subnav.sidebar-nav a[aria-current="location"] span { color: var(--accent); }
+.subnav.sidebar-nav a[aria-current="location"] span:not(.kms-unread) { color: var(--accent); }
 .subnav-status {
     margin-left: auto;
     display: inline-flex;

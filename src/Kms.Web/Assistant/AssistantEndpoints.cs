@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using Kms.Web.Attendance;
+using Kms.Web.School;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Antiforgery;
 
 namespace Kms.Web.Assistant;
@@ -8,7 +10,7 @@ internal static class AssistantEndpoints
 {
     internal static void MapAssistant(this WebApplication app)
     {
-        var api = app.MapGroup("/api/assistant").RequireAuthorization();
+        var api = app.MapGroup("/api/assistant").RequireAuthorization(new AuthorizeAttribute { Roles = SchoolSetup.Guardian });
         api.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;

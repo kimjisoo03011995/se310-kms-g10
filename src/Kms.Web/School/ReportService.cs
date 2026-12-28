@@ -11,7 +11,7 @@ using QuestPDF.Infrastructure;
 
 namespace Kms.Web.School;
 
-public sealed record ReportFilterOption(long Id, string Name);
+public sealed record ReportFilterOption(long Id, string Name, long? AgeGroupId = null);
 
 public sealed record ReportClassRow(
     long ClassroomId,
@@ -109,8 +109,7 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
                                    }).ToListAsync(ct);
 
         var classroomOptions = allClassrooms
-            .Where(x => ageGroupId is null || x.AgeGroupId == ageGroupId.Value)
-            .Select(x => new ReportFilterOption(x.Id, $"{x.Name} ({x.AgeGroupName})"))
+            .Select(x => new ReportFilterOption(x.Id, x.Name, x.AgeGroupId))
             .ToList();
 
         var selectedRooms = allClassrooms
@@ -320,8 +319,8 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
         ws.Range(5, 1, 5, 4).Style.Fill.BackgroundColor = XLColor.FromHtml("#EAF4F8");
 
         ws.Cell(6, 1).Value = "Sĩ số";
-        ws.Cell(6, 2).Value = $"{snapshot.EnrolledStudents}/{snapshot.TotalCapacity}";
-        ws.Cell(6, 3).Value = $"{snapshot.OccupancyRatePercent:0.0}% công suất";
+        ws.Cell(6, 2).Value = $"{snapshot.EnrolledStudents} trẻ";
+        ws.Cell(6, 3).Value = $"{snapshot.Classes.Count} lớp";
         ws.Cell(6, 4).Value = "Từ phân lớp";
 
         ws.Cell(7, 1).Value = "Chuyên cần";
@@ -345,7 +344,7 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
         var row = 11;
         string[] headers =
         [
-            "Lớp", "Khối", "Sĩ số", "Có mặt", "Vắng (CP/KP)", "Chuyên cần (%)",
+            "Lớp", "Khối", "Sĩ số", "Chỉ tiêu lớp", "Có mặt", "Vắng (CP/KP)", "Chuyên cần (%)",
             "Đã thu (đ)", "Tổng lập (đ)", "Thể lực (đo/cảnh báo)", "Trạng thái"
         ];
         for (int i = 0; i < headers.Length; i++)
@@ -358,16 +357,17 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
             row++;
             ws.Cell(row, 1).Value = item.ClassroomName;
             ws.Cell(row, 2).Value = item.AgeGroupName;
-            ws.Cell(row, 3).Value = $"{item.EnrolledStudents}/{item.Capacity}";
-            ws.Cell(row, 4).Value = item.PresentDays;
-            ws.Cell(row, 5).Value = $"{item.ExcusedDays}/{item.UnexcusedDays}";
-            ws.Cell(row, 6).Value = item.AttendanceRatePercent;
-            ws.Cell(row, 7).Value = item.CollectedRevenue;
-            ws.Cell(row, 7).Style.NumberFormat.Format = "#,##0";
-            ws.Cell(row, 8).Value = item.TotalBilled;
+            ws.Cell(row, 3).Value = item.EnrolledStudents;
+            ws.Cell(row, 4).Value = item.Capacity;
+            ws.Cell(row, 5).Value = item.PresentDays;
+            ws.Cell(row, 6).Value = $"{item.ExcusedDays}/{item.UnexcusedDays}";
+            ws.Cell(row, 7).Value = item.AttendanceRatePercent;
+            ws.Cell(row, 8).Value = item.CollectedRevenue;
             ws.Cell(row, 8).Style.NumberFormat.Format = "#,##0";
-            ws.Cell(row, 9).Value = $"{item.MeasuredStudents}/{item.HealthAlerts}";
-            ws.Cell(row, 10).Value = item.IsProvisional ? "Tạm tính" : "Đã chốt";
+            ws.Cell(row, 9).Value = item.TotalBilled;
+            ws.Cell(row, 9).Style.NumberFormat.Format = "#,##0";
+            ws.Cell(row, 10).Value = $"{item.MeasuredStudents}/{item.HealthAlerts}";
+            ws.Cell(row, 11).Value = item.IsProvisional ? "Tạm tính" : "Đã chốt";
         }
 
         ws.Columns().AdjustToContents();
@@ -434,8 +434,8 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
                         });
 
                         table.Cell().Element(BodyCell).Text("Sĩ số");
-                        table.Cell().Element(BodyCell).Text($"{snapshot.EnrolledStudents}/{snapshot.TotalCapacity}");
-                        table.Cell().Element(BodyCell).Text($"{snapshot.OccupancyRatePercent:0.0}% công suất");
+                        table.Cell().Element(BodyCell).Text($"{snapshot.EnrolledStudents} trẻ");
+                        table.Cell().Element(BodyCell).Text($"{snapshot.Classes.Count} lớp");
                         table.Cell().Element(BodyCell).Text("Từ phân lớp");
 
                         table.Cell().Element(BodyCell).Text("Chuyên cần");
@@ -465,6 +465,7 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
                             c.RelativeColumn(2);
                             c.RelativeColumn(1.5f);
                             c.RelativeColumn(1);
+                            c.RelativeColumn(1);
                             c.RelativeColumn(1.4f);
                             c.RelativeColumn(1.8f);
                             c.RelativeColumn(1.8f);
@@ -481,6 +482,7 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
                             h.Cell().Element(HeaderCell).Text("Lớp").Bold();
                             h.Cell().Element(HeaderCell).Text("Khối").Bold();
                             h.Cell().Element(HeaderCell).Text("Sĩ số").Bold();
+                            h.Cell().Element(HeaderCell).Text("Chỉ tiêu").Bold();
                             h.Cell().Element(HeaderCell).Text("Chuyên cần").Bold();
                             h.Cell().Element(HeaderCell).Text("Đã thu (đ)").Bold();
                             h.Cell().Element(HeaderCell).Text("Tổng lập (đ)").Bold();
@@ -492,7 +494,8 @@ public sealed class ReportService(KmsDbContext db, AttendanceScope scope)
                         {
                             table.Cell().Element(BodyCell).Text(item.ClassroomName);
                             table.Cell().Element(BodyCell).Text(item.AgeGroupName);
-                            table.Cell().Element(BodyCell).Text($"{item.EnrolledStudents}/{item.Capacity}");
+                            table.Cell().Element(BodyCell).Text($"{item.EnrolledStudents} trẻ");
+                            table.Cell().Element(BodyCell).Text($"{item.Capacity} chỗ");
                             table.Cell().Element(BodyCell).Text($"{item.PresentDays}/{item.TotalAttendanceDays} ({item.AttendanceRatePercent:0.0}%)");
                             table.Cell().Element(BodyCell).Text($"{item.CollectedRevenue:N0}");
                             table.Cell().Element(BodyCell).Text($"{item.TotalBilled:N0}");

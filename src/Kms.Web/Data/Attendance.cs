@@ -52,7 +52,7 @@ public sealed class PickupRequest
 {
     public long Id { get; set; }
     public long AttendanceRecordId { get; set; }
-    public long PickupSessionId { get; set; }
+    public long? PickupSessionId { get; set; }
     public long RequestedById { get; set; }
     public long? PickupDelegationId { get; set; }
     public PickupRequestStatus Status { get; set; }

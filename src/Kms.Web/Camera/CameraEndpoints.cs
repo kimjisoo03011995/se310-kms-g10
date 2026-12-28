@@ -41,6 +41,18 @@ internal static class CameraEndpoints
         });
 
         api.MapGet("/workspace", Workspace);
+        api.MapPost("/notices/read", async (ReadNoticeInput input, HttpContext http, KmsDbContext db,
+            CameraScope scope, CancellationToken ct) =>
+        {
+            var actor = Actor(http);
+            var inbox = db.Notifications.Where(n => n.RecipientId == actor && n.EventKey.StartsWith("camera-") &&
+                n.ReadAtUtc == null);
+            var path = $"/camera?request={input.RequestId}";
+            var now = scope.UtcNow;
+            var marked = await inbox.Where(n => n.Id == input.NoticeId || (input.RequestId != null && n.RelativeUrl == path))
+                .ExecuteUpdateAsync(set => set.SetProperty(n => n.ReadAtUtc, now), ct);
+            return Results.Ok(new { Marked = marked });
+        });
         api.MapGet("/devices", ListDevices);
         api.MapPost("/devices", async (DeviceInput input, HttpContext http, CameraService camera, CancellationToken ct) =>
         {
@@ -67,8 +79,7 @@ internal static class CameraEndpoints
         api.MapPut("/requests/{id:long}/approve", async (long id, ApproveInput input, HttpContext http,
             CameraService camera, CancellationToken ct) =>
         {
-            var jobId = await camera.ApproveRequest(Actor(http), id, input.ReviewNotes,
-                input.AppointmentStartsAtUtc, input.AppointmentLocation, ct);
+            var jobId = await camera.ApproveRequest(Actor(http), id, input.ReviewNotes, ct);
             return Results.Ok(new { JobId = jobId });
         });
         api.MapPut("/requests/{id:long}/reject", async (long id, RejectInput input, HttpContext http,
@@ -129,10 +140,11 @@ internal static class CameraEndpoints
 
         if (!TryParseUtcTimestamp(form["incidentStartsAtUtc"], form["incidentDate"], form["startTime"], out var startsUtc) ||
             !TryParseUtcTimestamp(form["incidentEndsAtUtc"], form["incidentDate"], form["endTime"], out var endsUtc))
-            throw new CameraFailure(400, "Hãy nhập đầy đủ ngày và khung giờ sự cố hợp lệ.");
+            throw new CameraFailure(400, "Hãy nhập đầy đủ ngày và khung giờ muốn xem.");
 
-        var evidence = form.Files.GetFiles("evidence").ToList();
-        var (id, code) = await camera.SubmitRequest(Actor(http), studentId, deviceId, startsUtc, endsUtc, form["reason"], evidence, ct);
+        if (form.Files.Count > 0)
+            throw new CameraFailure(400, "Biểu mẫu yêu cầu xem camera chỉ nhận thông tin khung giờ và ghi chú.");
+        var (id, code) = await camera.SubmitRequest(Actor(http), studentId, deviceId, startsUtc, endsUtc, form["reason"], null, ct);
         return Results.Ok(new { Id = id, Code = code });
     }
 
@@ -174,17 +186,7 @@ internal static class CameraEndpoints
                 .ToListAsync(ct)
             : [];
 
-        var teacherStudents = isTeacher
-            ? await (from placement in scope.Placements(today)
-                     join student in db.Students.AsNoTracking() on placement.StudentId equals student.Id
-                     join classroom in db.Classrooms.AsNoTracking() on placement.ClassroomId equals classroom.Id
-                     where teacherClassIds.Contains(placement.ClassroomId)
-                     orderby classroom.Name, student.FullName
-                     select new { student.Id, student.Code, student.FullName, ClassroomId = classroom.Id, ClassroomName = classroom.Name })
-                .ToListAsync(ct)
-            : [];
-
-        var submitStudents = guardianStudents.Concat(teacherStudents).GroupBy(x => x.Id).Select(g => g.First()).ToList();
+        var submitStudents = guardianStudents.GroupBy(x => x.Id).Select(g => g.First()).ToList();
         var allowedClassIds = submitStudents.Select(x => x.ClassroomId).Concat(teacherClassIds).Distinct().ToList();
 
         var availableCameras = (isManagement || isTechnician)
@@ -230,6 +232,10 @@ internal static class CameraEndpoints
                 teacherClassIds.Contains(x.device.ClassroomId));
         }
 
+        var hiddenIds = scope.HiddenRequests(actor, isTeacher || isManagement || isTechnician).Select(x => x.Id);
+        var hiddenLinks = (await hiddenIds.ToListAsync(ct)).Select(id => $"/camera?request={id}").ToList();
+        requestQuery = requestQuery.Where(x => !hiddenIds.Contains(x.req.Id));
+
         var requests = await requestQuery
             .OrderByDescending(x => x.req.RequestedAtUtc)
             .Take(50)
@@ -254,14 +260,30 @@ internal static class CameraEndpoints
                 ExportAttempts = x.job == null ? 0 : x.job.AttemptCount,
                 ExportFailure = x.job == null ? null : x.job.FailureMessage,
                 HasClip = x.job != null && x.job.Status == CameraExportStatus.Succeeded && x.job.OutputFileId != null,
+                CanViewSharedClip = x.req.Status == CameraReviewStatus.Approved &&
+                    ((x.req.GuardianAccessApprovedAtUtc != null && x.req.RequestedById == actor &&
+                    guardianStudentIds.Contains(x.req.StudentId)) || (!isManagement && !isTechnician &&
+                    db.ClassAssignments.Any(a => a.ClassroomId == x.device.ClassroomId && a.StaffUserId == actor &&
+                        a.Role == ClassStaffRole.LeadTeacher && a.StartsOn <= today && (a.EndsOn == null || a.EndsOn >= today)) &&
+                    http.User.IsInRole(Kms.Web.School.SchoolSetup.Teacher))) &&
+                    x.job != null && x.job.Status == CameraExportStatus.Succeeded && x.job.OutputFileId != null,
                 IsClosed = x.minutes != null
             }).ToListAsync(ct);
 
-        var notices = await db.Notifications.AsNoTracking()
-            .Where(x => x.RecipientId == actor && x.EventKey.StartsWith("camera-"))
-            .OrderByDescending(x => x.Id)
+        var archive = isManagement || isTechnician
+            ? await requestQuery.Where(x => x.job != null && x.job.Status == CameraExportStatus.Succeeded && x.job.OutputFileId != null)
+                .OrderByDescending(x => x.req.IncidentStartsAtUtc)
+                .Take(100)
+                .Select(x => new { x.req.Id, x.req.Code, ClassroomName = x.classroom.Name, x.req.IncidentStartsAtUtc, x.req.IncidentEndsAtUtc })
+                .ToListAsync(ct)
+            : null;
+
+        var noticeQuery = scope.Notices(actor, hiddenLinks);
+        var pendingReviewIds = isTeacher ? await scope.PendingReviewIds(actor, ct) : [];
+        var unreadLinks = await noticeQuery.Where(n => n.ReadAtUtc == null).Select(n => n.RelativeUrl).ToListAsync(ct);
+        var notices = await noticeQuery.OrderByDescending(x => x.Id)
             .Take(15)
-            .Select(x => new { x.Title, x.Body, x.CreatedAtUtc, x.RelativeUrl })
+            .Select(x => new { x.Id, x.Title, x.Body, x.CreatedAtUtc, x.RelativeUrl, IsRead = x.ReadAtUtc != null })
             .ToListAsync(ct);
 
         var summary = (isManagement || isTechnician)
@@ -273,11 +295,15 @@ internal static class CameraEndpoints
             Today = today,
             Roles = new { IsManagement = isManagement, IsTechnician = isTechnician, IsTeacher = isTeacher, IsGuardian = isGuardian },
             Summary = summary,
+            Archive = archive,
             Classrooms = classrooms,
             Students = submitStudents,
             Cameras = availableCameras,
             Requests = requests,
-            Notices = notices
+            Notices = notices,
+            UnreadNoticeCount = unreadLinks.Count,
+            PendingReviewIds = pendingReviewIds,
+            AttentionCount = CameraScope.AttentionCount(pendingReviewIds, unreadLinks)
         });
     }
 
@@ -312,6 +338,10 @@ internal static class CameraEndpoints
         await camera.RequireRequestReadAccess(actor, item.req, item.device.ClassroomId, allowTechnician: true, ct);
         var isManagement = await scope.IsManagement(actor, ct);
         var isTechnician = await scope.IsTechnician(actor, ct);
+        var canReview = item.req.Status == CameraReviewStatus.PendingReview &&
+            await camera.CanReviewRequest(actor, item.req, item.device.ClassroomId, ct);
+        var canViewSharedClip = await camera.CanGuardianViewClip(actor, item.req, ct);
+        var canTeacherViewClip = await camera.CanTeacherViewClip(actor, item.req, ct);
 
         var evidence = await (from ev in db.CameraEvidence.AsNoTracking()
                               join sf in db.StoredFiles.AsNoTracking() on ev.StoredFileId equals sf.Id
@@ -350,6 +380,8 @@ internal static class CameraEndpoints
             item.req.Reason,
             Status = minutes is not null ? "Closed" : item.req.Status.ToString(),
             ReviewStatus = item.req.Status.ToString(),
+            CanReview = canReview,
+            IsSharedWithGuardian = item.req.GuardianAccessApprovedAtUtc.HasValue,
             item.req.RequestedAtUtc,
             item.req.ReviewedAtUtc,
             item.req.ReviewNotes,
@@ -363,7 +395,8 @@ internal static class CameraEndpoints
                 job.LastAttemptAtUtc,
                 job.CompletedAtUtc,
                 job.FailureMessage,
-                CanViewClip = (isManagement || isTechnician) && job.Status == CameraExportStatus.Succeeded && job.OutputFileId != null,
+                CanViewClip = (isManagement || isTechnician || canViewSharedClip || canTeacherViewClip) &&
+                    job.Status == CameraExportStatus.Succeeded && job.OutputFileId != null,
                 Sha256 = (isManagement || isTechnician) ? outputFile?.Sha256 : null,
                 SizeBytes = (isManagement || isTechnician) ? outputFile?.SizeBytes : null
             },
@@ -416,7 +449,8 @@ internal static class CameraEndpoints
         long.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!, CultureInfo.InvariantCulture);
 
     private sealed record DeviceInput(long ClassroomId, string? Name, string? RecorderKey, string? ChannelKey, int RetentionDays, bool IsActive);
-    private sealed record ApproveInput(string? ReviewNotes, DateTime? AppointmentStartsAtUtc, string? AppointmentLocation);
+    private sealed record ApproveInput(string? ReviewNotes);
+    private sealed record ReadNoticeInput(long? NoticeId, long? RequestId);
     private sealed record RejectInput(string? ReviewNotes);
     private sealed record AppointmentInput(DateTime StartsAtUtc, string? Location);
 }

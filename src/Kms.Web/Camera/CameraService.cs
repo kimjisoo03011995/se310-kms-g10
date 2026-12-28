@@ -90,7 +90,7 @@ public sealed class CameraService(
         long actor, long studentId, long cameraDeviceId, DateTime incidentStartsAtUtc, DateTime incidentEndsAtUtc,
         string? reason, IReadOnlyList<IFormFile>? evidenceFiles, CancellationToken ct)
     {
-        var cleanReason = CameraScope.Text(reason, 2000, "Mô tả sự cố");
+        var cleanReason = CameraScope.OptionalText(reason, 2000, "Ghi chú") ?? "";
         var startsUtc = DateTime.SpecifyKind(incidentStartsAtUtc, DateTimeKind.Utc);
         var endsUtc = DateTime.SpecifyKind(incidentEndsAtUtc, DateTimeKind.Utc);
         var now = scope.UtcNow;
@@ -101,11 +101,8 @@ public sealed class CameraService(
             throw new CameraFailure(409, "Thiết bị camera đang tạm ngưng hoạt động.");
 
         var incidentDate = CameraScope.LocalDate(startsUtc);
-        var isGuardian = await scope.IsGuardian(actor, studentId, ct);
-        var isTeacher = await scope.IsTeacherOfClass(actor, device.ClassroomId, incidentDate, ct)
-            || await scope.IsTeacherOfClass(actor, device.ClassroomId, scope.Today, ct);
-        if (!isGuardian && !isTeacher)
-            throw new CameraFailure(403, "Bạn không có quyền gửi yêu cầu trích xuất camera cho trẻ hoặc lớp này.");
+        if (!await scope.IsGuardian(actor, studentId, ct))
+            throw new CameraFailure(403, "Chỉ phụ huynh đã liên kết với học sinh mới được gửi yêu cầu xem camera.");
 
         var placedInClass = await scope.Placements(incidentDate)
             .AnyAsync(x => x.StudentId == studentId && x.ClassroomId == device.ClassroomId, ct);
@@ -172,6 +169,12 @@ public sealed class CameraService(
             }
 
             await using var tx = await scope.LockClass(device.ClassroomId, ct);
+            var duplicate = await db.CameraRequests.AsNoTracking().FirstOrDefaultAsync(x =>
+                x.RequestedById == actor && x.StudentId == studentId && x.CameraDeviceId == cameraDeviceId &&
+                x.IncidentStartsAtUtc == startsUtc && x.IncidentEndsAtUtc == endsUtc &&
+                x.Status == CameraReviewStatus.PendingReview, ct);
+            if (duplicate is not null)
+                return (duplicate.Id, duplicate.Code);
             var classroom = await db.Classrooms.AsNoTracking().SingleAsync(x => x.Id == device.ClassroomId, ct);
             var dateStamp = CameraScope.LocalDate(now).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
             var prefix = $"CAM-REQ-{classroom.Code.ToUpperInvariant()}-{dateStamp}-";
@@ -211,9 +214,9 @@ public sealed class CameraService(
                 });
             }
 
-            var managers = await scope.UsersInRole(scope.ManagementRole, ct);
+            var reviewers = await scope.CameraReviewers(classroom.Id).Where(id => id != actor).ToListAsync(ct);
             await scope.NotifyAsync(
-                managers,
+                reviewers,
                 $"camera-request:{request.Id}:submitted",
                 $"Có yêu cầu trích xuất camera mới {code}",
                 $"Lớp {classroom.Name} — khung giờ {CameraScope.ToLocalTime(startsUtc):dd/MM/yyyy HH:mm}–{CameraScope.ToLocalTime(endsUtc):HH:mm}.",
@@ -233,24 +236,22 @@ public sealed class CameraService(
     }
 
     public async Task<long> ApproveRequest(
-        long actor, long requestId, string? reviewNotes,
-        DateTime? appointmentStartsAtUtc, string? appointmentLocation, CancellationToken ct)
+        long actor, long requestId, string? reviewNotes, CancellationToken ct)
     {
-        await scope.RequireManagement(actor, ct);
         var notes = CameraScope.OptionalText(reviewNotes, 1000, "Ghi chú phê duyệt");
-        var location = appointmentStartsAtUtc is null
-            ? null
-            : CameraScope.Text(appointmentLocation, 150, "Địa điểm xem tại trường");
 
         await using var tx = await scope.LockRequest(requestId, ct);
         var now = scope.UtcNow;
         var request = await db.CameraRequests.SingleAsync(x => x.Id == requestId, ct);
+        await RequireReviewer(actor, request, ct);
         if (request.Status != CameraReviewStatus.PendingReview)
             throw new CameraFailure(409, "Đơn yêu cầu này đã được thẩm định trước đó.");
 
+        var shareWithRequester = await scope.IsGuardian(request.RequestedById, request.StudentId, ct);
         request.Status = CameraReviewStatus.Approved;
         request.ReviewedById = actor;
         request.ReviewedAtUtc = now;
+        request.GuardianAccessApprovedAtUtc = shareWithRequester ? now : null;
         request.ReviewNotes = notes;
 
         var job = new CameraExportJob
@@ -262,34 +263,13 @@ public sealed class CameraService(
         };
         db.CameraExportJobs.Add(job);
 
-        ViewingAppointment? appointment = null;
-        if (appointmentStartsAtUtc is not null)
-        {
-            var startsUtc = DateTime.SpecifyKind(appointmentStartsAtUtc.Value, DateTimeKind.Utc);
-            if (startsUtc < now.AddMinutes(-5))
-                throw new CameraFailure(400, "Thời gian lịch hẹn phải từ hiện tại trở đi.");
-            appointment = new ViewingAppointment
-            {
-                CameraRequestId = request.Id,
-                ScheduledById = actor,
-                StartsAtUtc = startsUtc,
-                Location = location!
-            };
-            db.ViewingAppointments.Add(appointment);
-        }
-
         await db.SaveChangesAsync(ct);
 
-        var guardians = await db.GuardianStudents.AsNoTracking()
-            .Where(x => x.StudentId == request.StudentId)
-            .Select(x => x.GuardianUserId)
-            .ToListAsync(ct);
-        var familyRecipients = guardians.Append(request.RequestedById);
-        var body = appointment is null
-            ? $"Ban Giám Hiệu đã phê duyệt yêu cầu {request.Code}. Nhà trường đang trích xuất clip nội bộ và sẽ gửi lịch hẹn xem tại trường."
-            : $"Ban Giám Hiệu đã phê duyệt yêu cầu {request.Code}. Lịch hẹn xem tại trường: {CameraScope.ToLocalTime(appointment.StartsAtUtc):dd/MM/yyyy HH:mm} tại {appointment.Location}.";
+        var body = shareWithRequester
+            ? $"Giáo viên lớp đã duyệt yêu cầu {request.Code}. Clip sẽ hiện trong tài khoản của bạn sau khi trích xuất xong."
+            : $"Giáo viên lớp đã duyệt yêu cầu {request.Code}. Hệ thống đang trích xuất clip nội bộ.";
         await scope.NotifyAsync(
-            familyRecipients,
+            [request.RequestedById],
             $"camera-request:{request.Id}:approved",
             $"Đã phê duyệt yêu cầu camera {request.Code}",
             body,
@@ -301,13 +281,11 @@ public sealed class CameraService(
             technicians,
             $"camera-export:{job.Id}:queued",
             $"Có tác vụ trích xuất camera mới {request.Code}",
-            "Đơn đã được Ban Giám Hiệu phê duyệt và đưa vào hàng đợi trích xuất nội bộ.",
+            "Giáo viên lớp đã duyệt yêu cầu. Tác vụ đang chờ trích xuất.",
             $"/camera?request={request.Id}",
             now, ct);
 
         scope.Audit(actor, "camera.request.approve", "CameraRequest", request.Code, "Succeeded", now);
-        if (appointment is not null)
-            scope.Audit(actor, "camera.appointment.schedule", "ViewingAppointment", appointment.Id.ToString(CultureInfo.InvariantCulture), "Succeeded", now);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return job.Id;
@@ -315,12 +293,11 @@ public sealed class CameraService(
 
     public async Task RejectRequest(long actor, long requestId, string? reviewNotes, CancellationToken ct)
     {
-        await scope.RequireManagement(actor, ct);
-        var notes = CameraScope.Text(reviewNotes, 1000, "Lý do từ chối");
-
         await using var tx = await scope.LockRequest(requestId, ct);
         var now = scope.UtcNow;
         var request = await db.CameraRequests.SingleAsync(x => x.Id == requestId, ct);
+        await RequireReviewer(actor, request, ct);
+        var notes = CameraScope.Text(reviewNotes, 1000, "Lý do từ chối");
         if (request.Status != CameraReviewStatus.PendingReview)
             throw new CameraFailure(409, "Đơn yêu cầu này đã được thẩm định trước đó.");
 
@@ -329,12 +306,8 @@ public sealed class CameraService(
         request.ReviewedAtUtc = now;
         request.ReviewNotes = notes;
 
-        var guardians = await db.GuardianStudents.AsNoTracking()
-            .Where(x => x.StudentId == request.StudentId)
-            .Select(x => x.GuardianUserId)
-            .ToListAsync(ct);
         await scope.NotifyAsync(
-            guardians.Append(request.RequestedById),
+            [request.RequestedById],
             $"camera-request:{request.Id}:rejected",
             $"Từ chối yêu cầu camera {request.Code}",
             $"Lý do: {notes}",
@@ -436,9 +409,16 @@ public sealed class CameraService(
                 staffRecipients,
                 $"camera-export:{jobId}:attempt-{info.Job.AttemptCount}:succeeded",
                 $"Đã trích xuất clip nội bộ {info.Request.Code}",
-                $"Clip đã đóng watermark và lưu nội bộ (SHA-256: {result.Sha256[..12]}...). Sẵn sàng xem tại phòng giám sát trường.",
+                $"Clip đã đóng watermark và có trong kho video (SHA-256: {result.Sha256[..12]}...).",
                 $"/camera?request={info.Request.Id}",
                 doneNow, ct);
+            if (await CanGuardianViewClip(info.Request.RequestedById, info.Request, ct))
+                await scope.NotifyAsync(
+                    [info.Request.RequestedById],
+                    $"camera-export:{jobId}:guardian-ready",
+                    "Video camera đã sẵn sàng",
+                    $"Mở yêu cầu {info.Request.Code} trong tài khoản để xem video.",
+                    $"/camera?request={info.Request.Id}", doneNow, ct);
             scope.Audit(null, "camera.export.attempt", "CameraExportJob", info.Request.Code, "Succeeded", doneNow);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -491,7 +471,9 @@ public sealed class CameraService(
 
         var request = await db.CameraRequests.AsNoTracking().SingleAsync(x => x.Id == requestId, ct);
         if (request.Status != CameraReviewStatus.Approved)
-            throw new CameraFailure(409, "Chỉ lập lịch hẹn cho đơn đã được Ban Giám Hiệu phê duyệt.");
+            throw new CameraFailure(409, "Chỉ lập lịch hẹn cho đơn đã được phê duyệt.");
+        if (request.GuardianAccessApprovedAtUtc.HasValue)
+            throw new CameraFailure(409, "Phụ huynh xem clip trong tài khoản của mình.");
         if (await db.IncidentMinutes.AsNoTracking().AnyAsync(x => x.CameraRequestId == requestId, ct))
             throw new CameraFailure(409, "Hồ sơ sự cố đã đóng biên bản, không thể tạo lịch hẹn mới.");
 
@@ -657,12 +639,13 @@ public sealed class CameraService(
         var request = await db.CameraRequests.AsNoTracking().SingleOrDefaultAsync(x => x.Id == requestId, ct)
             ?? throw new CameraFailure(404, "Không tìm thấy đơn yêu cầu.");
         var now = scope.UtcNow;
-        var allowed = await scope.IsManagement(actor, ct) || await scope.IsTechnician(actor, ct);
+        var allowed = await scope.IsManagement(actor, ct) || await scope.IsTechnician(actor, ct) ||
+            await CanGuardianViewClip(actor, request, ct) || await CanTeacherViewClip(actor, request, ct);
         if (!allowed)
         {
             scope.Audit(actor, "camera.clip.view", "CameraExportJob", request.Code, "Denied", now);
             await db.SaveChangesAsync(ct);
-            throw new CameraFailure(403, "Clip camera chỉ được mở xem nội bộ tại phòng giám sát của nhà trường.");
+            throw new CameraFailure(403, "Tài khoản này không có quyền xem clip đã trích xuất.");
         }
 
         var file = await (from job in db.CameraExportJobs.AsNoTracking()
@@ -720,6 +703,30 @@ public sealed class CameraService(
             Closed: rows.Count(x => x.Status == CameraReviewStatus.Approved && x.IsClosed),
             Rejected: rows.Count(x => x.Status == CameraReviewStatus.Rejected),
             FailedExportJobs: rows.Count(x => x.JobStatus == CameraExportStatus.Failed));
+    }
+
+    internal async Task<bool> CanReviewRequest(long actor, CameraRequest request, long classroomId, CancellationToken ct) =>
+        await scope.CameraReviewers(classroomId).ContainsAsync(actor, ct) &&
+        (request.RequestedById != actor || !await scope.IsGuardian(actor, request.StudentId, ct));
+
+    private async Task RequireReviewer(long actor, CameraRequest request, CancellationToken ct)
+    {
+        var classroomId = await db.CameraDevices.AsNoTracking().Where(x => x.Id == request.CameraDeviceId)
+            .Select(x => x.ClassroomId).SingleAsync(ct);
+        if (!await CanReviewRequest(actor, request, classroomId, ct))
+            throw new CameraFailure(403, "Chỉ giáo viên đang phụ trách lớp mới được duyệt và không được tự duyệt yêu cầu của mình khi gửi với tư cách phụ huynh.");
+    }
+
+    internal Task<bool> CanGuardianViewClip(long actor, CameraRequest request, CancellationToken ct) =>
+        request.Status == CameraReviewStatus.Approved && request.GuardianAccessApprovedAtUtc.HasValue &&
+        request.RequestedById == actor ? scope.IsGuardian(actor, request.StudentId, ct) : Task.FromResult(false);
+
+    internal async Task<bool> CanTeacherViewClip(long actor, CameraRequest request, CancellationToken ct)
+    {
+        if (request.Status != CameraReviewStatus.Approved) return false;
+        var classroomId = await db.CameraDevices.AsNoTracking().Where(x => x.Id == request.CameraDeviceId)
+            .Select(x => x.ClassroomId).SingleAsync(ct);
+        return await scope.CameraReviewers(classroomId).ContainsAsync(actor, ct);
     }
 
     internal async Task RequireRequestReadAccess(

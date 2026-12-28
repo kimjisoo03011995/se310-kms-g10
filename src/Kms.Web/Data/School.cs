@@ -26,6 +26,7 @@ public sealed class SchoolYear
     [MaxLength(20)] public required string Code { get; set; }
     public DateOnly StartsOn { get; set; }
     public DateOnly EndsOn { get; set; }
+    public string Label => $"{StartsOn.Year}–{EndsOn.Year}";
 }
 
 public sealed class AgeGroup
@@ -68,7 +69,7 @@ public sealed class EnrollmentApplication
     public long Id { get; set; }
     public long SchoolYearId { get; set; }
     public long SubmittedById { get; set; }
-    public long GuardianUserId { get; set; }
+    public long? GuardianUserId { get; set; }
     public long? BirthCertificateFileId { get; set; }
     [MaxLength(150)] public required string ChildName { get; set; }
     public DateOnly DateOfBirth { get; set; }

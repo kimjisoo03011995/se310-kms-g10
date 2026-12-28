@@ -785,3 +785,10 @@ body > main .tab-button[data-applicable="false"]:hover {
         left: 0;
     }
 }
+.growth-chart-guide { margin:8px 0 12px; }
+.student-alert-group { padding:10px 12px; border:1px solid var(--border); border-radius:10px; }
+.student-alert-group > summary { cursor:pointer; font-weight:750; }
+.student-alert-group > summary .badge { margin-left:8px; }
+.student-alert-group > ul { padding-left:0; margin:8px 0 0; list-style:none; }
+.student-alert-group > ul > li { padding:8px 0; }
+.student-alert-group > ul > li + li { border-top:1px solid var(--border); }

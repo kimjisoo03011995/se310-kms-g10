@@ -58,10 +58,16 @@ internal static class AttendanceEndpoints
         api.MapPost("/scan", async (ScanInput input, HttpContext http, Pickup pickup, CancellationToken ct) =>
             Results.Ok(new { Id = await pickup.Scan(Actor(http), input.StudentId, input.Token, input.DelegationId, ct) }));
         api.MapPost("/delegations", AuthorizeDelegate);
+        api.MapPost("/classes/{classroom:long}/gate-pickup/{delegationId:long}", async (
+            long classroom, long delegationId, HttpContext http, Pickup pickup, CancellationToken ct) =>
+        {
+            await pickup.BeginGatePickup(Actor(http), classroom, delegationId, ct);
+            return Results.NoContent();
+        });
         api.MapPost("/classes/{classroom:long}/pickups/{requestId:long}", async (long classroom, long requestId,
             ReviewInput input, HttpContext http, Pickup pickup, CancellationToken ct) =>
         {
-            await pickup.Review(Actor(http), classroom, requestId, input.Approve, input.Reason, ct);
+            await pickup.Review(Actor(http), classroom, requestId, input.Approve, input.Reason, ct, input.IdentityLastFour);
             return Results.NoContent();
         });
         api.MapGet("/classes/{classroom:long}/pickups/{requestId:long}/portrait", async (long classroom,
@@ -125,7 +131,7 @@ internal static class AttendanceEndpoints
             !DateOnly.TryParseExact(form["day"], "yyyy-MM-dd", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var day))
             throw new AttendanceFailure(400, "Hãy chọn đúng trẻ và ngày đón.");
-        var id = await pickup.AuthorizeDelegate(Actor(http), student, day, form["account"], form["name"],
+        var id = await pickup.AuthorizeDelegate(Actor(http), student, day, null, form["name"],
             form["phone"], form["identityNumber"], form.Files.GetFile("photo"), ct);
         return Results.Ok(new { Id = id });
     }
@@ -181,7 +187,7 @@ internal static class AttendanceEndpoints
                              orderby request.RequestedAtUtc
                              select new
                              {
-                                 request.Id, student.FullName, request.PickupDelegationId,
+                                 request.Id, student.FullName, request.PickupDelegationId, AtGate = request.PickupSessionId == null,
                                  Recipient = delegation == null ? requester.DisplayName : delegation.DelegateName
                              }).ToListAsync(ct);
         var pending = await (from leave in db.LeaveRequests.AsNoTracking()
@@ -191,7 +197,15 @@ internal static class AttendanceEndpoints
                                        x.StartsOn <= leave.StartsOn && (x.EndsOn == null || x.EndsOn >= leave.EndsOn))
                              orderby leave.SubmittedAtUtc
                              select new { leave.Id, student.FullName, leave.StartsOn, leave.EndsOn, leave.Reason }).ToListAsync(ct);
-        return Results.Ok(new { Students = students, Attendance = attendance, Waiting = waiting, Pending = pending });
+        var now = scope.UtcNow;
+        var gateAuthorizations = await (from authorization in db.PickupDelegations.AsNoTracking()
+            join record in db.AttendanceRecords.AsNoTracking() on authorization.StudentId equals record.StudentId
+            join child in db.Students.AsNoTracking() on authorization.StudentId equals child.Id
+            where record.ClassroomId == classroom && record.SchoolDate == day && record.Status == AttendanceStatus.CheckedIn &&
+                authorization.DelegateUserId == null && authorization.RevokedAtUtc == null &&
+                authorization.ValidFromUtc <= now && authorization.ValidUntilUtc > now
+            select new { authorization.Id, child.FullName, authorization.DelegateName }).ToListAsync(ct);
+        return Results.Ok(new { Students = students, Attendance = attendance, Waiting = waiting, Pending = pending, GateAuthorizations = gateAuthorizations });
     }
 
     private static long Actor(HttpContext http) =>
@@ -200,5 +214,5 @@ internal static class AttendanceEndpoints
     private sealed record TemperatureInput(long StudentId, decimal Temperature);
     private sealed record ScanInput(long StudentId, string? Token, long? DelegationId);
     private sealed record LeaveInput(long StudentId, DateOnly StartsOn, DateOnly EndsOn, string? Reason);
-    private sealed record ReviewInput(bool Approve, string? Reason);
+    private sealed record ReviewInput(bool Approve, string? Reason, string? IdentityLastFour = null);
 }

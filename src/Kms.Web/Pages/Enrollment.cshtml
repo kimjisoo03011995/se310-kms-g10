@@ -22,77 +22,41 @@
         <p class="school-page-desc">
             @(Model.Management
                 ? "Cấp tài khoản phụ huynh, quản lý lớp học và phê duyệt hồ sơ đăng ký nhập học."
-                : Model.CanSubmit
-                    ? "Gửi hồ sơ đăng ký nhập học trực tuyến và theo dõi kết quả xếp lớp."
-                    : "Theo dõi hồ sơ tuyển sinh theo phạm vi phân quyền của tài khoản.")
+                : "Theo dõi kết quả tuyển sinh và xếp lớp của trẻ đã liên kết.")
         </p>
     </div>
 </header>
 <div asp-validation-summary="All"></div>
 @if (Model.Management)
 {
-    <section aria-labelledby="guardian-account-title">
-        <h2 id="guardian-account-title">Cấp tài khoản phụ huynh</h2>
-        <p class="muted">Gửi thông tin đăng nhập trực tiếp cho phụ huynh. Tài khoản sẽ được liên kết với trẻ sau khi hồ sơ nhập học được duyệt.</p>
-        <form method="post" asp-page-handler="GuardianAccount">
-            <div class="grid">
-                <label>Họ tên phụ huynh <input name="name" maxlength="150" required></label>
-                <label>Tên đăng nhập
-                    <input name="username" required minlength="@SchoolAccountRules.UsernameMinLength" maxlength="@SchoolAccountRules.UsernameMaxLength"
-                           pattern="@SchoolAccountRules.UsernamePattern" autocomplete="off" aria-describedby="guardian-username-hint">
-                    <small id="guardian-username-hint" class="muted">@SchoolAccountRules.UsernameHint</small>
-                </label>
-                <label>Mật khẩu
-                    <span class="password-field">
-                        <input name="password" type="password" required minlength="@SchoolAccountRules.PasswordMinLength"
-                               maxlength="@SchoolAccountRules.PasswordMaxLength" autocomplete="new-password" aria-describedby="guardian-password-hint">
-                        <partial name="_PasswordToggle" />
-                    </span>
-                    <small id="guardian-password-hint" class="muted">@SchoolAccountRules.PasswordHint</small>
-                </label>
+    <section aria-labelledby="intake-title">
+        <h2 id="intake-title">Tiếp nhận hồ sơ tại trường</h2>
+        <p class="muted">Nhập thông tin bé từ hồ sơ gia đình đã nộp trực tiếp tại trường.</p>
+        <form method="post" asp-page-handler="Intake">
+            <div class="grid enrollment-fields">
+                <label>Năm học <select name="yearId" required>
+                    @foreach (var year in Model.Years.Where(y => y.EndsOn >= Model.Today))
+                    { <option value="@year.Id" selected="@(year.Id == Model.CurrentYear?.Id)">@year.Label</option> }
+                </select></label>
+                <label>Họ tên trẻ <input name="name" maxlength="150" required></label>
+                <label>Ngày sinh <input name="birth" type="date" required></label>
+                <label>Giới tính <select name="sex"><option value="Female">Nữ</option><option value="Male">Nam</option></select></label>
             </div>
-            <div class="actions"><button type="submit">Cấp tài khoản</button></div>
+            <div class="actions"><button type="submit">Ghi nhận hồ sơ</button></div>
         </form>
     </section>
     <details>
-        <summary>Năm học, lớp và nhân sự</summary>
-        <section>
-            <h2>Thêm năm học</h2>
-            <form method="post" asp-page-handler="Year">
-                <div class="grid">
-                    <label>Mã năm học <input name="code" maxlength="20" required></label>
-                    <label>Từ ngày <input name="start" type="date" required></label>
-                    <label>Đến ngày <input name="end" type="date" required></label>
-                </div>
-                <div class="actions"><button>Thêm năm học</button></div>
-            </form>
-        </section>
-        <section>
-            <h2>Thêm nhóm tuổi</h2>
-            <form method="post" asp-page-handler="Group">
-                <div class="grid">
-                    <label>Mã nhóm <input name="code" maxlength="10" pattern="[A-Za-z]+" required></label>
-                    <label>Tên nhóm <input name="name" maxlength="80" required></label>
-                    <label>Từ tháng tuổi <input name="min" type="number" min="18" max="72" required></label>
-                    <label>Đến tháng tuổi <input name="max" type="number" min="18" max="72" required></label>
-                    <label>Giới hạn sĩ số <input name="capacity" type="number" min="1" max="100" required></label>
-                </div>
-                <div class="actions"><button>Thêm nhóm tuổi</button></div>
-            </form>
-        </section>
+        <summary>Lớp học và nhân sự</summary>
         <section>
             <h2>Thêm lớp</h2>
+            <p class="muted">Lớp mới thuộc năm học @(Model.CurrentYear?.Label). Mã lớp và sĩ số được đặt tự động theo nhóm tuổi.</p>
             <form method="post" asp-page-handler="Room">
-                <div class="grid">
-                    <label>Năm học <select name="yearId" required>
-                        @foreach (var year in Model.Years) { <option value="@year.Id">@year.Code</option> }
-                    </select></label>
+                <div class="grid enrollment-fields">
                     <label>Nhóm tuổi <select name="groupId" required>
-                        @foreach (var group in Model.Groups) { <option value="@group.Id">@group.Name</option> }
+                        @foreach (var group in Model.Groups)
+                        { <option value="@group.Id">@group.Name · @group.MinimumCompletedMonths–@group.MaximumCompletedMonths tháng</option> }
                     </select></label>
-                    <label>Mã lớp <input name="code" maxlength="24" required></label>
                     <label>Tên lớp <input name="name" maxlength="100" required></label>
-                    <label>Sĩ số tối đa <input name="capacity" type="number" min="1" max="100" required></label>
                 </div>
                 <div class="actions"><button>Thêm lớp</button></div>
             </form>
@@ -100,7 +64,7 @@
         <section>
             <h2>Tạo tài khoản nhân viên</h2>
             <form method="post" asp-page-handler="Staff">
-                <div class="grid">
+                <div class="grid enrollment-fields">
                     <label>Họ tên <input name="name" maxlength="150" required></label>
                     <label>Tài khoản
                         <input name="username" required minlength="@SchoolAccountRules.UsernameMinLength" maxlength="@SchoolAccountRules.UsernameMaxLength"
@@ -112,60 +76,35 @@
                                maxlength="@SchoolAccountRules.PasswordMaxLength" autocomplete="new-password" aria-describedby="staff-password-hint">
                         <small id="staff-password-hint" class="muted">@SchoolAccountRules.PasswordHint</small>
                     </label>
-                    <label>Vai trò <select name="role"><option value="Teacher">Giáo viên</option><option value="Caregiver">Bảo mẫu</option><option value="Accountant">Kế toán</option></select></label>
+                    <label>Vai trò <select name="role"><option value="Teacher">Giáo viên</option><option value="Accountant">Kế toán</option></select></label>
                 </div>
                 <div class="actions"><button>Tạo tài khoản</button></div>
             </form>
         </section>
         <section>
             <h2>Phân công vào lớp</h2>
-            <form method="post" asp-page-handler="Assign">
-                <div class="grid">
+            <p class="muted">Vai trò lấy từ tài khoản nhân viên. Phân công có hiệu lực từ ngày hiện tại hoặc đầu năm học đến hết năm học.</p>
+            <form method="post" asp-page-handler="Assign" data-enrollment-assignment>
+                <div class="grid enrollment-fields">
+                    <label>Năm học <select name="yearId" required>
+                        @foreach (var year in Model.Years.Where(y => y.EndsOn >= Model.Today))
+                        { <option value="@year.Id" selected="@(year.Id == Model.CurrentYear?.Id)">@year.Label</option> }
+                    </select></label>
                     <label>Lớp <select name="roomId" required>
-                        @foreach (var room in Model.Rooms) { <option value="@room.Id">@room.Name</option> }
+                        <option value="">Chọn lớp</option>
+                        @foreach (var room in Model.Rooms.Where(r => Model.Years.Any(y => y.Id == r.SchoolYearId && y.EndsOn >= Model.Today)))
+                        { <option value="@room.Id" data-year="@room.SchoolYearId">@room.Name</option> }
                     </select></label>
                     <label>Tài khoản nhân viên <input name="username" required maxlength="256"></label>
-                    <label>Vai trò <select name="role"><option value="LeadTeacher">Giáo viên chủ nhiệm</option><option value="Caregiver">Bảo mẫu</option></select></label>
-                    <label>Từ ngày <input name="start" type="date" required value="@Model.Today.ToString("yyyy-MM-dd")"></label>
-                    <label>Đến ngày <input name="end" type="date"></label>
                 </div>
                 <div class="actions"><button>Phân công</button></div>
             </form>
         </section>
     </details>
 }
-@if (Model.CanSubmit && !Model.Management)
-{
-    <section class="school-card school-card--primary">
-        <div class="school-card-head">
-            <h2>Nộp hồ sơ mới</h2>
-        </div>
-        <form method="post" asp-page-handler="Submit" enctype="multipart/form-data">
-            <div class="grid">
-                <label>Năm học <select name="yearId" required>
-                    @foreach (var year in Model.Years.Where(x => x.EndsOn >= Model.Today))
-                    { <option value="@year.Id">@year.Code</option> }
-                </select></label>
-                <label>Họ tên trẻ <input name="name" placeholder="VD: Nguyễn Minh An" required maxlength="150"></label>
-                <label>Ngày sinh <input name="birth" type="date" required></label>
-                <label>Giới tính <select name="sex"><option value="Female">Nữ</option><option value="Male">Nam</option></select></label>
-                <div class="field-group">
-                    <span style="display:block;font-weight:700;font-size:.92rem;color:#223e50;margin-bottom:6px;">Giấy khai sinh</span>
-                    <div class="kms-file-picker" data-file-picker data-empty-text="Chưa chọn tệp nào (PDF, JPG, PNG)">
-                        <input id="enrollment-certificate" name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png">
-                        <label for="enrollment-certificate" class="kms-file-btn">Chọn tệp</label>
-                        <span class="kms-file-name" data-file-name>Chưa chọn tệp nào (PDF, JPG, PNG)</span>
-                        <button type="button" class="kms-file-clear" data-file-clear hidden>Xóa</button>
-                    </div>
-                </div>
-            </div>
-            <div class="actions"><button>Nộp hồ sơ</button></div>
-        </form>
-    </section>
-}
-<section class="school-card school-card--primary">
+<section class="school-card school-card--primary" data-paged-items="article" data-page-label="Trang hồ sơ tuyển sinh">
     <div class="school-card-head">
-        <h2>Hồ sơ tuyển sinh</h2>
+        <h2>Hồ sơ tuyển sinh <span class="kms-unread" data-unread-for="/tuyen-sinh" hidden></span></h2>
         @if (Model.Applications.Count > 0)
         {
             <span class="billing-period-pill">@Model.Applications.Count hồ sơ</span>
@@ -176,15 +115,7 @@
         <div class="school-empty-box">
             <svg class="kms-icon school-empty-icon" aria-hidden="true"><use href="/school/icons.svg#user-round-plus"/></svg>
             <strong>Chưa có hồ sơ tuyển sinh trong phạm vi của bạn</strong>
-            <p>
-                @(Model.CanSubmit
-                    ? "Chưa có hồ sơ nào được nộp. Bạn có thể tạo hồ sơ đăng ký nhập học mới ở biểu mẫu bên cạnh."
-                    : "Hồ sơ nhập học do phụ huynh nộp trực tuyến và Ban Giám Hiệu phê duyệt xếp lớp.")
-            </p>
-            @if (!Model.CanSubmit)
-            {
-                <a class="school-empty-action" href="/">← Về trang chủ</a>
-            }
+            <p>@(Model.Management ? "Nhập hồ sơ đã nhận tại trường để bắt đầu xét duyệt." : "Kết quả sẽ hiện sau khi nhà trường xếp lớp và liên kết tài khoản.")</p>
         </div>
     }
     @foreach (var item in Model.Applications)
@@ -197,7 +128,7 @@
             AdmissionStatus.Rejected => ($"Từ chối · {application.ReviewNotes}", "danger"),
             _ => ("Chờ duyệt", "warn")
         };
-        <article>
+        <article id="ho-so-@application.Id">
             <div class="enrollment-item-head">
                 <div>
                     <strong>@application.ChildName</strong>
@@ -211,7 +142,7 @@
             {
                 <form method="post" asp-page-handler="Review" style="margin-top:10px;">
                     <input name="id" type="hidden" value="@application.Id">
-                    <div class="grid">
+                    <div class="grid enrollment-fields">
                         <label>Lớp <select name="roomId">
                             <option value="">Tự chọn lớp phù hợp</option>
                             @foreach (var room in Model.Rooms.Where(x => x.SchoolYearId == application.SchoolYearId))
@@ -230,29 +161,40 @@
 </section>
 @if (Model.Management)
 {
-    <details class="school-card">
-        <summary>+ Tạo hồ sơ nhập học trực tiếp (tại trường)</summary>
-        <form method="post" asp-page-handler="Submit" enctype="multipart/form-data" style="margin-top:14px;">
-            <div class="grid">
-                <label>Năm học <select name="yearId" required>
-                    @foreach (var year in Model.Years.Where(x => x.EndsOn >= Model.Today))
-                    { <option value="@year.Id">@year.Code</option> }
-                </select></label>
-                <label>Họ tên trẻ <input name="name" placeholder="VD: Nguyễn Minh An" required maxlength="150"></label>
-                <label>Ngày sinh <input name="birth" type="date" required></label>
-                <label>Giới tính <select name="sex"><option value="Female">Nữ</option><option value="Male">Nam</option></select></label>
-                <div class="field-group">
-                    <span style="display:block;font-weight:700;font-size:.92rem;color:#223e50;margin-bottom:6px;">Giấy khai sinh</span>
-                    <div class="kms-file-picker" data-file-picker data-empty-text="Chưa chọn tệp nào (PDF, JPG, PNG)">
-                        <input id="enrollment-certificate-bgh" name="certificate" type="file" accept=".pdf,.jpg,.jpeg,.png">
-                        <label for="enrollment-certificate-bgh" class="kms-file-btn">Chọn tệp</label>
-                        <span class="kms-file-name" data-file-name>Chưa chọn tệp nào (PDF, JPG, PNG)</span>
-                        <button type="button" class="kms-file-clear" data-file-clear hidden>Xóa</button>
-                    </div>
-                </div>
-                <label>Tài khoản phụ huynh <input name="guardianUsername" maxlength="256" placeholder="VD: g10-ph-a" required></label>
+    <section aria-labelledby="guardian-account-title">
+        <h2 id="guardian-account-title">Cấp tài khoản phụ huynh</h2>
+        <p class="muted">Chọn trẻ đã được duyệt và xếp lớp. Tài khoản được liên kết với trẻ ngay khi cấp thành công.</p>
+        <form method="post" asp-page-handler="GuardianAccount">
+            @if (Model.UnlinkedChildren.Count == 0)
+            {
+                <p class="muted">Hiện chưa có trẻ đã xếp lớp cần cấp tài khoản.</p>
+            }
+            <div class="grid enrollment-fields">
+                <label>Trẻ đã xếp lớp
+                    <select name="studentId" required>
+                        <option value="">Chọn họ tên và lớp của trẻ</option>
+                        @foreach (var child in Model.UnlinkedChildren)
+                        {
+                            <option value="@child.Id">@child.Name · @child.Room · @child.Birth.ToString("dd/MM/yyyy") · @child.Code</option>
+                        }
+                    </select>
+                </label>
+                <label>Họ tên phụ huynh <input name="name" maxlength="150" required></label>
+                <label>Tên đăng nhập
+                    <input name="username" required minlength="@SchoolAccountRules.UsernameMinLength" maxlength="@SchoolAccountRules.UsernameMaxLength"
+                           pattern="@SchoolAccountRules.UsernamePattern" autocomplete="off" aria-describedby="guardian-username-hint">
+                    <small id="guardian-username-hint" class="muted">@SchoolAccountRules.UsernameHint</small>
+                </label>
+                <label>Mật khẩu
+                    <span class="password-field">
+                        <input name="password" type="password" required minlength="@SchoolAccountRules.PasswordMinLength"
+                               maxlength="@SchoolAccountRules.PasswordMaxLength" autocomplete="new-password" aria-describedby="guardian-password-hint">
+                        <partial name="_PasswordToggle" />
+                    </span>
+                    <small id="guardian-password-hint" class="muted">@SchoolAccountRules.PasswordHint</small>
+                </label>
             </div>
-            <div class="actions"><button>Nộp hồ sơ</button></div>
+            <div class="actions"><button type="submit" disabled="@(Model.UnlinkedChildren.Count == 0)">Cấp tài khoản</button></div>
         </form>
-    </details>
+    </section>
 }

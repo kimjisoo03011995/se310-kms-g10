@@ -164,7 +164,7 @@
         if ($("nav-tab-ingredients")) $("nav-tab-ingredients").hidden = !editable;
         if ($("nav-tab-targets")) $("nav-tab-targets").hidden = !editable;
         const createDisc = $("create-menu-disclosure");
-        if (createDisc) createDisc.hidden = !editable;
+        if (createDisc) createDisc.hidden = !roles.isHealthStaff;
         const togglePortionBtn = $("toggle-portion-form");
         if (togglePortionBtn) togglePortionBtn.hidden = !editable;
         $("portion-form").hidden = true;
@@ -249,12 +249,12 @@
 
         $("no-menus-note").hidden = true;
         if (!menus.some((m) => m.id === state.selectedMenuId)) {
-            state.selectedMenuId = menus[0].id;
+            state.selectedMenuId = (menus.find(m => m.weekStartsOn === overview.currentMonday) || menus[0]).id;
         }
 
         const showGroupInOption = (overview.ageGroups || []).length > 1;
         select.innerHTML = menus.map((m) => {
-            const status = m.isPublished ? "Đã công bố" : "Nháp";
+            const status = m.isPublished ? "Đã duyệt" : m.submittedAtUtc ? "Chờ BGH duyệt" : "Nháp";
             const groupPrefix = showGroupInOption ? `${m.ageGroupName} · ` : "";
             return `<option value="${m.id}">${escapeHtml(groupPrefix)}Tuần ${fmtDate(m.weekStartsOn)} – ${fmtDate(m.weekEndsOn)} · ${status} (${m.portionCount} món)</option>`;
         }).join("");
@@ -267,7 +267,9 @@
             $("menu-detail-workspace").hidden = true;
             return;
         }
-        const detail = await api(`/api/care/nutrition/menus/${state.selectedMenuId}`);
+        const id = state.selectedMenuId;
+        const detail = await api(`/api/care/nutrition/menus/${id}`);
+        if (state.selectedMenuId !== id) return;
         state.menuDetail = detail;
         renderMenuDetail(detail);
         $("menu-detail-workspace").hidden = false;
@@ -325,19 +327,25 @@
     }
 
     function renderMenuDetail(detail) {
-        const editable = canManage();
+        const editable = state.overview?.roles.isHealthStaff && !detail.isPublished && !detail.submittedAtUtc;
+        const canApprove = state.overview?.roles.isManagement;
+        const reviewStatus = detail.isPublished ? "Đã duyệt" : detail.submittedAtUtc ? "Chờ BGH duyệt" : "Bản nháp";
 
         $("menu-title").textContent = `Thực đơn ${detail.ageGroupName} · Tuần ${fmtDate(detail.weekStartsOn)} – ${fmtDate(detail.weekEndsOn)}`;
         $("menu-meta").textContent =
             `Người lập: ${detail.createdByName} · ${detail.daysWithPortionsCount}/7 ngày đã lên món` +
-            (detail.isPublished ? ` · Công bố ${fmtDateTime(detail.publishedAtUtc)}` : " · Bản nháp (chưa công bố)");
+            (detail.isPublished ? ` · Công bố ${fmtDateTime(detail.publishedAtUtc)}` : ` · ${reviewStatus}`);
 
         const statusBadge = $("menu-status-badge");
-        statusBadge.textContent = detail.isPublished ? "Đã công bố" : "Bản nháp";
+        statusBadge.textContent = reviewStatus;
         statusBadge.className = `badge ${detail.isPublished ? "badge-normal" : "badge-warn"}`;
 
-        $("menu-publish-btn").hidden = !(editable && !detail.isPublished);
-        $("menu-unpublish-btn").hidden = !(editable && detail.isPublished);
+        $("menu-submit-btn").hidden = !editable;
+        $("menu-publish-btn").hidden = !(canApprove && detail.submittedAtUtc && !detail.isPublished);
+        $("menu-unpublish-btn").hidden = !(canApprove && (detail.isPublished || detail.submittedAtUtc));
+        $("toggle-portion-form").hidden = !editable;
+        if (!editable) $("portion-form").hidden = true;
+        renderStudentSubstitutions(detail, editable);
 
         // 1. Allergy warning panel (concise, actionable) + collapsible unverified allergen review
         const allergyEl = $("menu-allergy-panel");
@@ -944,6 +952,61 @@
         }
     });
 
+    function renderStudentSubstitutions(detail, editable) {
+        const panel = $("menu-substitutions");
+        const existing = new Map(detail.substitutions.map(x => [`${x.studentId}/${x.portionId}`, x.dishName]));
+        const children = new Map();
+        for (const warning of detail.allergyWarnings) {
+            if (!children.has(warning.studentId)) children.set(warning.studentId, { name: warning.studentName, items: new Map() });
+            for (const item of warning.matchedItems) children.get(warning.studentId).items.set(item.portionId, item);
+        }
+        panel.hidden = !children.size;
+        panel.innerHTML = `<h3>Món thay thế theo học sinh</h3>${Array.from(children, ([studentId, child]) => `
+            <div class="allergy-warning-card">
+                <h4>${escapeHtml(child.name)}</h4>
+                ${Array.from(child.items.values(), item => {
+                    const name = existing.get(`${studentId}/${item.portionId}`) || "";
+                    return `<p>${fmtShortDay(item.servesOn)} · ${escapeHtml(item.slotLabel)} · Món chung: ${escapeHtml(item.dishName)}</p>
+                        ${editable ? `<form data-substitution data-student-id="${studentId}" data-portion-id="${item.portionId}">
+                            <label>Món thay thế <input name="dishName" value="${escapeHtml(name)}" maxlength="120" required></label>
+                            <button type="submit" class="button button-sm">Lưu món thay</button>
+                        </form>` : `<p><strong>Món thay thế:</strong> ${escapeHtml(name || "Chờ dinh dưỡng ghi nhận")}</p>`}`;
+                }).join("")}
+            </div>`).join("")}`;
+    }
+
+    $("menu-substitutions").addEventListener("submit", async (event) => {
+        const form = event.target.closest("[data-substitution]");
+        if (!form) return;
+        event.preventDefault();
+        const id = state.selectedMenuId;
+        try {
+            const detail = await api(`/api/care/nutrition/menus/${id}/substitutions`, {
+                method: "PUT", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ studentId: Number(form.dataset.studentId), portionId: Number(form.dataset.portionId),
+                    dishName: new FormData(form).get("dishName") })
+            });
+            if (state.selectedMenuId === id) {
+                state.menuDetail = detail;
+                renderMenuDetail(detail);
+            }
+            showFeedback("Đã lưu món thay thế.");
+        } catch (err) {
+            showFeedback(err.message, true);
+        }
+    });
+
+    $("menu-submit-btn").addEventListener("click", async () => {
+        if (!state.selectedMenuId) return;
+        try {
+            await api(`/api/care/nutrition/menus/${state.selectedMenuId}/submit`, { method: "POST" });
+            showFeedback("Đã gửi thực đơn cho Ban giám hiệu duyệt.");
+            await loadAll(true);
+        } catch (err) {
+            showFeedback(err.message, true);
+        }
+    });
+
     $("menu-publish-btn").addEventListener("click", async () => {
         if (!state.selectedMenuId) return;
         try {
@@ -1172,7 +1235,7 @@
                 portion.ingredients.forEach((i) => appendIngredientRow(i.ingredientId, i.gramsPerChild));
                 $("portion-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-portion") {
-                if (!window.confirm("Bạn chắc chắn muốn xóa món ăn này khỏi thực đơn tuần?")) return;
+                if (!await window.kmsActionDialog("Bạn chắc chắn muốn xóa món ăn này khỏi thực đơn tuần?", { action: "Xóa" })) return;
                 const detail = await api(`/api/care/nutrition/menus/${state.selectedMenuId}/portions/${id}`, {
                     method: "DELETE"
                 });
@@ -1229,5 +1292,35 @@
         }
     });
 
-    loadAll(false).catch((err) => showFeedback(err.message, true));
+    const initialLoad = loadAll(false);
+    let menuOpenVersion = 0;
+    async function openMenuFromNotice(id) {
+        if (!Number.isSafeInteger(id) || id <= 0) return;
+        const version = ++menuOpenVersion;
+        await initialLoad;
+        const detail = await api(`/api/care/nutrition/menus/${id}`);
+        if (version !== menuOpenVersion) return;
+        if (!state.overview.menus.some(menu => menu.id === id)) {
+            state.overview.menus.push({ ...detail, portionCount: detail.days.reduce((count, day) => count + day.portions.length, 0) });
+        }
+        switchTab("menus");
+        $("menu-age-group-filter").value = "";
+        state.selectedMenuId = id;
+        renderMenuSelector();
+        resetPortionForm();
+        state.menuDetail = detail;
+        renderMenuDetail(detail);
+        const panel = $("menu-detail-workspace");
+        panel.hidden = false;
+        panel.scrollIntoView({ block: "start" });
+        const url = new URL(location.href);
+        url.searchParams.set("menuId", id);
+        history.replaceState(null, "", url);
+        showFeedback("");
+    }
+    const openNoticeMenu = id => openMenuFromNotice(id).catch(err => showFeedback(err.message, true));
+    document.addEventListener("kms:open-menu", event => openNoticeMenu(event.detail));
+    const linkedMenu = Number(new URLSearchParams(location.search).get("menuId"));
+    if (linkedMenu) openNoticeMenu(linkedMenu);
+    else initialLoad.catch(err => showFeedback(err.message, true));
 })();

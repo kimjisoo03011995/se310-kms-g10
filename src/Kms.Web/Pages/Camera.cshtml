@@ -3,6 +3,9 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
+@inject Kms.Web.Camera.INvrAdapter Recorder
+@inject Kms.Web.Camera.CameraScope CameraAccess
+@inject SchoolNavigation Navigation
 @{
     var tokens = Antiforgery.GetAndStoreTokens(HttpContext);
     var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
@@ -32,9 +35,13 @@
                 </div>
                 <div class="page-title-row">
                     <svg class="kms-icon page-title-icon page-title-icon--camera" aria-hidden="true"><use href="/school/icons.svg#cctv"/></svg>
-                    <h1>Giám sát &amp; trích xuất Camera lớp học nội bộ</h1>
+                    <h1 id="workspace-title">Camera lớp học</h1>
                 </div>
-                <p id="workspace-description">Camera lưu trữ cục bộ 30 ngày tại trường, không phát trực tuyến ra Internet. Mỗi yêu cầu tối đa 60 phút.</p>
+                <p id="workspace-description">Gửi yêu cầu trích xuất theo lớp và theo khung giờ, tối đa 60 phút mỗi yêu cầu.</p>
+                @if (Recorder is Kms.Web.Camera.SimulatedNvrAdapter)
+                {
+                    <p class="panel-note"><strong>Đầu ghi mô phỏng.</strong> Khi giáo viên lớp duyệt yêu cầu, hệ thống tạo clip mẫu có watermark.</p>
+                }
             </div>
             <div class="page-intro-actions">
                 <button id="refresh" class="button button-secondary" type="button">
@@ -45,10 +52,22 @@
 
         <nav class="subnav sidebar-nav" aria-label="Điều hướng trong trang camera">
             <a id="nav-submit" href="#submit-panel" hidden><span aria-hidden="true">✎</span> Gửi yêu cầu</a>
-            <a href="#requests-panel"><span aria-hidden="true">≡</span> Danh sách đơn</a>
+            <a href="#requests-panel">
+                <span aria-hidden="true">≡</span> Danh sách đơn
+                @if (Navigation.ShowsCameraBadge(User))
+                {
+                    <span class="kms-unread" id="camera-request-count" hidden></span>
+                }
+            </a>
+            <a id="nav-archive" href="#clip-archive" hidden>Kho video nội bộ</a>
             <a id="nav-devices" href="#devices-panel" hidden><span aria-hidden="true">⚙</span> Thiết bị NVR</a>
             <a id="nav-audit" href="#audit-panel" hidden><span aria-hidden="true">◷</span> Nhật ký kiểm toán</a>
-            <a href="#notices-panel"><span aria-hidden="true">✉</span> Thông báo</a>
+            @if (User.IsInRole(CameraAccess.TechnicianRole))
+            {
+                <a href="#kms-module-notices" data-open-module-notices="/camera" aria-haspopup="dialog">
+                    <span aria-hidden="true">✉</span> Thông báo <span class="kms-unread" id="camera-notice-count" hidden></span>
+                </a>
+            }
             <span class="subnav-status" id="subnav-camera-status">Lưu trữ nội bộ · Tối đa 60 phút/lần</span>
         </nav>
 
@@ -57,7 +76,7 @@
             <dl id="staff-stats" class="stats" aria-label="Tổng quan yêu cầu camera" hidden>
                 <div class="stat-card">
                     <div class="stat-content">
-                        <dt>Chờ BGH duyệt</dt>
+                        <dt>Chờ giáo viên duyệt</dt>
                         <dd id="stat-pending">—</dd>
                     </div>
                     <span class="stat-icon stat-icon--blue" aria-hidden="true">
@@ -93,13 +112,14 @@
                 </div>
             </dl>
 
-            <div class="camera-grid">
-                <section id="submit-panel" class="panel" aria-labelledby="submit-title" hidden>
+            <div class="camera-grid" id="camera-grid">
+                <div class="camera-column" id="camera-primary">
+<section id="submit-panel" class="panel" aria-labelledby="submit-title" hidden>
                     <h2 id="submit-title">Tạo yêu cầu trích xuất camera</h2>
                     <ol class="camera-steps" aria-label="Quy trình xử lý yêu cầu">
                         <li><span>1</span>Gửi yêu cầu</li>
-                        <li><span>2</span>BGH duyệt &amp; hẹn lịch</li>
-                        <li><span>3</span>Xem tại trường</li>
+                        <li><span>2</span>Giáo viên lớp duyệt</li>
+                        <li><span>3</span>Xem clip trong tài khoản</li>
                     </ol>
                     <form id="submit-form" class="fields form-grid camera-form">
                         <label>Học sinh
@@ -109,7 +129,7 @@
                             <select name="cameraDeviceId" id="request-camera" required></select>
                         </label>
                         <div class="incident-time-row full-width">
-                            <label>Ngày xảy ra sự cố
+                            <label>Ngày muốn xem
                                 <input type="date" name="incidentDate" id="incident-date" required>
                             </label>
                             <div class="time-pair">
@@ -131,57 +151,33 @@
                             </div>
                             <span id="duration-preview" class="duration-preview" hidden></span>
                         </div>
-                        <label class="full-width">Mô tả diễn biến sự cố
-                            <textarea name="reason" id="request-reason" rows="3" maxlength="2000" placeholder="Mô tả vị trí, thời điểm và dấu hiệu nghi vấn..." required></textarea>
+                        <label class="full-width">Ghi chú cho giáo viên (tùy chọn)
+                            <textarea name="reason" id="request-reason" rows="3" maxlength="2000"></textarea>
                         </label>
-                        <div class="full-width file-field">
-                            <span class="field-label-text">Ảnh bằng chứng đính kèm <small>(tùy chọn)</small></span>
-                            <div class="file-upload-box">
-                                <input type="file" name="evidence" id="request-evidence" class="sr-only-input" accept="image/jpeg,image/png" multiple>
-                                <div class="file-upload-row">
-                                    <label for="request-evidence" class="button button-soft button-sm file-upload-trigger">Chọn ảnh từ máy</label>
-                                    <span id="evidence-status" class="file-upload-status">Chưa chọn ảnh nào</span>
-                                    <button type="button" id="evidence-clear" class="file-clear-btn" hidden>Xóa chọn</button>
-                                </div>
-                                <div id="evidence-file-list" class="file-chip-list" hidden></div>
-                                <span class="file-upload-hint">Hỗ trợ JPEG, PNG · Tối đa 5 ảnh, mỗi ảnh ≤ 5 MB</span>
-                            </div>
-                        </div>
                         <div class="form-submit-bar full-width">
-                            <button class="button" type="submit">Gửi yêu cầu đến Ban Giám Hiệu</button>
-                            <span class="form-submit-hint">BGH sẽ thẩm định và gửi lịch hẹn xem tại trường.</span>
+                            <button class="button" type="submit">Gửi yêu cầu cho giáo viên lớp</button>
+                            <span class="form-submit-hint">Bạn sẽ nhận thông báo trong KMS khi clip sẵn sàng.</span>
                         </div>
                     </form>
                 </section>
-
-                <div class="camera-side-stack">
-                    <section id="requests-panel" class="panel" aria-labelledby="requests-title">
+<section id="requests-panel" class="panel" aria-labelledby="requests-title">
                         <h2 id="requests-title">Danh sách yêu cầu trích xuất</h2>
-                        <p id="requests-hint" class="panel-note" hidden>Chọn một đơn để xem trạng thái thẩm định, lịch hẹn tại trường và xử lý trích xuất.</p>
+                        <p id="requests-hint" class="panel-note" hidden>Chọn một yêu cầu để theo dõi hoặc mở clip đã được chia sẻ.</p>
                         <ul id="request-list" class="item-list"></ul>
                     </section>
-
-                    <section id="notices-panel" class="panel" aria-labelledby="notices-title">
-                        <h2 id="notices-title">Thông báo phân hệ Camera</h2>
-                        <ul id="notice-list" class="item-list"></ul>
-                    </section>
-
-                    <section class="panel camera-policy-card" aria-labelledby="camera-policy-title">
-                        <h3 id="camera-policy-title">Lưu ý quy định bảo mật</h3>
-                        <ul class="camera-policy-list">
-                            <li>Dữ liệu camera lưu trữ nội bộ 30 ngày tại trường, không phát trực tuyến ra ngoài.</li>
-                            <li>Mỗi yêu cầu trích xuất giới hạn tối đa 60 phút để bảo vệ quyền riêng tư trẻ.</li>
-                            <li>Clip có gắn watermark định danh và chỉ mở xem trực tiếp theo lịch hẹn tại trường.</li>
-                        </ul>
-                    </section>
-                </div>
-
-                <section id="detail-panel" class="panel detail-span" aria-labelledby="detail-title" hidden>
-                    <h2 id="detail-title">Chi tiết hồ sơ sự cố</h2>
-                    <div id="detail-content"></div>
+<section id="audit-panel" class="panel detail-span" aria-labelledby="audit-title" hidden>
+                    <h2 id="audit-title">Nhật ký kiểm toán</h2>
+                    <p class="panel-note">Ghi nhận mọi thao tác tạo đơn, phê duyệt, trích xuất, mở xem clip nội bộ và đóng biên bản.</p>
+                    <ul id="audit-list" class="item-list"></ul>
                 </section>
-
-                <section id="devices-panel" class="panel" aria-labelledby="devices-title" hidden>
+                </div>
+                <div class="camera-column" id="camera-secondary">
+<section id="clip-archive" class="panel" aria-labelledby="clip-archive-title" hidden>
+                        <h2 id="clip-archive-title">Kho video nội bộ</h2>
+                        <p class="panel-note">Tối đa 100 clip đã trích xuất gần nhất. Clip xuất thành công sẽ xuất hiện tại đây.</p>
+                        <ul id="clip-archive-list" class="item-list"></ul>
+                    </section>
+<section id="devices-panel" class="panel" aria-labelledby="devices-title" hidden>
                     <div class="camera-panel-head">
                         <h2 id="devices-title">Quản lý thiết bị Camera NVR</h2>
                         <button type="button" id="toggle-device-form" class="button button-soft button-sm">+ Thêm thiết bị</button>
@@ -214,14 +210,25 @@
                     </form>
                     <ul id="device-list" class="item-list"></ul>
                 </section>
-
-                <section id="audit-panel" class="panel detail-span" aria-labelledby="audit-title" hidden>
-                    <h2 id="audit-title">Nhật ký kiểm toán</h2>
-                    <p class="panel-note">Ghi nhận mọi thao tác tạo đơn, phê duyệt, trích xuất, mở xem clip nội bộ và đóng biên bản.</p>
-                    <ul id="audit-list" class="item-list"></ul>
-                </section>
+<section class="panel camera-policy-card" aria-labelledby="camera-policy-title">
+                        <h3 id="camera-policy-title">Lưu ý quy định bảo mật</h3>
+                        <ul class="camera-policy-list">
+                            <li>Chọn khung giờ đã qua trong thời hạn lưu của đầu ghi.</li>
+                            <li>Mỗi yêu cầu trích xuất giới hạn tối đa 60 phút để bảo vệ quyền riêng tư trẻ.</li>
+                            <li>Clip có watermark và được mở trong tài khoản phụ huynh đã gửi yêu cầu.</li>
+                        </ul>
+                    </section>
+                </div>
             </div>
     </div>
 </main>
+<dialog id="detail-panel" class="kms-dialog camera-detail-dialog" aria-labelledby="detail-title">
+    <div class="camera-panel-head">
+        <h2 id="detail-title">Chi tiết yêu cầu camera</h2>
+        <form method="dialog"><button type="submit" class="button button-secondary button-sm">Đóng</button></form>
+    </div>
+    <p id="detail-feedback" role="status" hidden></p>
+    <div id="detail-content"></div>
+</dialog>
 </body>
 </html>

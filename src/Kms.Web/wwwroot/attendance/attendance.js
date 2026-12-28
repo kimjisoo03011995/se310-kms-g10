@@ -169,8 +169,13 @@ async function classSnapshot() {
         actions.className = 'actions';
         row.append(actions);
         const release = action(actions, 'Xác nhận bàn giao', async () => {
-            if (!confirm('Xác nhận đã đối chiếu đúng người đón và bàn giao trẻ?')) return;
-            await request(path + `/pickups/${item.id}`, { approve: true });
+            const verified = item.atGate
+                ? await window.kmsActionDialog('Đối chiếu khuôn mặt, họ tên và giấy tờ gốc trước khi bàn giao', {
+                    reason: true, action: 'Xác nhận bàn giao', fieldLabel: 'Bốn số cuối trên giấy tờ gốc', digits: true
+                })
+                : await window.kmsActionDialog('Xác nhận đã đối chiếu đúng người đón và bàn giao trẻ?');
+            if (!verified) return;
+            await request(path + `/pickups/${item.id}`, { approve: true, identityLastFour: item.atGate ? verified : null });
             feedback('Đã ghi nhận bàn giao.');
             await classSnapshot();
         });
@@ -183,12 +188,19 @@ async function classSnapshot() {
             image.src = api + path + `/pickups/${item.id}/portrait`;
         }
         action(actions, 'Từ chối và báo động', async () => {
-            const reason = prompt('Lý do từ chối bàn giao');
-            if (!reason?.trim()) return;
+            const reason = await window.kmsActionDialog('Từ chối bàn giao', { reason: true, action: 'Từ chối và báo động' });
+            if (!reason) return;
             await request(path + `/pickups/${item.id}`, { approve: false, reason });
             feedback('Đã từ chối bàn giao và ghi nhận cảnh báo.');
             await classSnapshot();
         }, 'danger');
+    }, path);
+    list('gate-pickup-list', state.gateAuthorizations || [], 'Chưa có ủy quyền đang hiệu lực cho trẻ đã check-in.', (row, item) => {
+        rowText(row, item.fullName, `Người được ủy quyền: ${item.delegateName}`);
+        action(row, 'Đối chiếu người đón', async () => {
+            await request(path + `/gate-pickup/${item.id}`, {});
+            await classSnapshot();
+        });
     }, path);
     list('leave-list', state.pending, 'Chưa có đơn nghỉ chờ duyệt.', (row, item) => {
         rowText(row, item.fullName, `${dateRange(item.startsOn, item.endsOn)} · ${item.reason}`);
@@ -201,8 +213,8 @@ async function classSnapshot() {
             await classSnapshot();
         });
         action(actions, 'Từ chối', async () => {
-            const reason = prompt('Lý do từ chối đơn nghỉ');
-            if (!reason?.trim()) return;
+            const reason = await window.kmsActionDialog('Từ chối đơn nghỉ', { reason: true, action: 'Từ chối đơn' });
+            if (!reason) return;
             await request(path + `/leave/${item.id}`, { approve: false, reason });
             feedback('Đã từ chối đơn nghỉ.');
             await classSnapshot();
@@ -517,7 +529,7 @@ onSubmit('leave', async form => {
 onSubmit('meal', async (form, button) => {
     const path = classPath() + '/meals/' + form.elements.day.value;
     if (button?.value === 'close') {
-        if (!confirm('Chốt danh sách suất ăn của ngày đã chọn?')) return;
+        if (!await window.kmsActionDialog('Chốt danh sách suất ăn của ngày đã chọn?', { action: 'Chốt suất ăn' })) return;
         await request(path, {});
     }
     const result = await request(path);

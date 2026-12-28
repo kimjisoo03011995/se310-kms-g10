@@ -1,11 +1,12 @@
 using Kms.Web.Assistant;
+using Kms.Web.School;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Kms.Web.Pages;
 
-[Authorize]
+[Authorize(Roles = SchoolSetup.Guardian)]
 public sealed class AssistantModel(
     AssistantService assistant,
     AssistantOptions options,

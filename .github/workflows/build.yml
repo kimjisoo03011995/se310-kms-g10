@@ -71,13 +71,21 @@ jobs:
           seed() {
             dotnet run --project src/Kms.Web --configuration Release --no-build -- --environment Development --Setup:SeedDemo=true
           }
+          sample_counts() {
+            docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e "
+              SELECT (SELECT COUNT(*) FROM growth_records), (SELECT COUNT(*) FROM weekly_menus),
+                (SELECT COUNT(*) FROM menu_portions), (SELECT COUNT(*) FROM menu_student_substitutions);"
+          }
           seed
-          growth_before=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e "SELECT COUNT(*) FROM growth_records;")
+          sample_before=$(sample_counts)
+          IFS=$'\t' read -r growth menus portions substitutions <<< "$sample_before"
+          test "$growth" -ge 3
+          test "$menus" -ge 20
+          test "$portions" -ge 300
           docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot kms_seed_demo -e \
-            "UPDATE students SET FullName='Edited before reseed' WHERE Code LIKE 'G10DEMO%A';"
+            "UPDATE students SET FullName='Edited before reseed' WHERE Code LIKE 'G10HS%A';"
           seed
-          growth_after=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e "SELECT COUNT(*) FROM growth_records;")
-          test "$growth_before" -ge 3 && test "$growth_before" = "$growth_after"
+          test "$sample_before" = "$(sample_counts)"
           counts=$(docker exec -e MYSQL_PWD "$MYSQL_CONTAINER" mysql -uroot -N -B kms_seed_demo -e \
             "SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM user_roles), (SELECT COUNT(*) FROM classrooms),
                     (SELECT COUNT(*) FROM class_assignments), (SELECT COUNT(*) FROM student_placements),
@@ -86,10 +94,9 @@ jobs:
                     (SELECT COUNT(*) FROM growth_references), (SELECT COUNT(*) FROM student_allergies),
                     (SELECT COUNT(*) FROM vaccination_records), (SELECT COUNT(*) FROM health_records),
                     (SELECT COUNT(*) FROM ingredients), (SELECT COUNT(*) FROM ingredient_movements),
-                    (SELECT COUNT(*) FROM nutrition_targets), (SELECT COUNT(*) FROM weekly_menus),
-                    (SELECT COUNT(*) FROM menu_portions),
+                    (SELECT COUNT(*) FROM nutrition_targets),
                     (SELECT COUNT(*) FROM students WHERE FullName='Edited before reseed');")
-          test "$counts" = "$(printf '10\t9\t2\t3\t2\t2\t2\t2\t5\t1088\t3\t3\t2\t12\t12\t5\t5\t30\t1')"
+          test "$counts" = "$(printf '10\t9\t3\t3\t2\t2\t2\t3\t5\t1088\t3\t3\t2\t12\t12\t5\t1')"
       - name: Check attendance, camera and care route authentication
         run: |
           dotnet run --project src/Kms.Web --configuration Release --no-build --urls http://localhost:5080 &

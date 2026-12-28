@@ -6,13 +6,6 @@
     ViewData["Title"] = "Sổ liên lạc";
     var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
     var unreadCount = Model.Notifications.Count(n => n.ReadAtUtc is null);
-    static string NoticeTone(string title)
-    {
-        var t = (title ?? "").ToLowerInvariant();
-        if (t.Contains("nặng") || t.Contains("béo phì") || t.Contains("khẩn")) return "danger";
-        if (t.Contains("cảnh báo") || t.Contains("dị ứng") || t.Contains("nhẹ cân") || t.Contains("thấp còi")) return "warn";
-        return "info";
-    }
 }
 <header class="school-page-head">
     <div class="school-page-head-main">
@@ -59,13 +52,18 @@
         @if (Model.Child is not null)
         {
             <a href="#journal-section" aria-current="location">Nhật ký</a>
-            <a href="#messages-section">Tin nhắn</a>
+            <a href="#messages-section">Tin nhắn
+                @if (Model.UnreadMessageCount > 0)
+                {
+                    <span class="kms-unread" aria-label="@Model.UnreadMessageCount tin nhắn chưa đọc">@Model.UnreadMessageCount</span>
+                }
+            </a>
         }
-        <a href="#notices-section">
+        <a href="#journal-notices-dialog" id="open-journal-notices" data-open-local-dialog="journal-notices-dialog">
             Thông báo
             @if (unreadCount > 0)
             {
-                <span class="school-subnav-badge">@unreadCount</span>
+                <span class="kms-unread">@unreadCount</span>
             }
         </a>
         @if (Model.Child is { } navChild)
@@ -104,7 +102,7 @@
             </form>
         </section>
     }
-    <section id="@(Model.CanPublish ? "journal-history" : "journal-section")" class="school-card">
+    <section id="@(Model.CanPublish ? "journal-history" : "journal-section")" class="school-card" data-paged-items="article" data-page-label="Trang nhật ký">
         <div class="school-card-head">
             <h2>Nhật ký của @child.FullName</h2>
         </div>
@@ -151,9 +149,14 @@
             </article>
         }
     </section>
-    <section id="messages-section" class="school-card">
+    <section id="messages-section" class="school-card" data-paged-items="article" data-page-label="Trang tin nhắn">
         <div class="school-card-head">
-            <h2>Tin nhắn</h2>
+            <h2>Tin nhắn
+                @if (Model.UnreadMessageCount > 0)
+                {
+                    <span class="kms-unread" aria-label="@Model.UnreadMessageCount tin nhắn chưa đọc">@Model.UnreadMessageCount</span>
+                }
+            </h2>
         </div>
         @if (Model.Recipients.Count > 0)
         {
@@ -201,68 +204,7 @@ else
         </div>
     </section>
 }
-<section id="notices-section" class="school-card">
-    <div class="school-card-head">
-        <h2>Thông báo</h2>
-        @if (unreadCount > 0)
-        {
-            <form method="post" asp-page-handler="ReadAll" style="margin:0;">
-                <input name="StudentId" type="hidden" value="@Model.StudentId">
-                <button type="submit" class="secondary btn-sm">Đánh dấu tất cả đã đọc (@unreadCount)</button>
-            </form>
-        }
-    </div>
-    @if (Model.PushKey is { } key)
-    {
-        <form method="post" asp-page-handler="PushSubscription" data-push-key="@key" id="journal-push" style="margin-bottom:12px;">
-            <div class="actions" style="margin-top:0;">
-                <button type="button" id="enable-push" class="btn-sm">Bật thông báo trên thiết bị</button>
-                <button type="button" class="secondary btn-sm" id="disable-push">Tắt thông báo trên thiết bị</button>
-            </div>
-            <p class="muted" role="status" id="push-status"></p>
-        </form>
-        <script src="/school/journal-push.js" asp-append-version="true" defer></script>
-    }
-    @if (Model.Notifications.Count == 0)
-    {
-        <div class="school-empty-box school-empty-box--compact">
-            <p>Chưa có thông báo mới.</p>
-        </div>
-    }
-    else
-    {
-        <ul class="journal-notice-list">
-            @foreach (var notice in Model.Notifications)
-            {
-                var localTime = DateTime.SpecifyKind(notice.CreatedAtUtc, DateTimeKind.Utc).AddHours(7).ToString("dd/MM/yyyy · HH:mm");
-                var tone = NoticeTone(notice.Title);
-                <li class="journal-notice-row">
-                    <span class="journal-notice-dot journal-notice-dot--@tone" aria-hidden="true"></span>
-                    <div class="journal-notice-content">
-                        <strong>@notice.Title</strong>
-                        <p>@notice.Body</p>
-                        <span class="journal-notice-meta">@localTime</span>
-                    </div>
-                    <div class="journal-notice-actions">
-                        @if (Url.IsLocalUrl(notice.RelativeUrl))
-                        {
-                            <a class="btn-pill-link" href="@notice.RelativeUrl">Xem chi tiết</a>
-                        }
-                        @if (notice.ReadAtUtc is null)
-                        {
-                            <form method="post" asp-page-handler="Read" style="margin:0;">
-                                <input name="StudentId" type="hidden" value="@Model.StudentId">
-                                <input name="notificationId" type="hidden" value="@notice.Id">
-                                <button type="submit" class="secondary btn-sm">Đã đọc</button>
-                            </form>
-                        }
-                        else
-                        {
-                            <span class="journal-read-tag">Đã đọc</span>
-                        }
-                    </div>
-                </li>
-            }
-        </ul>
-    }
-</section>
+<dialog id="journal-notices-dialog" class="kms-dialog kms-notice-dialog" aria-label="Thông báo Sổ liên lạc">
+    <form method="dialog" class="kms-dialog-actions"><button type="submit" class="kms-dialog-secondary">Đóng</button></form>
+    <partial name="_NoticePanel" model="@(new Kms.Web.Pages.NoticePanel(Model.Notifications, Model.StudentId, Model.PushKey))" />
+</dialog>

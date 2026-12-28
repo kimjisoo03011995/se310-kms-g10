@@ -280,7 +280,9 @@ internal static class HealthEndpoints
         // Classrooms & age groups filter options (strictly scoped to actor).
         var classrooms = capabilities.CanManageHealthRecords
             ? await (from c in db.Classrooms.AsNoTracking()
+                     join year in db.SchoolYears.AsNoTracking() on c.SchoolYearId equals year.Id
                      join ag in db.AgeGroups.AsNoTracking() on c.AgeGroupId equals ag.Id
+                     where year.StartsOn <= today && year.EndsOn >= today
                      orderby c.Code
                      select new { c.Id, c.Code, c.Name, c.AgeGroupId, AgeGroupName = ag.Name })
                 .ToListAsync(ct)
@@ -359,7 +361,7 @@ internal static class HealthEndpoints
         return Results.Ok(new
         {
             Today = today,
-            Roles = capabilities,
+            Roles = capabilities with { CanManageHealthRecords = capabilities.IsHealthStaff },
             PendingAlertCount = pendingAlertCount,
             PendingReferenceIssueCount = pendingReferenceIssueCount,
             HasWhoReferences = hasWhoReferences,

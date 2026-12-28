@@ -120,12 +120,15 @@
         if (roles.canManageHealthRecords) {
             $("workspace-description").textContent =
                 "Quản lý hồ sơ khám, dị ứng, tiêm chủng, đo tăng trưởng chuẩn WHO-2006 / WHO-2007 và xác minh cảnh báo toàn trường.";
+        } else if (roles.isManagement) {
+            $("workspace-description").textContent =
+                "Xem hồ sơ sức khỏe và theo dõi cảnh báo tăng trưởng của học sinh toàn trường.";
         } else if (roles.isAssignedTeacher) {
             $("workspace-description").textContent =
                 "Chế độ xem hồ sơ sức khỏe, dị ứng và biểu đồ tăng trưởng WHO của học sinh thuộc lớp bạn đang phụ trách.";
         } else if (roles.isGuardian) {
             $("workspace-description").textContent =
-                "Theo dõi lịch sử khám, dị ứng, tiêm chủng và biểu đồ tăng trưởng chuẩn WHO của con bạn.";
+                "Khai báo dị ứng cho con và theo dõi lịch sử khám, tiêm chủng, tăng trưởng.";
         }
 
         // Default date inputs to today
@@ -172,7 +175,7 @@
 
     function populateFilters(overview) {
         const roles = overview.roles;
-        const isPureGuardian = roles.isGuardian && !roles.canManageHealthRecords && !roles.isAssignedTeacher;
+        const isPureGuardian = roles.isGuardian && !roles.canViewHealthDashboard && !roles.isAssignedTeacher;
 
         $("staff-filters").hidden = isPureGuardian;
         $("child-pills").hidden = !isPureGuardian;
@@ -180,7 +183,7 @@
         if (!isPureGuardian) {
             const ageWrap = $("age-group-filter-wrap");
             const ageSelect = $("filter-age-group");
-            const hasAgeGroups = roles.canManageHealthRecords && overview.ageGroups.length > 0;
+            const hasAgeGroups = roles.canViewHealthDashboard && overview.ageGroups.length > 0;
             ageWrap.hidden = !hasAgeGroups;
             if (hasAgeGroups) {
                 const prev = ageSelect.value;
@@ -190,15 +193,8 @@
             }
 
             const classWrap = $("classroom-filter-wrap");
-            const classSelect = $("filter-classroom");
             const hasMultipleClassrooms = overview.classrooms.length > 1;
             classWrap.hidden = !hasMultipleClassrooms;
-            if (overview.classrooms.length > 0) {
-                const prev = classSelect.value;
-                classSelect.innerHTML = `<option value="">Tất cả lớp</option>` +
-                    overview.classrooms.map((c) => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.code)})</option>`).join("");
-                classSelect.value = hasMultipleClassrooms ? prev : "";
-            }
 
             const ctxBadge = $("subnav-health-context");
             if (ctxBadge) {
@@ -227,8 +223,14 @@
         if (!overview) return;
 
         const roles = overview.roles;
-        const isPureGuardian = roles.isGuardian && !roles.canManageHealthRecords && !roles.isAssignedTeacher;
+        const isPureGuardian = roles.isGuardian && !roles.canViewHealthDashboard && !roles.isAssignedTeacher;
         const ageGroupId = Number($("filter-age-group").value || 0);
+        const classSelect = $("filter-classroom");
+        const selected = classSelect.value;
+        const classrooms = overview.classrooms.filter(c => !ageGroupId || c.ageGroupId === ageGroupId);
+        classSelect.innerHTML = `<option value="">Tất cả lớp</option>` +
+            classrooms.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.code)})</option>`).join("");
+        classSelect.value = classrooms.some(c => String(c.id) === selected) ? selected : "";
         const classroomId = Number($("filter-classroom").value || 0);
         const query = ($("filter-search").value || "").trim().toLowerCase();
 
@@ -332,10 +334,13 @@
             api(`/api/care/health/students/${id}/alerts`),
             api(`/api/care/health/students/${id}/chart`)
         ]);
+        if (state.selectedStudentId !== id) return;
 
         state.profile = profile;
         state.studentAlerts = alerts;
         state.chart = chart;
+        $("chart-title").textContent = "Biểu đồ tăng trưởng WHO · " + profile.studentName;
+        $("growth-form-student").textContent = profile.studentName;
 
         // Pick sensible default series tab based on child's age if current tab doesn't fit and has no points
         const currentSeries = chart.series.find((s) => s.seriesKey === state.activeSeriesKey);
@@ -722,9 +727,6 @@
             return;
         }
 
-        const distinctVersions = new Set(records.map((r) => r.referenceVersion).filter(Boolean));
-        const showPerRowVersion = distinctVersions.size > 1;
-
         tbody.innerHTML = records.map((r) => {
             const zBadges = (r.assessments || []).map((a) => {
                 const cls = badgeClassForCategory(a.alertCategory, a.isAlert);
@@ -744,10 +746,6 @@
 
             const statureLine = `<span class="stature-main">${Number(r.statureCm).toFixed(1)} cm</span>` +
                 `<span class="row-detail">${fmtMethod(r.statureMethod)}${r.statureConversionNote ? ` · chuẩn hóa ${Number(r.standardizedStatureCm).toFixed(1)} cm` : ""}</span>`;
-            const versionTag = showPerRowVersion && r.referenceVersion
-                ? `<span class="age-who-tag">${escapeHtml(r.referenceVersion)}</span>`
-                : "";
-
             const actionsCol = editable
                 ? `<td class="col-nowrap">
                     <div class="actions table-actions">
@@ -759,7 +757,7 @@
 
             return `<tr>
                 <td class="col-nowrap"><strong>${fmtDate(r.measuredOn)}</strong></td>
-                <td class="col-nowrap">${r.age.completedMonths}t ${r.age.remainingDays}ng${versionTag}</td>
+                <td>${escapeHtml(state.profile.studentName)}</td>
                 <td class="col-nowrap">${Number(r.weightKg).toFixed(2)} kg</td>
                 <td>${statureLine}</td>
                 <td class="col-nowrap">${Number(r.bmi).toFixed(2)}</td>
@@ -795,8 +793,11 @@
 
         // 2. Allergies
         const allergyList = $("allergy-list");
+        const allergyToggle = $("toggle-allergy-form");
+        allergyToggle.hidden = !(p.canDeclareAllergies || editable);
+        allergyToggle.textContent = p.canDeclareAllergies ? "+ Khai báo" : "+ Ghi nhận";
         if (!p.allergies.length) {
-            allergyList.innerHTML = `<li class="empty-row">Không ghi nhận dị ứng.</li>`;
+            allergyList.innerHTML = `<li class="empty-row">Chưa có thông tin dị ứng được ghi nhận cho trẻ.</li>`;
         } else {
             allergyList.innerHTML = p.allergies.map((a) => `
                 <li class="allergy-item-card">
@@ -804,7 +805,8 @@
                         <strong class="row-title"><span class="badge badge-warn">⚠</span> ${escapeHtml(a.allergen)}</strong>
                     </div>
                     <p class="clinical-note">${escapeHtml(a.instructions || "Chưa có hướng dẫn xử trí cụ thể.")}</p>
-                    ${editable ? `<div class="actions">
+                    ${a.recordedByName ? `<span class="clinical-meta">Ghi nhận bởi: ${escapeHtml(a.recordedByName)}</span>` : ""}
+                    ${a.canEdit ? `<div class="actions">
                         <button type="button" class="button button-secondary button-sm" data-action="edit-allergy" data-id="${a.id}">Sửa</button>
                         <button type="button" class="button button-danger button-sm" data-action="delete-allergy" data-id="${a.id}">Xóa</button>
                     </div>` : ""}
@@ -854,17 +856,37 @@
         renderAlertQueue(queue);
     }
 
+    function groupAlertsByStudent(items, renderItem) {
+        const groups = new Map();
+        for (const item of items) {
+            if (!groups.has(item.studentId)) groups.set(item.studentId, []);
+            groups.get(item.studentId).push(item);
+        }
+        return Array.from(groups.values(), (group) => {
+            const child = group[0];
+            const pending = group.filter((item) => !item.isVerified).length;
+            const classroom = child.classroomName ? " · " + escapeHtml(child.classroomName) : "";
+            return `<li><details class="student-alert-group" ${groups.size === 1 ? "open" : ""}>
+                <summary>${escapeHtml(child.studentName)}${classroom}
+                    <span class="badge ${pending ? "badge-warn" : "badge-normal"}">${pending ? pending + " chờ xác minh" : "Đã xác minh"} · ${group.length} mục</span>
+                </summary>
+                <p class="row-detail"><a href="#student-banner" data-jump-student="${child.studentId}">Xem hồ sơ ${escapeHtml(child.studentCode)}</a></p>
+                <ul>${group.map(renderItem).join("")}</ul>
+            </details></li>`;
+        }).join("");
+    }
+
     function renderAlertQueue(queue) {
         const list = $("growth-alerts-queue");
         if (!queue.growthAlerts.length) {
             list.innerHTML = `<li class="empty-row">Không có cảnh báo tăng trưởng nào đang chờ xác minh.</li>`;
         } else {
-            list.innerHTML = queue.growthAlerts.map((item) => {
+            list.innerHTML = groupAlertsByStudent(queue.growthAlerts, (item) => {
                 const cls = badgeClassForCategory(item.alertCategory, true);
                 const statusHtml = item.isVerified
                     ? `<span class="badge badge-normal">Đã xác minh (${escapeHtml(item.verificationOutcome)}) · ${escapeHtml(item.verifiedByName || "")} lúc ${fmtDateTime(item.verifiedAtUtc)}</span>`
                     : `<span class="badge badge-warn">Chờ nhân viên y tế xác minh</span>`;
-                const verifyForm = !item.isVerified ? `
+                const verifyForm = !item.isVerified && canManage() ? `
                     <form class="verify-row" data-verify-record="${item.growthRecordId}" data-verify-indicator="${escapeHtml(item.indicator)}">
                         <select name="resolutionStatus" aria-label="Kết quả xác minh">
                             <option value="Verified">Đã xác minh &amp; theo dõi</option>
@@ -881,10 +903,6 @@
                 return `<li class="alert-queue-card">
                     <div class="clinical-item-head">
                         <div>
-                            <strong class="row-title">
-                                <a href="#student-banner" data-jump-student="${item.studentId}">${escapeHtml(item.studentName)} (${escapeHtml(item.studentCode)})</a>
-                                ${item.classroomName ? ` · ${escapeHtml(item.classroomName)}` : ""}
-                            </strong>
                             <span class="row-detail">Ngày đo ${fmtDate(item.measuredOn)} · ${escapeHtml(item.indicatorLabel)} · Nguồn ${escapeHtml(item.referenceVersion)}</span>
                         </div>
                         <div class="badge-group">
@@ -894,18 +912,18 @@
                     </div>
                     ${verifyForm}
                 </li>`;
-            }).join("");
+            });
         }
 
         const issueList = $("ref-issues-queue");
         if (!queue.referenceIssues.length) {
             issueList.innerHTML = `<li class="empty-row">Không có bản ghi nào bị thiếu hoặc ngoài khoảng chuẩn WHO.</li>`;
         } else {
-            issueList.innerHTML = queue.referenceIssues.map((item) => {
+            issueList.innerHTML = groupAlertsByStudent(queue.referenceIssues, (item) => {
                 const isMissing = item.issueStatus === "MissingReference";
                 const cls = isMissing ? "badge-danger" : "badge-warn";
                 const label = isMissing ? "Thiếu dòng tham chiếu WHO" : "Ngoài khoảng trục WHO";
-                const verifyForm = !item.isVerified ? `
+                const verifyForm = !item.isVerified && canManage() ? `
                     <form class="verify-row" data-verify-record="${item.growthRecordId}" data-verify-indicator="${escapeHtml(item.indicator)}">
                         <select name="resolutionStatus" aria-label="Kết quả xác minh">
                             <option value="Verified">Đã kiểm tra &amp; xác minh</option>
@@ -917,49 +935,21 @@
                             <input type="checkbox" name="createFollowUp"> Lưu vào lịch sử khám
                         </label>
                         <button type="submit" class="button button-sm">Xác nhận đã xem xét</button>
-                    </form>` : `<span class="badge badge-normal">Đã xác minh (${escapeHtml(item.verificationOutcome)}) · ${escapeHtml(item.verifiedByName || "")}</span>`;
+                    </form>` : item.isVerified
+                    ? `<span class="badge badge-normal">Đã xác minh (${escapeHtml(item.verificationOutcome)}) · ${escapeHtml(item.verifiedByName || "")}</span>`
+                    : "";
 
                 return `<li class="alert-queue-card">
                     <div class="clinical-item-head">
                         <div>
-                            <strong class="row-title">
-                                <a href="#student-banner" data-jump-student="${item.studentId}">${escapeHtml(item.studentName)} (${escapeHtml(item.studentCode)})</a>
-                                ${item.classroomName ? ` · ${escapeHtml(item.classroomName)}` : ""}
-                            </strong>
                             <span class="row-detail">Ngày đo ${fmtDate(item.measuredOn)} · ${escapeHtml(item.indicatorLabel)} · Ghi nhận lúc ${fmtDateTime(item.occurredAtUtc)}</span>
                         </div>
                         <span class="badge ${cls}">${label}</span>
                     </div>
                     ${verifyForm}
                 </li>`;
-            }).join("");
+            });
         }
-    }
-
-    function noticeTone(title) {
-        const t = (title || "").toLowerCase();
-        if (t.includes("nặng") || t.includes("béo phì")) return "danger";
-        if (t.includes("cảnh báo") || t.includes("dị ứng") || t.includes("nhẹ cân") || t.includes("thấp còi")) return "warn";
-        return "info";
-    }
-
-    function renderNotices(notices) {
-        const list = $("notice-list");
-        if (!notices || !notices.length) {
-            list.innerHTML = `<li class="empty-row">Chưa có thông báo sức khỏe nào.</li>`;
-            return;
-        }
-        list.innerHTML = notices.map((n) => `
-            <li class="notice-item">
-                <span class="notice-dot notice-dot--${noticeTone(n.title)}" aria-hidden="true"></span>
-                <div class="notice-body">
-                    <div class="clinical-item-head">
-                        <strong class="row-title">${escapeHtml(n.title)}</strong>
-                        <span class="notice-time">${fmtDateTime(n.createdAtUtc)}</span>
-                    </div>
-                    <p class="row-detail">${escapeHtml(n.body)}</p>
-                </div>
-            </li>`).join("");
     }
 
     function renderGrowthEvalResult(evalRes) {
@@ -1058,7 +1048,8 @@
 
         renderRoleAndHeader(overview);
         populateFilters(overview);
-        renderNotices(overview.notifications);
+        const noticeLink = $("nav-health-notices");
+        noticeLink.hidden = noticeLink.dataset.noticeCountButtonOnly !== "true" && !(overview.notifications || []).length;
 
         await Promise.all([
             loadSelectedStudent(true),
@@ -1154,7 +1145,7 @@
     window.addEventListener("hashchange", updateSubnavActive);
     document.querySelector(".sidebar-nav")?.addEventListener("click", (e) => {
         const link = e.target.closest("a");
-        if (!link) return;
+        if (!link || link.hasAttribute("data-open-module-notices")) return;
         document.querySelectorAll(".sidebar-nav a").forEach((a) => {
             if (a === link) a.setAttribute("aria-current", "location");
             else a.removeAttribute("aria-current");
@@ -1333,7 +1324,7 @@
                 $("growth-cancel-btn").hidden = false;
                 $("growth-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-growth") {
-                if (!window.confirm("Bạn chắc chắn muốn xóa lần đo tăng trưởng này?")) return;
+                if (!await window.kmsActionDialog("Bạn chắc chắn muốn xóa lần đo tăng trưởng này?", { action: "Xóa" })) return;
                 await api(`/api/care/health/growth/${id}`, { method: "DELETE" });
                 showFeedback("Đã xóa bản ghi đo tăng trưởng.");
                 await Promise.all([loadSelectedStudent(true), loadAlertQueue()]);
@@ -1350,7 +1341,7 @@
                 $("exam-cancel-btn").hidden = false;
                 $("exam-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-exam") {
-                if (!window.confirm("Bạn chắc chắn muốn xóa lần khám sức khỏe này?")) return;
+                if (!await window.kmsActionDialog("Bạn chắc chắn muốn xóa lần khám sức khỏe này?", { action: "Xóa" })) return;
                 await api(`/api/care/health/records/${id}`, { method: "DELETE" });
                 showFeedback("Đã xóa bản ghi khám sức khỏe.");
                 await loadSelectedStudent(true);
@@ -1366,7 +1357,7 @@
                 $("allergy-cancel-btn").hidden = false;
                 $("allergy-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-allergy") {
-                if (!window.confirm("Bạn chắc chắn muốn xóa thông tin dị ứng này?")) return;
+                if (!await window.kmsActionDialog("Bạn chắc chắn muốn xóa thông tin dị ứng này?", { action: "Xóa" })) return;
                 await api(`/api/care/health/allergies/${id}`, { method: "DELETE" });
                 showFeedback("Đã xóa thông tin dị ứng.");
                 await loadAll(true);
@@ -1383,7 +1374,7 @@
                 $("vaccination-cancel-btn").hidden = false;
                 $("vaccination-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
             } else if (action === "delete-vac") {
-                if (!window.confirm("Bạn chắc chắn muốn xóa bản ghi tiêm chủng này?")) return;
+                if (!await window.kmsActionDialog("Bạn chắc chắn muốn xóa bản ghi tiêm chủng này?", { action: "Xóa" })) return;
                 await api(`/api/care/health/vaccinations/${id}`, { method: "DELETE" });
                 showFeedback("Đã xóa bản ghi tiêm chủng.");
                 await loadSelectedStudent(true);
@@ -1420,5 +1411,25 @@
     });
 
     // Initial bootstrap
-    loadAll(false).catch((err) => showFeedback(err.message, true));
+    const firstLoad = loadAll(false);
+    async function openHealthNotice(href) {
+        await firstLoad;
+        const target = new URL(href, location.origin);
+        const id = Number(target.searchParams.get("studentId"));
+        if (!state.overview.students.some(student => student.id === id)) {
+            showFeedback("Hồ sơ này không còn thuộc phạm vi theo dõi của tài khoản.", true);
+            return;
+        }
+        state.selectedStudentId = id;
+        for (const key of ["filter-age-group", "filter-classroom", "filter-search"]) $(key).value = "";
+        applyStudentFilters();
+        await loadSelectedStudent(true);
+        const panel = $(target.hash.slice(1));
+        if (panel) panel.scrollIntoView({ block: "start" });
+        history.replaceState(null, "", target);
+    }
+    const openNotice = href => openHealthNotice(href).catch(err => showFeedback(err.message, true));
+    document.addEventListener("kms:open-health-notice", event => openNotice(event.detail));
+    if (new URLSearchParams(location.search).has("studentId")) openNotice(location.href);
+    else firstLoad.catch(err => showFeedback(err.message, true));
 })();

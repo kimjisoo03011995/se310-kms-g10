@@ -97,6 +97,7 @@ public sealed class WeeklyMenu
     public DateOnly WeekStartsOn { get; set; }
     public long CreatedById { get; set; }
     public DateTime? PublishedAtUtc { get; set; }
+    public DateTime? SubmittedAtUtc { get; set; }
 }
 
 public sealed class NutritionTarget
@@ -128,4 +129,11 @@ public sealed class MenuPortionIngredient
     public long MenuPortionId { get; set; }
     public long IngredientId { get; set; }
     [Precision(9, 3)] public decimal GramsPerChild { get; set; }
+}
+
+public sealed class MenuStudentSubstitution
+{
+    public long MenuPortionId { get; set; }
+    public long StudentId { get; set; }
+    [MaxLength(120)] public required string DishName { get; set; }
 }

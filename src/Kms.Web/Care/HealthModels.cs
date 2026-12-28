@@ -37,7 +37,8 @@ public sealed record GrowthEvaluationResult(
     IReadOnlyList<GrowthAssessmentDetail> Assessments,
     IReadOnlyList<GrowthIndicatorNote> SkippedIndicators);
 
-public sealed record StudentAllergySummary(long Id, string Allergen, string? Instructions);
+public sealed record StudentAllergySummary(long Id, string Allergen, string? Instructions,
+    string? RecordedByName = null, bool CanEdit = false);
 
 public sealed record GrowthAlertItem(
     long GrowthRecordId,
@@ -95,7 +96,8 @@ public sealed record StudentHealthProfile(
     IReadOnlyList<StudentAllergySummary> Allergies,
     IReadOnlyList<VaccinationSummary> Vaccinations,
     IReadOnlyList<HealthRecordSummary> HealthRecords,
-    IReadOnlyList<GrowthRecordSummary> GrowthRecords);
+    IReadOnlyList<GrowthRecordSummary> GrowthRecords,
+    bool CanDeclareAllergies);
 
 public sealed record WhoCurvePoint(
     string ReferenceVersion,

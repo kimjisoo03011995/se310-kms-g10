@@ -42,6 +42,7 @@ try
 
     var mgmtRole = await EnsureRole("SchoolManagement");
     var techRole = await EnsureRole("CameraTechnician");
+    var teacherRole = await EnsureRole("Teacher");
     var schoolYear = new SchoolYear { Code = "CAM-SMOKE-26", StartsOn = day.AddDays(-90), EndsOn = day.AddDays(90) };
     var ageGroup = new AgeGroup { Code = "CAM-M", Name = "Mầm thử", MinimumCompletedMonths = 36, MaximumCompletedMonths = 47, CapacityLimit = 25 };
     db.AddRange(principal, technician, teacher, guardian, outsider, schoolYear, ageGroup);
@@ -49,6 +50,8 @@ try
 
     db.UserRoles.Add(new IdentityUserRole<long> { RoleId = mgmtRole.Id, UserId = principal.Id });
     db.UserRoles.Add(new IdentityUserRole<long> { RoleId = techRole.Id, UserId = technician.Id });
+    db.UserRoles.Add(new IdentityUserRole<long> { RoleId = teacherRole.Id, UserId = teacher.Id });
+    db.UserRoles.Add(new IdentityUserRole<long> { RoleId = teacherRole.Id, UserId = outsider.Id });
     var room = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroup.Id, Code = "LNT01", Name = "Nhà trẻ 01", Capacity = 20 };
     var otherRoom = new Classroom { SchoolYearId = schoolYear.Id, AgeGroupId = ageGroup.Id, Code = "LNT02", Name = "Nhà trẻ 02", Capacity = 20 };
     var child = new Student { Code = "HS2026NT0001", FullName = "Bé Camera Thử", DateOfBirth = day.AddYears(-3), Sex = ChildSex.Female };
@@ -75,6 +78,7 @@ try
     await Expect(400, () => service.SubmitRequest(guardian.Id, child.Id, failOnceDeviceId,
         CameraScope.UtcAt(day.AddDays(-31), new TimeOnly(10, 0)), CameraScope.UtcAt(day.AddDays(-31), new TimeOnly(10, 30)), "Quá hạn 30 ngày", null, default));
     await Expect(403, () => service.SubmitRequest(outsider.Id, child.Id, failOnceDeviceId, validStart, validEnd, "Người ngoài", null, default));
+    await Expect(403, () => service.SubmitRequest(teacher.Id, child.Id, failOnceDeviceId, validStart, validEnd, null, null, default));
     await Expect(409, () => service.SubmitRequest(guardian.Id, child.Id, otherDeviceId, validStart, validEnd, "Sai lớp", null, default));
 
     // 3. Submit valid request with PNG evidence
@@ -90,17 +94,21 @@ try
     Assert(File.Exists(downloadedEvidence.Path), "Evidence file exists outside wwwroot");
 
     // 4. Reject flow (mandatory reason + cannot re-review)
-    var (rejectReqId, _) = await service.SubmitRequest(teacher.Id, child.Id, failOnceDeviceId,
-        CameraScope.UtcAt(day, new TimeOnly(11, 0)), CameraScope.UtcAt(day, new TimeOnly(11, 20)), "Yêu cầu thử nhánh từ chối", null, default);
+    var (rejectReqId, _) = await service.SubmitRequest(guardian.Id, child.Id, failOnceDeviceId,
+        CameraScope.UtcAt(day, new TimeOnly(11, 0)), CameraScope.UtcAt(day, new TimeOnly(11, 20)), null, null, default);
     await Expect(403, () => service.RejectRequest(technician.Id, rejectReqId, "Không đủ quyền", default));
-    await Expect(400, () => service.RejectRequest(principal.Id, rejectReqId, "   ", default));
-    await service.RejectRequest(principal.Id, rejectReqId, "Không có căn cứ rõ ràng theo nhật ký lớp học.", default);
-    await Expect(409, () => service.ApproveRequest(principal.Id, rejectReqId, "Duyệt lại", null, null, default));
+    await Expect(403, () => service.RejectRequest(principal.Id, rejectReqId, "Không đủ quyền", default));
+    await Expect(400, () => service.RejectRequest(teacher.Id, rejectReqId, "   ", default));
+    await service.RejectRequest(teacher.Id, rejectReqId, "Không thể cung cấp đoạn ghi hình đã chọn.", default);
+    await Expect(409, () => service.ApproveRequest(teacher.Id, rejectReqId, "Duyệt lại", default));
 
     // 5. Approve flow -> auto enqueue export job
-    await Expect(403, () => service.ApproveRequest(guardian.Id, reqId, null, null, null, default));
-    var jobId = await service.ApproveRequest(principal.Id, reqId, "Chấp thuận trích xuất để đối chiếu tại trường.", null, null, default);
-    await Expect(409, () => service.ApproveRequest(principal.Id, reqId, "Duyệt trùng", null, null, default));
+    await Expect(403, () => service.ApproveRequest(guardian.Id, reqId, null, default));
+    await Expect(403, () => service.ApproveRequest(principal.Id, reqId, null, default));
+    await Expect(403, () => service.ApproveRequest(outsider.Id, reqId, null, default));
+    var jobId = await service.ApproveRequest(teacher.Id, reqId, "Đồng ý chia sẻ clip qua KMS.", default);
+    await Expect(409, () => service.ApproveRequest(teacher.Id, reqId, "Duyệt trùng", default));
+    await Expect(404, () => service.ReadExportedClip(guardian.Id, reqId, default));
 
     // 6. Export attempt #1 fails (-FAIL-ONCE), retry by technician, attempt #2 succeeds with real FFmpeg watermark + SHA-256
     var attempt1 = await service.ProcessExportJob(jobId, default);
@@ -112,9 +120,17 @@ try
     var attempt2 = await service.ProcessExportJob(jobId, default);
     Assert(attempt2 is { Status: CameraExportStatus.Succeeded, AttemptCount: 2 }, $"Second attempt should succeed, got {attempt2?.Status}: {attempt2?.FailureMessage}");
 
-    // 7. Clip access strictly internal (guardian blocked 403, principal succeeds + SHA-256 matches)
-    await Expect(403, () => service.ReadExportedClip(guardian.Id, reqId, default));
+    // 7. The requesting guardian can view the published clip; other accounts remain scoped.
+    db.GuardianStudents.Add(new GuardianStudent { StudentId = child.Id, GuardianUserId = outsider.Id,
+        Relationship = "Phụ huynh thứ hai", CanPickUp = false });
+    await Flush();
+    await Expect(403, () => service.ReadExportedClip(outsider.Id, reqId, default));
+    var guardianClip = await service.ReadExportedClip(guardian.Id, reqId, default);
     var clip = await service.ReadExportedClip(principal.Id, reqId, default);
+    Assert(guardianClip.Path == clip.Path, "The approved requester can access the exported MP4");
+    Assert(await db.Notifications.AnyAsync(n => n.RecipientId == guardian.Id &&
+        n.EventKey == $"camera-export:{jobId}:guardian-ready" && n.RelativeUrl == $"/camera?request={reqId}"),
+        "Parent receives the authorized request link when the clip is ready");
     Assert(File.Exists(clip.Path) && new FileInfo(clip.Path).Length > 1000, "Watermarked MP4 clip exists and is non-empty");
     var storedClip = await (from job in db.CameraExportJobs
                             join sf in db.StoredFiles on job.OutputFileId equals (long?)sf.Id
@@ -123,7 +139,12 @@ try
     var actualHash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(clip.Path)));
     Assert(actualHash == storedClip.Sha256, "Clip SHA-256 matches stored metadata");
 
-    // 8. Viewing appointments (schedule, cancel, reschedule) & incident minutes closing
+    // 8. Online requests do not need appointments. Preserve existing internal cases.
+    await Expect(409, () => service.ScheduleAppointment(principal.Id, reqId, clock.GetUtcNow().UtcDateTime.AddHours(2), "Phòng họp BGH", default));
+    var legacyRequest = await db.CameraRequests.SingleAsync(x => x.Id == reqId);
+    legacyRequest.GuardianAccessApprovedAtUtc = null;
+    await Flush();
+    await Expect(403, () => service.ReadExportedClip(guardian.Id, reqId, default));
     var appt1 = await service.ScheduleAppointment(principal.Id, reqId, clock.GetUtcNow().UtcDateTime.AddHours(2), "Phòng họp BGH", default);
     await service.CancelAppointment(principal.Id, appt1, default);
     _ = await service.ScheduleAppointment(principal.Id, reqId, clock.GetUtcNow().UtcDateTime.AddDays(1), "Phòng giám sát trung tâm", default);

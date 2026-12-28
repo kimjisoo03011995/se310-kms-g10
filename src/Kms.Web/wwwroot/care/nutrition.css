@@ -671,3 +671,4 @@ body > main article.target-card {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+#menu-detail-workspace { scroll-margin-top: 7rem; }

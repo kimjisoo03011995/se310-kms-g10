@@ -1,0 +1,76 @@
+@model Kms.Web.Pages.NoticePanel
+@{
+    var unreadCount = Model.Notifications.Count(n => n.ReadAtUtc is null);
+    static string NoticeTone(string title)
+    {
+        var t = (title ?? "").ToLowerInvariant();
+        if (t.Contains("nặng") || t.Contains("béo phì") || t.Contains("khẩn")) return "danger";
+        if (t.Contains("cảnh báo") || t.Contains("dị ứng") || t.Contains("nhẹ cân") || t.Contains("thấp còi")) return "warn";
+        return "info";
+    }
+}
+<section id="notices-section" class="school-card">
+    <div class="school-card-head">
+        <h2>Thông báo <span class="kms-unread" hidden="@(unreadCount == 0)" aria-label="@unreadCount thông báo chưa đọc">@unreadCount</span></h2>
+        @if (unreadCount > 0)
+        {
+            <form method="post" asp-page-handler="ReadAll" style="margin:0;">
+                <input name="StudentId" type="hidden" value="@Model.StudentId">
+                <button type="submit" class="secondary btn-sm">Đánh dấu tất cả đã đọc (@unreadCount)</button>
+            </form>
+        }
+    </div>
+    @if (Model.PushKey is { } key)
+    {
+        <form method="post" asp-page="/Journal" asp-page-handler="PushSubscription" data-push-key="@key" id="journal-push" style="margin-bottom:12px;">
+            <div class="actions" style="margin-top:0;">
+                <button type="button" id="enable-push" class="btn-sm">Bật thông báo trên thiết bị</button>
+                <button type="button" class="secondary btn-sm" id="disable-push">Tắt thông báo trên thiết bị</button>
+            </div>
+            <p class="muted" role="status" id="push-status"></p>
+        </form>
+        <script src="/school/journal-push.js" asp-append-version="true" defer></script>
+    }
+    @if (Model.Notifications.Count == 0)
+    {
+        <div class="school-empty-box school-empty-box--compact">
+            <p>Chưa có thông báo mới.</p>
+        </div>
+    }
+    else
+    {
+        <ul class="journal-notice-list" data-paged-notices>
+            @foreach (var notice in Model.Notifications)
+            {
+                var localTime = DateTime.SpecifyKind(notice.CreatedAtUtc, DateTimeKind.Utc).AddHours(7).ToString("dd/MM/yyyy · HH:mm");
+                var tone = NoticeTone(notice.Title);
+                <li class="journal-notice-row">
+                    <span class="journal-notice-dot journal-notice-dot--@tone" aria-hidden="true"></span>
+                    <div class="journal-notice-content">
+                        <strong>@notice.Title</strong>
+                        <p>@notice.Body</p>
+                        <span class="journal-notice-meta">@localTime</span>
+                    </div>
+                    <div class="journal-notice-actions">
+                        @if (Url.IsLocalUrl(notice.RelativeUrl))
+                        {
+                            <a class="btn-pill-link" href="@notice.RelativeUrl">Xem chi tiết</a>
+                        }
+                        @if (notice.ReadAtUtc is null)
+                        {
+                            <form method="post" asp-page-handler="Read" style="margin:0;">
+                                <input name="StudentId" type="hidden" value="@Model.StudentId">
+                                <input name="notificationId" type="hidden" value="@notice.Id">
+                                <button type="submit" class="secondary btn-sm">Đã đọc</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="journal-read-tag">Đã đọc</span>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
