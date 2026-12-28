@@ -29,11 +29,24 @@
 
 @if (!Model.IsModelAvailable)
 {
-    <p class="assistant-info-banner" role="status">
-        <strong>Chế độ tra cứu nhanh:</strong> Bạn có thể đặt câu hỏi để nhận tài liệu quy định liên quan hoặc chọn trực tiếp mục <strong>Hướng dẫn nhanh</strong> ở cột bên phải.
-    </p>
+    <section class="school-card">
+        <h2>Câu hỏi thường gặp</h2>
+        <details><summary>Tôi cần nhờ người khác đón bé</summary>
+            <p>Vào <a href="/attend">Điểm danh</a>, chọn bé và đăng ký họ tên, số điện thoại, CCCD và ảnh chân dung của người đón hộ. Người đón mang giấy tờ gốc để giáo viên đối chiếu tại cổng.</p>
+        </details>
+        <details><summary>Phải đăng ký đón hộ trước bao lâu?</summary>
+            <p>Gửi đăng ký ít nhất 30 phút trước giờ tan học của ngày đón hộ.</p>
+        </details>
+        <details><summary>Khi nào đơn nghỉ đủ điều kiện hoàn tiền ăn?</summary>
+            <p>Gửi đơn nghỉ trước 08:00 giờ Việt Nam và chờ giáo viên duyệt. Đơn gửi đúng 08:00 hoặc muộn hơn không đủ điều kiện hoàn tiền ăn ngày đó.</p>
+        </details>
+        <details><summary>Tôi gửi yêu cầu xem camera ở đâu?</summary>
+            <p>Vào <a href="/camera">Camera</a>, chọn bé, camera lớp và khung giờ đã qua. Sau khi giáo viên duyệt và clip được trích xuất, mở thông báo hoặc yêu cầu để xem trong tài khoản.</p>
+        </details>
+    </section>
 }
-
+else
+{
 <div class="assistant-layout">
     <section id="assistant-app"
              class="school-card school-card--primary"
@@ -103,3 +116,4 @@
 </div>
 
 <script src="/assistant/assistant.js" asp-append-version="true"></script>
+}

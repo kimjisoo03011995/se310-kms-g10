@@ -1,6 +1,6 @@
 (() => {
     const token = document.querySelector('meta[name="camera-token"]')?.content ?? "";
-    const state = { workspace: null, selectedId: null };
+    const state = { workspace: null, selectedId: null, pages: {}, followedLink: false };
 
     const $ = (id) => document.getElementById(id);
     const fullLocalDate = new Intl.DateTimeFormat("vi-VN", {
@@ -20,7 +20,7 @@
         return `${day} · ${time}`;
     };
     const statusLabels = {
-        PendingReview: "Chờ BGH duyệt",
+        PendingReview: "Chờ giáo viên duyệt",
         Approved: "Đã duyệt",
         Rejected: "Từ chối",
         Closed: "Đã đóng biên bản",
@@ -31,7 +31,7 @@
     };
 
     function showFeedback(message, isError = false) {
-        const el = $("feedback");
+        const el = isError && $("detail-panel").open ? $("detail-feedback") : $("feedback");
         el.textContent = message;
         el.dataset.error = String(isError);
         el.hidden = !message;
@@ -89,8 +89,89 @@
             : `<option value="">Chưa có camera đang hoạt động cho lớp này</option>`;
     }
 
+    function pageItems(id, rows, render, size = 3) {
+        const list = $(id);
+        let nav = $(id + "-pages");
+        if (!nav) {
+            nav = document.createElement("nav");
+            nav.id = id + "-pages";
+            nav.className = "camera-pagination";
+            nav.setAttribute("aria-label", "Trang của " + list.closest("section, dialog").querySelector("h2").textContent.trim());
+            list.after(nav);
+        }
+        const pages = Math.max(1, Math.ceil(rows.length / size));
+        const current = Math.min(state.pages[id] || 1, pages);
+        state.pages[id] = current;
+        nav.hidden = pages <= 1;
+        nav.replaceChildren();
+        const addPage = (label, number, selected = false, disabled = false) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button button-secondary button-sm";
+            button.textContent = label;
+            button.disabled = disabled;
+            if (selected) button.setAttribute("aria-current", "page");
+            button.addEventListener("click", () => {
+                state.pages[id] = number;
+                render(rows);
+                ($(id + "-pages").querySelector("[aria-current]") || list).focus();
+            });
+            nav.append(button);
+        };
+        if (pages > 1) {
+            addPage("‹ Trước", current - 1, false, current === 1);
+            const first = Math.max(1, Math.min(current - 2, pages - 4));
+            for (let i = first; i <= Math.min(pages, first + 4); i++) addPage(String(i), i, i === current);
+            addPage("Sau ›", current + 1, false, current === pages);
+        }
+        return rows.slice((current - 1) * size, current * size);
+    }
+
+    function videoLink(id, label) {
+        return `<a class="button button-secondary button-sm" href="/api/camera/requests/${id}/clip" target="_blank" rel="noopener" data-view-video="${id}">${label}</a>`;
+    }
+
+    function renderArchive(rows) {
+        $("clip-archive-list").innerHTML = pageItems("clip-archive-list", rows, renderArchive).map(item => `
+            <li><strong>${escapeHtml(item.classroomName)} · ${escapeHtml(item.code)}</strong>
+                <span class="row-detail">${fmtTime(item.incidentStartsAtUtc)} – ${fmtTime(item.incidentEndsAtUtc)}</span>
+                ${videoLink(item.id, "Mở clip nội bộ")}
+            </li>`).join("") || '<li class="empty-row">Chưa có clip được trích xuất.</li>';
+    }
+
+    function renderRequestCount(count) {
+        for (const badge of document.querySelectorAll('#camera-request-count, [data-menu-unread="/camera"]')) {
+            badge.textContent = count;
+            badge.hidden = !count;
+            badge.setAttribute("aria-label", count + " mục Camera cần xem");
+        }
+    }
+
+    function renderNoticeCount(count) {
+        const badge = $("camera-notice-count");
+        if (!badge) return;
+        badge.textContent = count;
+        badge.hidden = count === 0;
+        badge.setAttribute("aria-label", count + " thông báo Camera chưa đọc");
+    }
+
+    async function readCameraNotices(input) {
+        const snapshot = state.workspace;
+        const data = await api("/api/camera/notices/read", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input)
+        });
+        if (!data.marked || snapshot !== state.workspace) return;
+        const pending = snapshot.pendingReviewIds.includes(input.requestId);
+        snapshot.attentionCount = Math.max(0, snapshot.attentionCount - data.marked + (pending ? 1 : 0));
+        snapshot.unreadNoticeCount = Math.max(0, snapshot.unreadNoticeCount - data.marked);
+        renderRequestCount(snapshot.attentionCount);
+        renderNoticeCount(snapshot.unreadNoticeCount);
+    }
+
     function renderWorkspace(ws) {
         state.workspace = ws;
+        renderRequestCount(ws.attentionCount);
+        renderNoticeCount(ws.unreadNoticeCount);
         $("workspace-date").textContent = fmtFullDate(ws.today);
         renderRoleLabel(ws.roles);
 
@@ -103,9 +184,20 @@
             $("stat-closed").textContent = ws.summary.closed;
         }
 
-        const canSubmit = ws.students.length > 0 && ws.cameras.some((c) => c.isActive);
+        const canSubmit = ws.roles.isGuardian && ws.students.length > 0 &&
+            ws.students.some(student => ws.cameras.some(camera => camera.isActive && camera.classroomId === student.classroomId));
+        if (ws.roles.isTeacher && !ws.roles.isGuardian && !isStaff) {
+            $("workspace-title").textContent = "Duyệt yêu cầu camera của lớp";
+            $("workspace-description").textContent = "Mở yêu cầu của phụ huynh để duyệt hoặc trả lời.";
+            $("requests-title").textContent = "Yêu cầu camera của lớp";
+        }
         $("submit-panel").hidden = !canSubmit;
         $("nav-submit").hidden = !canSubmit;
+        const requestsPanel = $("requests-panel");
+        const column = $(canSubmit ? "camera-secondary" : "camera-primary");
+        const before = canSubmit ? column.firstElementChild : $("audit-panel");
+        if (requestsPanel.parentElement !== column) column.insertBefore(requestsPanel, before);
+        $("camera-grid").classList.toggle("camera-review-only", !canSubmit && !isStaff);
         if (canSubmit) {
             const currentStudent = $("request-student").value;
             const distinctRooms = new Set(ws.students.map((s) => s.classroomId).filter(Boolean));
@@ -121,6 +213,9 @@
         }
 
         $("devices-panel").hidden = !isStaff;
+        $("clip-archive").hidden = !isStaff;
+        $("nav-archive").hidden = !isStaff;
+        if (isStaff) renderArchive(ws.archive || []);
         $("nav-devices").hidden = !isStaff;
         $("audit-panel").hidden = !isStaff;
         $("nav-audit").hidden = !isStaff;
@@ -140,15 +235,16 @@
         }
 
         renderRequests(ws.requests);
-        renderNotices(ws.notices);
         updateSubnavActive();
 
         const urlReq = Number(new URLSearchParams(location.search).get("request"));
-        if (!state.selectedId && urlReq && ws.requests.some((r) => r.id === urlReq)) {
+        const openedFromLink = !state.followedLink && Number.isSafeInteger(urlReq) && urlReq > 0;
+        if (openedFromLink) {
+            state.followedLink = true;
             state.selectedId = urlReq;
         }
-        if (state.selectedId && ws.requests.some((r) => r.id === state.selectedId)) {
-            loadDetail(state.selectedId);
+        if (state.selectedId && (openedFromLink || $("detail-panel").open)) {
+            loadDetail(state.selectedId, openedFromLink).catch(err => showFeedback(err.message, true));
         }
     }
 
@@ -156,11 +252,12 @@
         const list = $("request-list");
         const hint = $("requests-hint");
         if (hint) hint.hidden = !requests.length;
+        const visible = pageItems("request-list", requests, renderRequests);
         if (!requests.length) {
             list.innerHTML = `<li class="empty-row">Chưa có yêu cầu trích xuất camera nào trong phạm vi của bạn.</li>`;
             return;
         }
-        list.innerHTML = requests.map((r) => {
+        list.innerHTML = visible.map((r) => {
             const selected = r.id === state.selectedId ? "selected" : "";
             const exportBadge = r.exportStatus ? ` · Trích xuất: ${statusLabels[r.exportStatus] || r.exportStatus}` : "";
             return `<li class="request-row ${selected}">
@@ -168,6 +265,7 @@
                     <strong class="row-title">${escapeHtml(r.code)} · ${escapeHtml(r.studentName)}</strong>
                     <span class="row-detail">${escapeHtml(r.classroomName)} · ${escapeHtml(r.cameraName)} · ${fmtTime(r.incidentStartsAtUtc)} – ${fmtTime(r.incidentEndsAtUtc)}${escapeHtml(exportBadge)}</span>
                     <div class="actions">
+                        ${r.canViewSharedClip ? videoLink(r.id, "Xem video") : ""}
                         <button type="button" class="button button-secondary" data-open-request="${r.id}">Xem chi tiết</button>
                     </div>
                 </div>
@@ -178,11 +276,12 @@
 
     function renderDevices(devices) {
         const list = $("device-list");
+        const visible = pageItems("device-list", devices, renderDevices);
         if (!devices.length) {
             list.innerHTML = `<li class="empty-row">Chưa có thiết bị camera nào được cấu hình.</li>`;
             return;
         }
-        list.innerHTML = devices.map((d) => `<li class="request-row">
+        list.innerHTML = visible.map((d) => `<li class="request-row">
             <div>
                 <strong class="row-title">${escapeHtml(d.name)} · ${escapeHtml(d.classroomName)}</strong>
                 <span class="row-detail">NVR: ${escapeHtml(d.recorderKey)} · Kênh: ${escapeHtml(d.channelKey)} · Lưu ${d.retentionDays} ngày</span>
@@ -194,39 +293,33 @@
         </li>`).join("");
     }
 
-    function renderNotices(notices) {
-        const list = $("notice-list");
-        if (!notices.length) {
-            list.innerHTML = `<li class="empty-row">Chưa có thông báo mới.</li>`;
-            return;
-        }
-        list.innerHTML = notices.map((n) => `<li>
-            <strong class="row-title">${escapeHtml(n.title)}</strong>
-            <span class="row-detail">${escapeHtml(n.body)} · ${fmtTime(n.createdAtUtc)}</span>
-        </li>`).join("");
-    }
-
     async function loadAudit() {
         if (!state.workspace?.roles.isManagement && !state.workspace?.roles.isTechnician) return;
         const rows = await api("/api/camera/audit");
+        renderAudit(rows);
+    }
+
+    function renderAudit(rows) {
         const list = $("audit-list");
+        const visible = pageItems("audit-list", rows, renderAudit, 5);
         if (!rows.length) {
             list.innerHTML = `<li class="empty-row">Chưa có sự kiện kiểm toán.</li>`;
             return;
         }
-        list.innerHTML = rows.map((e) => `<li>
+        list.innerHTML = visible.map((e) => `<li>
             <strong class="row-title">${escapeHtml(e.action)} · ${escapeHtml(e.resourceKey)} (${escapeHtml(e.outcome)})</strong>
             <span class="row-detail">${escapeHtml(e.actorName)} · ${fmtTime(e.occurredAtUtc)}</span>
         </li>`).join("");
     }
 
-    async function loadDetail(requestId) {
+    async function loadDetail(requestId, reveal = false) {
         state.selectedId = requestId;
         if (state.workspace) renderRequests(state.workspace.requests);
         const detail = await api(`/api/camera/requests/${requestId}`);
+        if (state.selectedId !== requestId) return;
         const roles = state.workspace.roles;
         const panel = $("detail-panel");
-        panel.hidden = false;
+        $("detail-feedback").hidden = true;
 
         const evidenceHtml = detail.evidence.length
             ? `<div class="sub-card">
@@ -239,18 +332,13 @@
             </div>`
             : "";
 
-        const reviewFormHtml = roles.isManagement && detail.reviewStatus === "PendingReview"
+        const reviewFormHtml = detail.canReview
             ? `<div class="sub-card">
-                <h3>Thẩm định của Ban Giám Hiệu</h3>
+                <h3>Duyệt yêu cầu xem camera</h3>
+                <p class="panel-note">Khi duyệt yêu cầu của phụ huynh, clip trích xuất sẽ được chia sẻ với tài khoản đã gửi yêu cầu.</p>
                 <div class="fields form-grid">
                     <label class="full-width">Ghi chú phê duyệt / Lý do từ chối
                         <textarea id="review-notes" rows="2" maxlength="1000" placeholder="Bắt buộc nhập khi từ chối đơn..."></textarea>
-                    </label>
-                    <label>Lịch hẹn xem tại trường (tùy chọn khi duyệt)
-                        <input type="datetime-local" id="approve-appt-time">
-                    </label>
-                    <label>Địa điểm phòng giám sát
-                        <input type="text" id="approve-appt-location" maxlength="150" placeholder="Phòng họp BGH · Tầng 1">
                     </label>
                     <div class="actions full-width">
                         <button type="button" class="button" id="btn-approve">Phê duyệt &amp; Trích xuất NVR</button>
@@ -269,16 +357,11 @@
                 ${(roles.isManagement || roles.isTechnician) && detail.job.status === "Failed" && !detail.minutes
                     ? `<div class="actions"><button type="button" class="button" id="btn-retry-job">Thử lại trích xuất NVR</button></div>`
                     : ""}
-                ${detail.job.canViewClip
-                    ? `<div style="margin-top:.75rem;">
-                        <p class="panel-note">Clip chỉ mở xem nội bộ tại phòng giám sát trường (đã chèn watermark, không cấp link tải cho phụ huynh).</p>
-                        <video class="clip-player" controls controlsList="nodownload" preload="metadata" src="/api/camera/requests/${detail.id}/clip"></video>
-                    </div>`
-                    : ""}
+
             </div>`
             : "";
 
-        const appointmentsHtml = `<div class="sub-card">
+        const appointmentsHtml = detail.appointments.length && !detail.isSharedWithGuardian ? `<div class="sub-card">
             <h3>Lịch hẹn xem video tại trường</h3>
             <ul class="item-list">
                 ${detail.appointments.length ? detail.appointments.map((a) => `<li class="request-row">
@@ -291,14 +374,7 @@
                         : ""}
                 </li>`).join("") : `<li class="empty-row">Chưa có lịch hẹn.</li>`}
             </ul>
-            ${roles.isManagement && detail.reviewStatus === "Approved" && !detail.minutes
-                ? `<form id="appt-form" class="fields form-grid">
-                    <label>Thời gian hẹn <input type="datetime-local" id="new-appt-time" required></label>
-                    <label>Địa điểm <input type="text" id="new-appt-location" maxlength="150" placeholder="Phòng giám sát trung tâm" required></label>
-                    <div class="actions full-width"><button type="submit" class="button button-secondary">Tạo lịch hẹn &amp; Gửi giấy mời</button></div>
-                </form>`
-                : ""}
-        </div>`;
+        </div>` : "";
 
         const minutesHtml = detail.minutes
             ? `<div class="sub-card">
@@ -309,7 +385,7 @@
                     ? `<p style="margin-top:.5rem;"><a href="/api/camera/requests/${detail.id}/minutes/document" target="_blank" rel="noopener">Mở bản biên bản có chữ ký</a></p>`
                     : ""}
             </div>`
-            : (roles.isManagement && detail.reviewStatus === "Approved"
+            : (roles.isManagement && detail.reviewStatus === "Approved" && !detail.isSharedWithGuardian
                 ? `<div class="sub-card">
                     <h3>Lập biên bản &amp; đóng hồ sơ sự cố</h3>
                     <form id="minutes-form" class="fields form-grid">
@@ -330,32 +406,29 @@
                 <div><dt>Trạng thái</dt><dd class="status" data-status="${escapeHtml(detail.status)}">${escapeHtml(statusLabels[detail.status] || detail.status)}</dd></div>
                 <div><dt>Học sinh / Lớp</dt><dd>${escapeHtml(detail.studentName)} (${escapeHtml(detail.studentCode)}) · ${escapeHtml(detail.classroomName)}</dd></div>
                 <div><dt>Camera</dt><dd>${escapeHtml(detail.cameraName)}</dd></div>
-                <div><dt>Khung giờ sự cố</dt><dd>${fmtTime(detail.incidentStartsAtUtc)} – ${fmtTime(detail.incidentEndsAtUtc)}</dd></div>
+                <div><dt>Khung giờ muốn xem</dt><dd>${fmtTime(detail.incidentStartsAtUtc)} – ${fmtTime(detail.incidentEndsAtUtc)}</dd></div>
                 <div><dt>Người gửi đơn</dt><dd>${escapeHtml(detail.requesterName)} · ${fmtTime(detail.requestedAtUtc)}</dd></div>
             </dl>
             <div class="sub-card">
-                <h3>Mô tả sự cố</h3>
-                <p>${escapeHtml(detail.reason)}</p>
-                ${detail.reviewNotes ? `<p class="row-detail">Phản hồi BGH: ${escapeHtml(detail.reviewNotes)}</p>` : ""}
+                ${detail.reason ? `<h3>Ghi chú yêu cầu</h3><p>${escapeHtml(detail.reason)}</p>` : ""}
+                ${detail.reviewNotes ? `<p class="row-detail">Phản hồi duyệt: ${escapeHtml(detail.reviewNotes)}</p>` : ""}
             </div>
             ${evidenceHtml}
             ${reviewFormHtml}
             ${jobHtml}
+            ${detail.job?.canViewClip ? videoLink(detail.id, "Xem video ở tab mới") : ""}
             ${appointmentsHtml}
             ${minutesHtml}
         </div>`;
+        if (reveal && !panel.open) panel.showModal();
+        if (reveal) readCameraNotices({ requestId }).catch(err => showFeedback(err.message, true));
 
         $("btn-approve")?.addEventListener("click", async () => {
             try {
-                const apptTime = $("approve-appt-time").value;
                 await api(`/api/camera/requests/${detail.id}/approve`, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        reviewNotes: $("review-notes").value,
-                        appointmentStartsAtUtc: apptTime ? new Date(apptTime).toISOString() : null,
-                        appointmentLocation: $("approve-appt-location").value || null
-                    })
+                    body: JSON.stringify({ reviewNotes: $("review-notes").value })
                 });
                 showFeedback("Đã phê duyệt đơn và đưa tác vụ trích xuất vào hàng đợi NVR.");
                 await refreshAll();
@@ -378,22 +451,6 @@
             try {
                 await api(`/api/camera/requests/${detail.id}/export/retry`, { method: "POST" });
                 showFeedback("Đã đưa tác vụ trích xuất trở lại hàng đợi NVR.");
-                await refreshAll();
-            } catch (err) { showFeedback(err.message, true); }
-        });
-
-        $("appt-form")?.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            try {
-                await api(`/api/camera/requests/${detail.id}/appointments`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        startsAtUtc: new Date($("new-appt-time").value).toISOString(),
-                        location: $("new-appt-location").value
-                    })
-                });
-                showFeedback("Đã tạo lịch hẹn xem tại trường và gửi giấy mời.");
                 await refreshAll();
             } catch (err) { showFeedback(err.message, true); }
         });
@@ -465,31 +522,6 @@
         }
     }
 
-    function updateEvidencePreview() {
-        const input = $("request-evidence");
-        const status = $("evidence-status");
-        const list = $("evidence-file-list");
-        const clearBtn = $("evidence-clear");
-        if (!input || !status || !list) return;
-        const files = Array.from(input.files || []);
-        if (!files.length) {
-            status.textContent = "Chưa chọn ảnh nào";
-            list.innerHTML = "";
-            list.hidden = true;
-            if (clearBtn) clearBtn.hidden = true;
-            return;
-        }
-        status.textContent = `Đã chọn ${files.length} ảnh`;
-        if (clearBtn) clearBtn.hidden = false;
-        list.innerHTML = files.map((f) => {
-            const sizeKb = f.size >= 1024 * 1024
-                ? `${(f.size / (1024 * 1024)).toFixed(1)} MB`
-                : `${Math.max(1, Math.round(f.size / 1024))} KB`;
-            return `<span class="file-chip">${escapeHtml(f.name)} (${sizeKb})</span>`;
-        }).join("");
-        list.hidden = false;
-    }
-
     function updateSubnavActive() {
         const links = [...document.querySelectorAll(".sidebar-nav a")].filter((a) => !a.hidden);
         if (!links.length) return;
@@ -503,7 +535,7 @@
     window.addEventListener("hashchange", updateSubnavActive);
     document.querySelector(".sidebar-nav")?.addEventListener("click", (e) => {
         const link = e.target.closest("a");
-        if (!link) return;
+        if (!link || link.hasAttribute("data-open-module-notices")) return;
         document.querySelectorAll(".sidebar-nav a").forEach((a) => {
             if (a === link) a.setAttribute("aria-current", "location");
             else a.removeAttribute("aria-current");
@@ -527,30 +559,29 @@
         });
     });
 
-    $("request-evidence")?.addEventListener("change", updateEvidencePreview);
-    $("evidence-clear")?.addEventListener("click", () => {
-        const input = $("request-evidence");
-        if (input) input.value = "";
-        updateEvidencePreview();
-    });
-
     $("request-student").addEventListener("change", syncCamerasForStudent);
     $("refresh").addEventListener("click", () => refreshAll().catch((err) => showFeedback(err.message, true)));
 
     $("submit-form").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const submitForm = e.currentTarget;
+        const submitButton = submitForm.querySelector("[type=submit]");
+        if (submitButton.disabled) return;
+        submitButton.disabled = true;
         try {
-            const form = new FormData(e.currentTarget);
+            const form = new FormData(submitForm);
             const result = await api("/api/camera/requests", { method: "POST", body: form });
-            e.currentTarget.reset();
+            submitForm.reset();
             if (state.workspace?.today) $("incident-date").value = state.workspace.today;
             updateDurationPreview();
-            updateEvidencePreview();
-            showFeedback(`Đã gửi yêu cầu ${result.code} đến Ban Giám Hiệu.`);
+            showFeedback(`Đã gửi yêu cầu ${result.code} cho giáo viên lớp.`);
+            state.pages["request-list"] = 1;
             state.selectedId = result.id;
             await refreshAll();
         } catch (err) {
             showFeedback(err.message, true);
+        } finally {
+            submitButton.disabled = false;
         }
     });
 
@@ -606,7 +637,28 @@
     $("request-list").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-open-request]");
         if (!btn) return;
-        loadDetail(Number(btn.dataset.openRequest)).catch((err) => showFeedback(err.message, true));
+        loadDetail(Number(btn.dataset.openRequest), true).catch((err) => showFeedback(err.message, true));
+    });
+
+    document.addEventListener("kms:camera-notice-read", event => {
+        if (state.workspace) state.workspace.unreadNoticeCount = event.detail;
+        renderNoticeCount(event.detail);
+    });
+
+    document.addEventListener("kms:open-camera-request", event => {
+        loadDetail(event.detail, true).catch(err => showFeedback(err.message, true));
+    });
+
+    $("detail-panel").addEventListener("close", () => {
+        state.selectedId = null;
+        const url = new URL(location.href);
+        url.searchParams.delete("request");
+        if (url.href !== location.href) history.replaceState(null, "", url);
+        if (state.workspace) renderRequests(state.workspace.requests);
+    });
+    document.addEventListener("click", event => {
+        const link = event.target.closest("[data-view-video]");
+        if (link) readCameraNotices({ requestId: Number(link.dataset.viewVideo) }).catch(() => {});
     });
 
     $("device-list").addEventListener("click", (e) => {

@@ -1,6 +1,7 @@
 @page "/"
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
 @inject Microsoft.AspNetCore.Identity.UserManager<KmsUser> Users
+@inject SchoolNavigation Navigation
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Trang chủ";
@@ -16,7 +17,7 @@
         : User.Identity?.Name;
     var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
     var heroSubtitle = isAuthenticated ? SchoolNavigation.HeroSubtitle(User, Config) : "";
-    var groups = isAuthenticated ? SchoolNavigation.Grouped(User, Config) : [];
+    var groups = isAuthenticated ? await Navigation.GroupedAsync(User, HttpContext.RequestAborted) : [];
 }
 <div class="school-welcome@(isAuthenticated ? "" : " school-welcome--guest")">
     <div class="school-welcome-copy">

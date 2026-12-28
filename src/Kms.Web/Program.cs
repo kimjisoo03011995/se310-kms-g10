@@ -37,6 +37,7 @@ builder.Services.AddScoped<EnrollmentService>();
 builder.Services.AddScoped<EnrollmentCatalog>();
 builder.Services.AddScoped<BillingService>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<SchoolNavigation>();
 builder.Services.AddScoped<JournalService>();
 builder.Services.AddScoped<JournalPushSubscriptions>();
 builder.Services.AddSingleton<JournalPushSettings>();
@@ -84,6 +85,12 @@ if (app.Configuration.GetValue<bool>("Setup:InitializeManagement"))
 if (app.Configuration.GetValue<bool>("Setup:SeedDemo"))
 {
     await SchoolDemoSeed.Run(app.Services, app.Environment, app.Configuration);
+    await DemoReportingData.RunAsync(app.Services, app.Environment);
+    return;
+}
+if (app.Configuration.GetValue<bool>("Setup:SeedReportingData"))
+{
+    await DemoReportingData.RunAsync(app.Services, app.Environment);
     return;
 }
 if (app.Configuration.GetValue<bool>("Setup:SeedWho"))

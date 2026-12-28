@@ -106,7 +106,7 @@ public sealed class EnrollmentModel(KmsDbContext db, EnrollmentService enrollmen
     public Task<IActionResult> OnPostStaffAsync(string? username, string? name, string? password, string? role,
         CancellationToken ct) => Save(Management, async () =>
     {
-        if (role != SchoolSetup.Teacher && role != SchoolSetup.Caregiver && role != SchoolSetup.Accountant)
+        if (role != SchoolSetup.Teacher && role != SchoolSetup.Accountant)
             throw new AttendanceFailure(400, "Vai trò nhân viên không hợp lệ.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await CreateAccount(username, name, password, role, "Họ tên nhân viên");

@@ -125,6 +125,14 @@ internal static class NutritionEndpoints
             CreateMenuInput input, HttpContext http, MenuPlanningService menus, CancellationToken ct) =>
             Results.Ok(await menus.CreateWeeklyMenuAsync(Actor(http), input.AgeGroupId, input.WeekStartsOn, ct)));
 
+        api.MapPost("/menus/{id:long}/submit", async (
+            long id, HttpContext http, MenuPlanningService menus, CancellationToken ct) =>
+            Results.Ok(await menus.SubmitForApprovalAsync(Actor(http), id, ct)));
+
+        api.MapPut("/menus/{id:long}/substitutions", async (
+            long id, SubstitutionInput input, HttpContext http, MenuPlanningService menus, CancellationToken ct) =>
+            Results.Ok(await menus.SaveStudentSubstitutionAsync(Actor(http), id, input.StudentId, input.PortionId, input.DishName, ct)));
+
         api.MapPost("/menus/{id:long}/publish", async (
             long id, HttpContext http, MenuPlanningService menus, CancellationToken ct) =>
         {
@@ -296,6 +304,7 @@ internal static class NutritionEndpoints
     private sealed record CreateMenuInput(long AgeGroupId, DateOnly WeekStartsOn);
 
     private sealed record PublishMenuInput(bool? Publish);
+    private sealed record SubstitutionInput(long StudentId, long PortionId, string? DishName);
 
     private sealed record PortionInput(
         DateOnly ServesOn,

@@ -5,16 +5,14 @@
     align-items: start;
 }
 
-.camera-grid:not(:has(> section:not([hidden]):not(.detail-span))) {
-    grid-template-columns: minmax(0, 1fr);
-}
-
-.camera-side-stack {
-    display: grid;
-    gap: 16px;
-    align-content: start;
-    min-width: 0;
-}
+.camera-column { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.camera-grid.camera-review-only { grid-template-columns: minmax(0, 1fr); }
+.camera-pagination { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .9rem; }
+.camera-pagination[hidden] { display: none; }
+.camera-pagination [aria-current="page"] { background: #087970; color: white; }
+.camera-detail-dialog { width: min(48rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; }
+.camera-detail-dialog .camera-panel-head { display: flex; justify-content: space-between; gap: .75rem; }
+#detail-feedback[data-error="true"] { color: #a52626; }
 
 .camera-policy-card {
     background: #f8fbfc !important;
@@ -490,3 +488,7 @@ body > main .file-clear-btn:hover {
         margin-left: 0;
     }
 }
+#camera-video-section video { display: block; width: 100%; max-height: 68dvh; background: #182b39; }
+#detail-panel, #camera-video-section { scroll-margin-top: 8rem; }
+#camera-video-section { width: min(94%, 65rem); margin: 1rem auto 2rem; }
+.camera-grid { align-items: start; }

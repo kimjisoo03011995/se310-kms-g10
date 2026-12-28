@@ -46,6 +46,13 @@
         </header>
 
             <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+            <form method="post" asp-page="/Notices" asp-page-handler="ReadModule" data-read-module="/thuc-don" hidden>
+                <input type="hidden" name="module" value="/thuc-don">
+                <button type="button" class="button button-secondary button-sm" data-open-module-notices="/thuc-don">
+                    Thông báo thực đơn <span class="kms-unread" data-unread-for="/thuc-don" hidden></span>
+                </button>
+                <button type="submit" class="button button-secondary button-sm">Đánh dấu tất cả đã đọc</button>
+            </form>
 
             <div id="workspace-tabs" class="workspace-tabs" role="tablist" aria-label="Phân mục dinh dưỡng" hidden>
                 <button type="button" class="tab-button" id="tab-btn-menus" data-tab="menus" role="tab" aria-selected="true">
@@ -112,12 +119,14 @@
                             </div>
                             <div class="badge-group" id="menu-header-actions">
                                 <span id="menu-status-badge" class="badge">—</span>
-                                <button id="menu-publish-btn" type="button" class="button" hidden>Công bố thực đơn</button>
-                                <button id="menu-unpublish-btn" type="button" class="button button-secondary" hidden>Chuyển về nháp</button>
+                                <button id="menu-submit-btn" type="button" class="button" hidden>Gửi BGH duyệt</button>
+                                <button id="menu-publish-btn" type="button" class="button" hidden>Duyệt và công bố</button>
+                                <button id="menu-unpublish-btn" type="button" class="button button-secondary" hidden>Trả về bản nháp</button>
                             </div>
                         </div>
 
                         <div id="menu-allergy-panel" class="allergy-panel" role="region" aria-label="Cảnh báo dị ứng"></div>
+                        <section id="menu-substitutions" aria-label="Món thay thế theo học sinh" hidden></section>
                     </section>
 
                     <section class="panel" aria-labelledby="menu-avg-title">
@@ -215,7 +224,7 @@
                                         <th>Trạng thái</th>
                                     </tr>
                                 </thead>
-                                <tbody id="demand-table-body"></tbody>
+                                <tbody id="demand-table-body" data-paged-items="tr"></tbody>
                             </table>
                         </div>
                     </section>
@@ -314,7 +323,7 @@
                                     <th>Thao tác</th>
                                 </tr>
                             </thead>
-                            <tbody id="ingredients-table-body"></tbody>
+                            <tbody id="ingredients-table-body" data-paged-items="tr"></tbody>
                         </table>
                     </div>
                 </section>
@@ -333,7 +342,7 @@
                                     <th>Người ghi nhận</th>
                                 </tr>
                             </thead>
-                            <tbody id="movement-history-body"></tbody>
+                            <tbody id="movement-history-body" data-paged-items="tr"></tbody>
                         </table>
                     </div>
                 </section>
@@ -404,7 +413,7 @@
                                     <th>Thao tác</th>
                                 </tr>
                             </thead>
-                            <tbody id="targets-history-body"></tbody>
+                            <tbody id="targets-history-body" data-paged-items="tr"></tbody>
                         </table>
                     </div>
                 </section>

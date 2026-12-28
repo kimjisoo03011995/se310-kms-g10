@@ -43,7 +43,7 @@
             <input name="Period" type="month" value="@Model.MonthValue" required>
         </label>
         <label>Khối
-            <select name="AgeGroupId" onchange="const c=this.form.elements['ClassroomId']; if(c) c.value='';">
+            <select name="AgeGroupId" id="report-age-group">
                 <option value="">Tất cả khối</option>
                 @foreach (var g in data.AgeGroups)
                 {
@@ -52,11 +52,11 @@
             </select>
         </label>
         <label>Lớp
-            <select name="ClassroomId">
+            <select name="ClassroomId" id="report-classroom">
                 <option value="">Tất cả lớp</option>
                 @foreach (var c in data.Classrooms)
                 {
-                    <option value="@c.Id" selected="@(Model.ClassroomId == c.Id)">@c.Name</option>
+                    <option value="@c.Id" data-age-group="@c.AgeGroupId" selected="@(Model.ClassroomId == c.Id)">@c.Name</option>
                 }
             </select>
         </label>
@@ -69,6 +69,7 @@
         </div>
     </form>
 </section>
+<script src="/school/report-filters.js" asp-append-version="true" defer></script>
 
 @if (data.IsProvisional)
 {
@@ -86,9 +87,8 @@ else
 <div class="grid metrics">
     <section>
         <h2><svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#users"/></svg>Sĩ số</h2>
-        <p class="kpi-value">@data.EnrolledStudents / @data.TotalCapacity</p>
-        <div class="bar"><span style="width: @Math.Min(100m, data.OccupancyRatePercent).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
-        <p class="muted">@data.OccupancyRatePercent.ToString("0.0")% công suất · @data.AgeGroupLabel · @data.ClassroomLabel</p>
+        <p class="kpi-value">@data.EnrolledStudents trẻ</p>
+        <p class="muted">@data.Classes.Count lớp · Chỉ tiêu theo từng lớp ở bảng bên dưới.</p>
     </section>
 
     <section>
@@ -138,6 +138,7 @@ else
                         <th>Lớp</th>
                         <th>Khối</th>
                         <th>Sĩ số</th>
+                        <th>Chỉ tiêu lớp</th>
                         <th>Chuyên cần</th>
                         <th>Đã thu</th>
                         <th>Tổng lập</th>
@@ -145,13 +146,14 @@ else
                         <th>Trạng thái</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody data-paged-items="tr" data-page-label="Trang báo cáo theo lớp">
                 @foreach (var row in data.Classes)
                 {
                     <tr>
                         <td>@row.ClassroomName</td>
                         <td>@row.AgeGroupName</td>
-                        <td>@row.EnrolledStudents / @row.Capacity</td>
+                        <td>@row.EnrolledStudents trẻ</td>
+                        <td>@row.Capacity chỗ</td>
                         <td>@row.PresentDays / @row.TotalAttendanceDays (@row.AttendanceRatePercent.ToString("0.0")%)</td>
                         <td>@row.CollectedRevenue.ToString("N0") đ</td>
                         <td>@row.TotalBilled.ToString("N0") đ</td>

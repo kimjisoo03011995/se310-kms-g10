@@ -209,7 +209,15 @@ try
     await ExpectStatus(403, () => health.GetStudentHealthAlerts(guardianA.Id, studentB.Id));
     await ExpectStatus(403, () => health.GetStudentGrowthChartAsync(guardianA.Id, studentB.Id));
     await ExpectStatus(403, () => health.AddHealthRecord(guardianA.Id, studentA.Id, day, "Phụ huynh tự ghi"));
-    await ExpectStatus(403, () => health.AddAllergy(guardianA.Id, studentA.Id, "Hải sản", null));
+    await ExpectStatus(403, () => health.AddAllergy(guardianA.Id, studentB.Id, "Hải sản", null));
+    await ExpectStatus(403, () => health.UpdateAllergy(guardianA.Id, allergyId, "Đậu phộng", null));
+    await ExpectStatus(403, () => health.DeleteAllergy(guardianA.Id, allergyId));
+    var guardianAllergyId = await health.AddAllergy(guardianA.Id, studentA.Id, "Mè", null);
+    var guardianProfile = await health.GetStudentHealthProfile(guardianA.Id, studentA.Id);
+    Check(guardianProfile.CanDeclareAllergies && guardianProfile.Allergies.Any(x => x.Id == guardianAllergyId && x.CanEdit),
+        "A linked guardian can maintain their own allergy declaration.");
+    await health.UpdateAllergy(guardianA.Id, guardianAllergyId, "Mè", "Tránh dầu mè");
+    await health.DeleteAllergy(guardianA.Id, guardianAllergyId);
     await ExpectStatus(403, () => health.AddVaccination(guardianA.Id, studentA.Id, "Viêm gan B", 1, day));
     await ExpectStatus(403, () => health.RecordGrowth(guardianA.Id, studentA.Id, day, 14m, 95m, StatureMethod.StandingHeight));
     await ExpectStatus(403, () => health.GetPendingGrowthAlertsAsync(guardianA.Id));
@@ -229,8 +237,8 @@ try
     await ExpectStatus(403, () => health.GetStudentHealthProfile(outsider.Id, studentA.Id));
     await ExpectStatus(403, () => health.GetStudentHealthProfile(outsider.Id, studentB.Id));
 
-    var principalExamId = await health.AddHealthRecord(principal.Id, studentB.Id, day.AddDays(-2), "BGH ghi nhận khám bổ sung");
-    await health.DeleteHealthRecord(principal.Id, principalExamId);
+    await ExpectStatus(403, () => health.AddHealthRecord(principal.Id, studentB.Id, day.AddDays(-2), "BGH ghi nhận khám bổ sung"));
+    await ExpectStatus(403, () => health.AddAllergy(principal.Id, studentA.Id, "Hải sản", null));
 
     // 4. WHO 60-61 month transition test on Student B
     var m60Date = studentB.DateOfBirth.AddMonths(60);
@@ -435,6 +443,10 @@ try
           pendingQueue.ReferenceIssues.Any(x => x.GrowthRecordId == missingRefResult.GrowthRecordId && x.IssueStatus == HealthService.StatusMissingReference),
         "Pending queue must include both OutOfReferenceRange and MissingReference issues.");
 
+    await ExpectStatus(403, () => health.VerifyGrowthAlertAsync(
+        principal.Id, m61Result.GrowthRecordId, GrowthIndicator.BodyMassIndexForAge,
+        resolutionNote: null, resolutionStatus: HealthService.VerificationOutcomeVerified,
+        createFollowUpHealthRecord: false));
     var verification = await health.VerifyGrowthAlertAsync(
         healthStaff.Id,
         m61Result.GrowthRecordId,
@@ -543,6 +555,15 @@ try
 
     PortionIngredientInput P(string key, decimal g) => new(ingIds[key], g);
 
+    async Task<WeeklyMenuDetail> SubmitAndApprove(long menuId)
+    {
+        var draft = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, menuId);
+        foreach (var item in draft.AllergyWarnings.SelectMany(w => w.MatchedItems.Select(i => (w.StudentId, i.PortionId))).Distinct())
+            await menus.SaveStudentSubstitutionAsync(healthStaff.Id, menuId, item.StudentId, item.PortionId, "Cháo gà nấu riêng", default);
+        await menus.SubmitForApprovalAsync(healthStaff.Id, menuId);
+        return await menus.SetPublishStatusAsync(principal.Id, menuId, publish: true);
+    }
+
     async Task<WeeklyMenuDetail> BuildAndVerifyMenu(
         long groupId,
         (DateOnly Date, MealSlot Slot, string Dish, PortionIngredientInput[] Items)[] portions,
@@ -556,7 +577,7 @@ try
         foreach (var p in portions)
             await menus.AddPortionAsync(healthStaff.Id, created.Id, p.Date, p.Slot, p.Dish, p.Items);
         if (publish)
-            await menus.SetPublishStatusAsync(healthStaff.Id, created.Id, publish: true);
+            await SubmitAndApprove(created.Id);
 
         var detail = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, created.Id);
         var mon = detail.Days[0];
@@ -619,7 +640,10 @@ try
     await ExpectStatus(403, () => menus.GetWeeklyMenuDetailAsync(guardianA.Id, mamMenu.Id));
 
     // Publish GMAM menu
-    mamMenu = await menus.SetPublishStatusAsync(healthStaff.Id, mamMenu.Id, publish: true);
+    await ExpectStatus(403, () => menus.SetPublishStatusAsync(healthStaff.Id, mamMenu.Id, publish: true));
+    await ExpectStatus(409, () => menus.SetPublishStatusAsync(principal.Id, mamMenu.Id, publish: true));
+    await ExpectStatus(409, () => menus.SubmitForApprovalAsync(healthStaff.Id, mamMenu.Id));
+    mamMenu = await SubmitAndApprove(mamMenu.Id);
 
     await BuildAndVerifyMenu(ageGroupChoi.Id, [
         (monday, MealSlot.Breakfast, "Cháo thịt heo bí đỏ", [P("rice", 50), P("pork", 35), P("pumpkin", 35), P("oil", 6)]),
@@ -715,7 +739,7 @@ try
     await menus.AddPortionAsync(healthStaff.Id, allergenTestMenu.Id, nextMonday, MealSlot.Lunch, "Cơm trộn lạc nhân", [new(ingIds["rice"], 50m), new(lacIng.Id, 10m)]);
     await menus.AddPortionAsync(healthStaff.Id, allergenTestMenu.Id, nextMonday.AddDays(1), MealSlot.Lunch, "Bún trộn sốt nhà bếp", [new(ingIds["rice"], 50m), new(compoundIng.Id, 15m)]);
     await menus.AddPortionAsync(healthStaff.Id, allergenTestMenu.Id, nextMonday.AddDays(2), MealSlot.AfternoonSnack, "Bánh quy xế chiều", [new(unverifiedIng.Id, 30m)]);
-    await menus.SetPublishStatusAsync(healthStaff.Id, allergenTestMenu.Id, publish: true);
+    await SubmitAndApprove(allergenTestMenu.Id);
 
     var allergenStaffView = await menus.GetWeeklyMenuDetailAsync(healthStaff.Id, allergenTestMenu.Id);
     Check(allergenStaffView.AllergenCheckStatus == MenuPlanningService.AllergenCheckNeedsReview,

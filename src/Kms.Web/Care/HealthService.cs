@@ -61,7 +61,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         long actor, long studentId, DateOnly examinedOn, string? notes,
         bool flagAlert = false, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var cleanNotes = CareScope.Text(notes, 2000, "Ghi chú khám sức khỏe");
         var now = scope.UtcNow;
 
@@ -102,7 +102,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         long actor, long healthRecordId, DateOnly examinedOn, string? notes,
         bool flagAlert = false, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var cleanNotes = CareScope.Text(notes, 2000, "Ghi chú khám sức khỏe");
         var existing = await db.HealthRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Id == healthRecordId, ct)
             ?? throw new CareFailure(404, "Không tìm thấy bản ghi khám sức khỏe.");
@@ -136,7 +136,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
 
     public async Task DeleteHealthRecord(long actor, long healthRecordId, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var existing = await db.HealthRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Id == healthRecordId, ct)
             ?? throw new CareFailure(404, "Không tìm thấy bản ghi khám sức khỏe.");
         var now = scope.UtcNow;
@@ -154,12 +154,12 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
     public async Task<long> AddAllergy(
         long actor, long studentId, string? allergen, string? instructions, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
         var cleanAllergen = CareScope.Text(allergen, 150, "Tác nhân dị ứng");
         var cleanInstructions = CareScope.OptionalText(instructions, 1000, "Hướng dẫn xử trí dị ứng");
         var now = scope.UtcNow;
 
         await using var tx = await scope.LockStudent(studentId, ct);
+        await RequireAllergyWrite(actor, studentId, null, ct);
         var student = await db.Students.AsNoTracking().SingleAsync(x => x.Id == studentId, ct);
 
         var existingAllergens = await db.StudentAllergies.AsNoTracking()
@@ -199,7 +199,6 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
     public async Task UpdateAllergy(
         long actor, long allergyId, string? allergen, string? instructions, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
         var cleanAllergen = CareScope.Text(allergen, 150, "Tác nhân dị ứng");
         var cleanInstructions = CareScope.OptionalText(instructions, 1000, "Hướng dẫn xử trí dị ứng");
         var existing = await db.StudentAllergies.AsNoTracking().SingleOrDefaultAsync(x => x.Id == allergyId, ct)
@@ -207,6 +206,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         var now = scope.UtcNow;
 
         await using var tx = await scope.LockStudent(existing.StudentId, ct);
+        await RequireAllergyWrite(actor, existing.StudentId, existing.RecordedById, ct);
         var otherAllergens = await db.StudentAllergies.AsNoTracking()
             .Where(x => x.StudentId == existing.StudentId && x.Id != allergyId)
             .Select(x => x.Allergen)
@@ -214,7 +214,8 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         if (otherAllergens.Any(x => string.Equals(x.Trim(), cleanAllergen, StringComparison.OrdinalIgnoreCase)))
             throw new CareFailure(409, $"Tác nhân dị ứng \"{cleanAllergen}\" đã tồn tại trong hồ sơ của trẻ.");
 
-        var allergy = await db.StudentAllergies.SingleAsync(x => x.Id == allergyId, ct);
+        var allergy = await db.StudentAllergies.SingleOrDefaultAsync(x => x.Id == allergyId, ct)
+            ?? throw new CareFailure(404, "Không tìm thấy thông tin dị ứng.");
         allergy.Allergen = cleanAllergen;
         allergy.Instructions = cleanInstructions;
 
@@ -226,13 +227,14 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
 
     public async Task DeleteAllergy(long actor, long allergyId, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
         var existing = await db.StudentAllergies.AsNoTracking().SingleOrDefaultAsync(x => x.Id == allergyId, ct)
             ?? throw new CareFailure(404, "Không tìm thấy thông tin dị ứng.");
         var now = scope.UtcNow;
 
         await using var tx = await scope.LockStudent(existing.StudentId, ct);
-        var allergy = await db.StudentAllergies.SingleAsync(x => x.Id == allergyId, ct);
+        var allergy = await db.StudentAllergies.SingleOrDefaultAsync(x => x.Id == allergyId, ct)
+            ?? throw new CareFailure(404, "Không tìm thấy thông tin dị ứng.");
+        await RequireAllergyWrite(actor, allergy.StudentId, allergy.RecordedById, ct);
         db.StudentAllergies.Remove(allergy);
 
         scope.Audit(actor, "care.allergy.delete", "StudentAllergy",
@@ -241,10 +243,17 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         await tx.CommitAsync(ct);
     }
 
+    private async Task RequireAllergyWrite(long actor, long studentId, long? recorder, CancellationToken ct)
+    {
+        if (await scope.IsHealthStaff(actor, ct)) return;
+        if ((recorder is null || recorder == actor) && await scope.IsGuardian(actor, studentId, ct)) return;
+        throw new CareFailure(403, "Phụ huynh chỉ được khai báo dị ứng cho con và cập nhật thông tin do mình nhập.");
+    }
+
     public async Task<long> AddVaccination(
         long actor, long studentId, string? vaccine, int doseNumber, DateOnly givenOn, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var cleanVaccine = CareScope.Text(vaccine, 150, "Tên vắc-xin");
         if (doseNumber is < 1 or > 20)
             throw new CareFailure(400, "Số mũi tiêm phải từ 1 đến 20.");
@@ -282,7 +291,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
     public async Task UpdateVaccination(
         long actor, long vaccinationId, string? vaccine, int doseNumber, DateOnly givenOn, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var cleanVaccine = CareScope.Text(vaccine, 150, "Tên vắc-xin");
         if (doseNumber is < 1 or > 20)
             throw new CareFailure(400, "Số mũi tiêm phải từ 1 đến 20.");
@@ -314,7 +323,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
 
     public async Task DeleteVaccination(long actor, long vaccinationId, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var existing = await db.VaccinationRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Id == vaccinationId, ct)
             ?? throw new CareFailure(404, "Không tìm thấy bản ghi tiêm chủng.");
         var now = scope.UtcNow;
@@ -333,7 +342,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         long actor, long studentId, DateOnly measuredOn, decimal weightKg, decimal statureCm,
         StatureMethod statureMethod, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         ValidateGrowthInputs(weightKg, statureCm, statureMethod);
 
         var now = scope.UtcNow;
@@ -366,7 +375,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         long actor, long growthRecordId, DateOnly measuredOn, decimal weightKg, decimal statureCm,
         StatureMethod statureMethod, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         ValidateGrowthInputs(weightKg, statureCm, statureMethod);
 
         var existing = await db.GrowthRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Id == growthRecordId, ct)
@@ -402,7 +411,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
 
     public async Task DeleteGrowthRecord(long actor, long growthRecordId, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var existing = await db.GrowthRecords.AsNoTracking().SingleOrDefaultAsync(x => x.Id == growthRecordId, ct)
             ?? throw new CareFailure(404, "Không tìm thấy bản ghi đo tăng trưởng.");
         var now = scope.UtcNow;
@@ -510,10 +519,14 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         var student = await db.Students.AsNoTracking().SingleOrDefaultAsync(x => x.Id == studentId, ct)
             ?? throw new CareFailure(404, "Không tìm thấy hồ sơ học sinh.");
 
-        var allergies = await db.StudentAllergies.AsNoTracking()
-            .Where(x => x.StudentId == studentId)
-            .OrderBy(x => x.Allergen)
-            .Select(x => new StudentAllergySummary(x.Id, x.Allergen, x.Instructions))
+        var isHealthStaff = await scope.IsHealthStaff(actor, ct);
+        var isGuardian = await scope.IsGuardian(actor, studentId, ct);
+        var allergies = await (from allergy in db.StudentAllergies.AsNoTracking()
+                               join recorder in db.Users.AsNoTracking() on allergy.RecordedById equals recorder.Id
+                               where allergy.StudentId == studentId
+                               orderby allergy.Allergen
+                               select new StudentAllergySummary(allergy.Id, allergy.Allergen, allergy.Instructions,
+                                   recorder.DisplayName, isHealthStaff || (isGuardian && allergy.RecordedById == actor)))
             .ToListAsync(ct);
 
         var vaccinations = await (from vac in db.VaccinationRecords.AsNoTracking()
@@ -555,7 +568,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
 
         return new StudentHealthProfile(
             student.Id, student.Code, student.FullName, student.DateOfBirth, student.Sex,
-            allergies, vaccinations, healthRecords, growthRecords);
+            allergies, vaccinations, healthRecords, growthRecords, isGuardian);
     }
 
     /// <summary>
@@ -1045,7 +1058,7 @@ public sealed class HealthService(KmsDbContext db, CareScope scope)
         bool createFollowUpHealthRecord = false,
         CancellationToken ct = default)
     {
-        await scope.RequireSchoolAlertsAccess(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         if (!Enum.IsDefined(indicator))
             throw new CareFailure(400, "Chỉ số tăng trưởng không hợp lệ.");
 

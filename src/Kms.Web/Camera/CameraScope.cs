@@ -1,5 +1,6 @@
 using System.Data;
 using Kms.Web.Data;
+using Kms.Web.School;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -12,6 +13,8 @@ public sealed class CameraFailure(int status, string message) : Exception(messag
 
 public sealed class CameraScope(KmsDbContext db, TimeProvider clock, IConfiguration configuration)
 {
+    internal const string DuplicateRequestNote = "Ẩn bản ghi trùng do lỗi gửi biểu mẫu.";
+
     private static readonly TimeZoneInfo SchoolZone = ResolveSchoolZone();
 
     public DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
@@ -79,6 +82,51 @@ public sealed class CameraScope(KmsDbContext db, TimeProvider clock, IConfigurat
 
     public Task<bool> IsTeacherOfClass(long actor, long classroomId, DateOnly day, CancellationToken ct) =>
         Assignments(actor, day).AnyAsync(x => x.ClassroomId == classroomId, ct);
+
+    public IQueryable<long> CameraReviewers(long classroomId)
+    {
+        var today = Today;
+        var roleName = SchoolSetup.Teacher.ToUpperInvariant();
+        return (from assignment in db.ClassAssignments.AsNoTracking()
+                join membership in db.UserRoles.AsNoTracking() on assignment.StaffUserId equals membership.UserId
+                join role in db.Roles.AsNoTracking() on membership.RoleId equals role.Id
+                where assignment.ClassroomId == classroomId && assignment.Role == ClassStaffRole.LeadTeacher &&
+                      assignment.StartsOn <= today && (assignment.EndsOn == null || assignment.EndsOn >= today) &&
+                      role.NormalizedName == roleName
+                select assignment.StaffUserId).Distinct();
+    }
+
+    internal IQueryable<CameraRequest> HiddenRequests(long actor, bool hasStaffAccess) =>
+        db.CameraRequests.AsNoTracking().Where(request => request.ReviewNotes == DuplicateRequestNote ||
+            (!hasStaffAccess && request.Status == CameraReviewStatus.Approved &&
+             request.GuardianAccessApprovedAtUtc == null &&
+             db.GuardianStudents.Any(g => g.GuardianUserId == actor && g.StudentId == request.StudentId) &&
+             !db.IncidentMinutes.Any(m => m.CameraRequestId == request.Id) &&
+             !db.ViewingAppointments.Any(a => a.CameraRequestId == request.Id)));
+
+    internal IQueryable<Notification> Notices(long actor, IReadOnlyList<string> hiddenRequestLinks) =>
+        db.Notifications.AsNoTracking().Where(n => n.RecipientId == actor && n.EventKey.StartsWith("camera-") &&
+            (n.RelativeUrl == null || !hiddenRequestLinks.Contains(n.RelativeUrl)));
+
+    internal static int AttentionCount(IReadOnlyList<long> pendingIds, IReadOnlyList<string?> unreadLinks)
+    {
+        var links = unreadLinks.ToHashSet();
+        return unreadLinks.Count + pendingIds.Count(id => !links.Contains($"/camera?request={id}"));
+    }
+
+    public async Task<List<long>> PendingReviewIds(long actor, CancellationToken ct)
+    {
+        if (!await IsInRole(actor, SchoolSetup.Teacher, ct)) return [];
+        var rooms = Assignments(actor, Today).Where(a => a.Role == ClassStaffRole.LeadTeacher)
+            .Select(a => a.ClassroomId);
+        return await (from request in db.CameraRequests.AsNoTracking()
+                      join device in db.CameraDevices.AsNoTracking() on request.CameraDeviceId equals device.Id
+                      where request.Status == CameraReviewStatus.PendingReview && rooms.Contains(device.ClassroomId) &&
+                          (request.ReviewNotes == null || request.ReviewNotes != DuplicateRequestNote) &&
+                          (request.RequestedById != actor || !db.GuardianStudents.Any(g => g.GuardianUserId == actor &&
+                              g.StudentId == request.StudentId))
+                      select request.Id).ToListAsync(ct);
+    }
 
     public Task<List<long>> UsersInRole(string roleName, CancellationToken ct)
     {

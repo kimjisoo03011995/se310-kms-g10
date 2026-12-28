@@ -57,7 +57,6 @@ public sealed class Pickup(
         string? name, string? phone, string? identityNumber, IFormFile? photo, CancellationToken ct)
     {
         await scope.RequireGuardian(actor, student, true, ct);
-        var username = AttendanceScope.Text(account, 256, "Tên tài khoản");
         var delegateName = AttendanceScope.Text(name, 150, "Họ tên người đón");
         var delegatePhone = AttendanceScope.Text(phone, 32, "Số điện thoại");
         var cccd = AttendanceScope.Text(identityNumber, 12, "CCCD");
@@ -72,16 +71,17 @@ public sealed class Pickup(
             throw new AttendanceFailure(400, "Hãy đăng ký tối thiểu 30 phút trước giờ tan học, trong vòng 31 ngày tới.");
         if (!await scope.Placements(day).AnyAsync(x => x.StudentId == student, ct))
             throw new AttendanceFailure(409, "Trẻ chưa có lớp vào ngày đã chọn.");
-        var normalized = username.ToUpperInvariant();
-        var userId = await db.Users.Where(x => x.NormalizedUserName == normalized)
-            .Select(x => (long?)x.Id).SingleOrDefaultAsync(ct)
-            ?? throw new AttendanceFailure(400, "Không tìm thấy tài khoản người đón đã đăng ký.");
-        if (userId == actor)
-            throw new AttendanceFailure(400, "Hãy chọn tài khoản của người đón hộ.");
-        var otherGuardian = await db.GuardianStudents.AnyAsync(x =>
-            x.StudentId == student && x.GuardianUserId == userId && x.CanPickUp, ct);
-        if (otherGuardian)
-            throw new AttendanceFailure(400, "Tài khoản này đã có quyền đón trẻ trực tiếp.");
+        long? userId = null;
+        if (!string.IsNullOrWhiteSpace(account))
+        {
+            var normalized = account.Trim().ToUpperInvariant();
+            userId = await db.Users.Where(x => x.NormalizedUserName == normalized)
+                .Select(x => (long?)x.Id).SingleOrDefaultAsync(ct)
+                ?? throw new AttendanceFailure(400, "Không tìm thấy tài khoản người đón đã đăng ký.");
+            if (userId == actor || await db.GuardianStudents.AnyAsync(x =>
+                    x.StudentId == student && x.GuardianUserId == userId && x.CanPickUp, ct))
+                throw new AttendanceFailure(400, "Tài khoản này đã có quyền đón trẻ trực tiếp.");
+        }
 
         if (photo is null || photo.Length is < 12 or > MaxPhotoBytes)
             throw new AttendanceFailure(400, "Cần ảnh JPEG hoặc PNG từ 12 byte đến 2 MB.");
@@ -160,7 +160,7 @@ public sealed class Pickup(
     }
 
     public async Task Review(long actor, long classroom, long requestId, bool release,
-        string? rejectionReason, CancellationToken ct)
+        string? rejectionReason, CancellationToken ct, string? identityLastFour = null)
     {
         var reason = release ? null : AttendanceScope.Text(rejectionReason, 500, "Lý do cảnh báo");
         await using var tx = await scope.LockClass(classroom, ct);
@@ -185,8 +185,19 @@ public sealed class Pickup(
         var topic = release ? "pickup.released" : "pickup.rejected";
         if (release)
         {
-            var delegation = await RequireRecipient(pickup.RequestedById, record.StudentId,
-                pickup.PickupDelegationId, now, ct);
+            PickupDelegation? delegation;
+            if (pickup.PickupSessionId is null && pickup.PickupDelegationId is long authorizationId)
+            {
+                delegation = await RequireGateAuthorization(authorizationId, record.StudentId, now, ct);
+                var identity = dataProtection.CreateProtector("Kms.Pickup.IdentityNumber.v1")
+                    .Unprotect(delegation.IdentityNumberCiphertext);
+                if (identityLastFour is null || identityLastFour.Length != 4 ||
+                    !identity.EndsWith(identityLastFour, StringComparison.Ordinal))
+                    throw new AttendanceFailure(400, "Bốn số cuối trên giấy tờ không khớp thông tin đã đăng ký.");
+            }
+            else
+                delegation = await RequireRecipient(pickup.RequestedById, record.StudentId,
+                    pickup.PickupDelegationId, now, ct);
             var recipient = delegation?.DelegateName ?? await db.Users.Where(x => x.Id == pickup.RequestedById)
                 .Select(x => x.DisplayName).SingleAsync(ct);
             pickup.Status = PickupRequestStatus.Approved;
@@ -225,6 +236,42 @@ public sealed class Pickup(
         scope.Audit(actor, topic, "pickupRequest", pickup.Id, pickup.Status.ToString(), now);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+    }
+
+    public async Task BeginGatePickup(long actor, long classroom, long delegationId, CancellationToken ct)
+    {
+        await using var tx = await scope.LockClass(classroom, ct);
+        var now = scope.UtcNow;
+        var day = AttendanceScope.LocalDate(now);
+        await scope.RequireTeacher(actor, classroom, day, ct);
+        var record = await (from authorization in db.PickupDelegations
+                            join attendance in db.AttendanceRecords on authorization.StudentId equals attendance.StudentId
+                            where authorization.Id == delegationId && attendance.ClassroomId == classroom &&
+                                attendance.SchoolDate == day && attendance.Status == AttendanceStatus.CheckedIn
+                            select attendance).SingleOrDefaultAsync(ct)
+            ?? throw new AttendanceFailure(404, "Trẻ chưa check-in hoặc đã được bàn giao.");
+        var authorizationAtGate = await RequireGateAuthorization(delegationId, record.StudentId, now, ct);
+        if (!await db.PickupRequests.AnyAsync(x => x.AttendanceRecordId == record.Id && x.PickupDelegationId == delegationId &&
+                x.Status == PickupRequestStatus.Pending && x.RequestedAtUtc > now.Subtract(ScanReviewWindow), ct))
+        {
+            db.PickupRequests.Add(new PickupRequest
+            {
+                AttendanceRecordId = record.Id, RequestedById = authorizationAtGate.GuardianUserId,
+                PickupDelegationId = delegationId, Status = PickupRequestStatus.Pending, RequestedAtUtc = now
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+    }
+
+    private async Task<PickupDelegation> RequireGateAuthorization(long delegationId, long studentId, DateTime now, CancellationToken ct)
+    {
+        var authorization = await db.PickupDelegations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == delegationId &&
+            x.StudentId == studentId && x.DelegateUserId == null && x.RevokedAtUtc == null &&
+            x.ValidFromUtc <= now && x.ValidUntilUtc > now, ct)
+            ?? throw new AttendanceFailure(409, "Ủy quyền đón hộ chưa có hiệu lực hoặc đã hết hạn.");
+        await scope.RequireGuardian(authorization.GuardianUserId, studentId, true, ct);
+        return authorization;
     }
 
     public async Task<(string Path, string ContentType)> ReadPortrait(long actor, long classroom,

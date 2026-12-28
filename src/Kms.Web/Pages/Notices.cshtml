@@ -1,0 +1,17 @@
+@page "/thong-bao"
+@model Kms.Web.Pages.NoticesModel
+@{
+    Layout = "_SchoolLayout";
+    ViewData["Title"] = "Thông báo";
+}
+<header class="school-page-head">
+    <div class="school-page-head-main">
+        <div class="school-page-meta"><p>@SchoolNavigation.FormatFullDate(Model.Today)</p></div>
+        <div class="school-title-row">
+            <svg class="kms-icon school-title-icon school-title-icon--journal" aria-hidden="true"><use href="/school/icons.svg#messages-square"/></svg>
+            <h1>Thông báo</h1>
+        </div>
+        <p class="school-page-desc">Xem những thông báo được gửi đến tài khoản của bạn.</p>
+    </div>
+</header>
+<partial name="_NoticePanel" model="Model.Panel" />

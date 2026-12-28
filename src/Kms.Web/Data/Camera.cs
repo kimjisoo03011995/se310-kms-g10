@@ -30,6 +30,7 @@ public sealed class CameraRequest
     public DateTime RequestedAtUtc { get; set; }
     public long? ReviewedById { get; set; }
     public DateTime? ReviewedAtUtc { get; set; }
+    public DateTime? GuardianAccessApprovedAtUtc { get; set; }
     [MaxLength(1000)] public string? ReviewNotes { get; set; }
 }
 

@@ -412,12 +412,6 @@ internal static class SchoolDemoSeed
                 await menus.AddPortionAsync(actor, menuId, p.ServesOn, p.Slot, p.DishName, p.Ingredients);
         }
 
-        var isPublished = await db.WeeklyMenus.AsNoTracking()
-            .Where(x => x.Id == menuId)
-            .Select(x => x.PublishedAtUtc != null)
-            .SingleAsync();
-        if (!isPublished)
-            await menus.SetPublishStatusAsync(actor, menuId, publish: true);
     }
 
     private static async Task Assign(KmsDbContext db, long room, long staff, SchoolYear year, ClassStaffRole role)

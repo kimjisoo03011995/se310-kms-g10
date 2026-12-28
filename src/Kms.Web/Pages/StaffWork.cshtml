@@ -1,0 +1,58 @@
+@page "/cong-viec"
+@model Kms.Web.Pages.StaffWorkModel
+@{
+    Layout = "_SchoolLayout";
+    ViewData["Title"] = "Công việc nội bộ";
+}
+<header class="school-page-head">
+    <div class="school-page-head-main">
+        <h1>Công việc nội bộ</h1>
+    </div>
+</header>
+@if (Model.People.Count > 0)
+{
+    <section class="school-card">
+        <h2>@(Model.IsManagement ? "Giao việc hoặc gửi tin nhắn" : "Nhắn tin cho Ban giám hiệu")</h2>
+        <div asp-validation-summary="All"></div>
+        <form method="post" asp-page-handler="Send">
+            <div class="grid">
+                <label>Người nhận
+                    <select name="recipientId" required>
+                        <option value="">Chọn người nhận</option>
+                        @foreach (var person in Model.People)
+                        {
+                            <option value="@person.Id">@(string.Equals(person.Name.Trim(), person.Role, StringComparison.OrdinalIgnoreCase) ? person.Role : $"{person.Name} · {person.Role}")</option>
+                        }
+                    </select>
+                </label>
+                <label>Tiêu đề <input name="title" maxlength="100" required></label>
+            </div>
+            <label>Nội dung <textarea name="body" rows="4" maxlength="1000" required></textarea></label>
+            <div class="actions"><button type="submit">Gửi</button></div>
+        </form>
+    </section>
+}
+<section class="school-card" data-paged-items="article" data-page-label="Trang công việc nội bộ">
+    <h2>@(Model.IsManagement ? "Tin đã gửi và đã nhận" : "Việc được giao và tin nhắn với BGH")
+        <span class="kms-unread" data-unread-for="/cong-viec" hidden></span>
+    </h2>
+    @if (Model.Items.Count == 0)
+    {
+        <p class="muted">Chưa có tin nhắn nội bộ.</p>
+    }
+    @foreach (var item in Model.Items)
+    {
+        <article id="tin-@item.Id">
+            <h3>@item.Title</h3>
+            <p style="white-space:pre-wrap">@item.Body</p>
+            <small>@item.CreatedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</small>
+            @if (item.ReadAtUtc is null)
+            {
+                <form method="post" asp-page-handler="Read">
+                    <input type="hidden" name="id" value="@item.Id">
+                    <button type="submit" class="secondary">Đánh dấu đã đọc</button>
+                </form>
+            }
+        </article>
+    }
+</section>

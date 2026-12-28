@@ -27,7 +27,7 @@ public static class AssistantInputGuard
         "Người dùng hỏi quy trình dùng mã QR lớp khi đón trả trẻ. Hãy gọi GetPickupPolicy và hướng dẫn ngắn gọn kèm mã mục POL-PICKUP-01.",
         "Người dùng hỏi chính sách đơn nghỉ phép, mốc 08:00 giờ Việt Nam và điều kiện hoàn tiền ăn. Hãy gọi GetMealRefundPolicy và hướng dẫn ngắn gọn kèm mã mục POL-MEAL-01.",
         "Người dùng hỏi cách tính hoàn tiền ăn cho đơn nghỉ nhiều ngày và đơn giá kỳ trước. Hãy gọi GetMealRefundPolicy và trả lời ngắn gọn kèm mã mục POL-MEAL-01.",
-        "Người dùng hỏi các bước gửi yêu cầu xem camera nội bộ, duyệt đơn và lịch hẹn xem tại trường. Hãy gọi GetCameraRequestSteps và hướng dẫn ngắn gọn kèm mã mục POL-CAM-01.",
+        "Người dùng hỏi các bước gửi yêu cầu xem camera nội bộ, giáo viên duyệt và phụ huynh xem clip trong tài khoản. Hãy gọi GetCameraRequestSteps và hướng dẫn ngắn gọn kèm mã mục POL-CAM-01.",
         "Người dùng hỏi nối tiếp về thời hạn lưu trữ NVR và thời lượng tối đa của mỗi yêu cầu xem camera. Hãy trả lời ngắn gọn dựa trên ngữ cảnh phiên hiện tại và chính sách camera đã duyệt (POL-CAM-01).",
         "Người dùng hỏi nối tiếp chi tiết hơn về quy trình đang trao đổi trong phiên hiện tại. Hãy trả lời ngắn gọn dựa trên ngữ cảnh phiên và nêu mã mục đối chiếu.",
         "Người dùng chào hỏi hoặc hỏi tổng quan các quy trình công khai KMS (đón hộ, hoàn tiền ăn, yêu cầu camera). Hãy giới thiệu ngắn gọn ba quy trình này kèm đường dẫn."
@@ -93,7 +93,7 @@ public static class AssistantInputGuard
         if (ContainsAny(normalized, "camera", "nvr", "trích xuất", "lịch hẹn", "xem tại trường", "biên bản", "watermark"))
         {
             return Allowed("CAMERA_STEPS",
-                "Người dùng hỏi các bước gửi yêu cầu xem camera nội bộ, duyệt đơn và lịch hẹn xem tại trường. Hãy gọi GetCameraRequestSteps và hướng dẫn ngắn gọn kèm mã mục POL-CAM-01.");
+                "Người dùng hỏi các bước gửi yêu cầu xem camera nội bộ, giáo viên duyệt và phụ huynh xem clip trong tài khoản. Hãy gọi GetCameraRequestSteps và hướng dẫn ngắn gọn kèm mã mục POL-CAM-01.");
         }
 
         if (hasActiveSession && ContainsAny(normalized, "cần những gì", "cần giấy tờ gì", "làm ở đâu", "xem ở đâu", "bước tiếp theo", "chi tiết hơn", "còn gì nữa", "cụ thể"))

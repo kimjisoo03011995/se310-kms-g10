@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Kms.Web.Data;
+using Kms.Web.School;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -16,8 +17,13 @@ public sealed class LoginModel(SignInManager<KmsUser> signIn) : PageModel
 
     public async Task<IActionResult> OnPostAsync()
     {
-        if (ModelState.IsValid && (await signIn.PasswordSignInAsync(Username.Trim(), Password, false, true)).Succeeded)
-            return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/");
+        if (ModelState.IsValid && await signIn.UserManager.FindByNameAsync(Username.Trim()) is { } user)
+        {
+            var roles = await signIn.UserManager.GetRolesAsync(user);
+            if (roles.Any(role => !string.Equals(role, SchoolSetup.Caregiver, StringComparison.OrdinalIgnoreCase)) &&
+                (await signIn.PasswordSignInAsync(user, Password, false, true)).Succeeded)
+                return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/");
+        }
         ModelState.AddModelError("", "Tài khoản hoặc mật khẩu chưa đúng, hoặc tài khoản tạm khóa.");
         return Page();
     }

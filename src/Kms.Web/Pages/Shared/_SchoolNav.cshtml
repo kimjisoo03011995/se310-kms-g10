@@ -1,9 +1,11 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
 @inject Microsoft.AspNetCore.Identity.UserManager<KmsUser> Users
+@inject SchoolNavigation Navigation
 @{
     var isAuthenticated = User.Identity?.IsAuthenticated == true;
     var account = User.Identity?.Name;
     var currentUser = isAuthenticated ? await Users.GetUserAsync(User) : null;
+    var unread = isAuthenticated ? await Navigation.UnreadAsync(User, Context.RequestAborted) : new Dictionary<string, int>();
     var displayName = !string.IsNullOrWhiteSpace(currentUser?.DisplayName) ? currentUser.DisplayName : account;
     var roleLabel = SchoolNavigation.PrimaryRoleLabel(User, Config);
     var avatarInitial = SchoolNavigation.AvatarInitial(currentUser?.DisplayName, account);
@@ -28,10 +30,18 @@
                 <a href="/" aria-current="@(current == "" ? "page" : null)">
                     <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#house"/></svg>Trang chủ
                 </a>
-                @foreach (var item in SchoolNavigation.Visible(User, Config))
+                @foreach (var item in await Navigation.VisibleAsync(User, Context.RequestAborted))
                 {
                     <a href="@item.Path" aria-current="@(current == item.Path ? "page" : null)">
                         <svg class="kms-icon" aria-hidden="true"><use href="/school/icons.svg#@item.Icon"/></svg>@item.Label
+                        @if ((item.Path != "/camera" || Navigation.ShowsCameraBadge(User)) &&
+                             !Navigation.ShowsNoticeCountOnlyInModule(User, item.Path))
+                        {
+                            var count = unread.GetValueOrDefault(item.Path);
+                            var countLabel = item.Path == "/camera" ? "mục Camera cần xem" : "thông báo chưa đọc";
+                            <span class="kms-unread" data-menu-unread="@item.Path" hidden="@(count == 0)"
+                                  aria-label="@count @countLabel">@count</span>
+                        }
                     </a>
                 }
             </nav>
@@ -59,4 +69,29 @@
         }
     </div>
 </header>
+@if (isAuthenticated)
+{
+    <dialog id="kms-module-notices" class="kms-dialog kms-notice-dialog" aria-labelledby="kms-module-notices-title">
+        <div class="kms-notice-head">
+            <h2 id="kms-module-notices-title">Thông báo</h2>
+            <form method="dialog"><button type="submit" class="kms-dialog-secondary">Đóng</button></form>
+        </div>
+        <form method="post" asp-antiforgery="true" id="kms-module-notice-token" hidden></form>
+        <div data-notice-content></div>
+    </dialog>
+    <dialog id="kms-action-dialog" class="kms-dialog" aria-labelledby="kms-action-title">
+        <form method="dialog" novalidate>
+            <h2 id="kms-action-title"></h2>
+            <label class="kms-dialog-field" hidden>
+                <span data-action-field-label>Lý do</span>
+                <textarea rows="3" maxlength="500" aria-describedby="kms-action-error"></textarea>
+            </label>
+            <p id="kms-action-error" role="alert" hidden>Vui lòng nhập lý do.</p>
+            <div class="kms-dialog-actions">
+                <button type="button" class="kms-dialog-secondary" data-action-cancel>Hủy</button>
+                <button type="submit" class="kms-dialog-primary" data-action-confirm>Xác nhận</button>
+            </div>
+        </form>
+    </dialog>
+}
 <script src="/school/navigation.js" asp-append-version="true" defer></script>

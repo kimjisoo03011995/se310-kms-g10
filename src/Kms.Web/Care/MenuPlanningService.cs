@@ -92,14 +92,15 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
                 PublishedAtUtc: x.m.PublishedAtUtc,
                 CreatedByName: x.CreatedByName,
                 PortionCount: stat?.PortionCount ?? 0,
-                DaysPlannedCount: stat?.DaysPlannedCount ?? 0);
+                DaysPlannedCount: stat?.DaysPlannedCount ?? 0,
+                SubmittedAtUtc: x.m.SubmittedAtUtc);
         }).ToList();
     }
 
     public async Task<WeeklyMenuDetail> CreateWeeklyMenuAsync(
         long actor, long ageGroupId, DateOnly weekStartsOn, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         if (weekStartsOn == default || weekStartsOn.Year is < 2000 or > 2100)
             throw new CareFailure(400, "Ngày bắt đầu tuần thực đơn không hợp lệ.");
         if (weekStartsOn.DayOfWeek != DayOfWeek.Monday)
@@ -145,7 +146,7 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
         IReadOnlyList<PortionIngredientInput> ingredients,
         CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var cleanDish = CareScope.Text(dishName, 120, "Tên món ăn");
         if (!Enum.IsDefined(slot))
             throw new CareFailure(400, "Bữa ăn không hợp lệ (Breakfast, Lunch, AfternoonSnack).");
@@ -156,6 +157,7 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
         await using (var tx = await scope.LockWeeklyMenu(weeklyMenuId, ct))
         {
             var menu = await db.WeeklyMenus.AsNoTracking().SingleAsync(x => x.Id == weeklyMenuId, ct);
+            RequireDraft(menu);
             ValidateServesOnInWeek(servesOn, menu.WeekStartsOn);
             await EnsureIngredientsExistAsync(normalizedItems, ct);
 
@@ -194,7 +196,7 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
         IReadOnlyList<PortionIngredientInput> ingredients,
         CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var cleanDish = CareScope.Text(dishName, 120, "Tên món ăn");
         if (!Enum.IsDefined(slot))
             throw new CareFailure(400, "Bữa ăn không hợp lệ (Breakfast, Lunch, AfternoonSnack).");
@@ -210,6 +212,7 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
         await using (var tx = await scope.LockWeeklyMenu(weeklyMenuId, ct))
         {
             var menu = await db.WeeklyMenus.AsNoTracking().SingleAsync(x => x.Id == weeklyMenuId, ct);
+            RequireDraft(menu);
             ValidateServesOnInWeek(servesOn, menu.WeekStartsOn);
             await EnsureIngredientsExistAsync(normalizedItems, ct);
 
@@ -218,6 +221,8 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
             portion.Slot = slot;
             portion.DishName = cleanDish;
 
+            db.MenuStudentSubstitutions.RemoveRange(await db.MenuStudentSubstitutions
+                .Where(x => x.MenuPortionId == portionId).ToListAsync(ct));
             var oldLines = await db.MenuPortionIngredients
                 .Where(x => x.MenuPortionId == portionId)
                 .ToListAsync(ct);
@@ -246,7 +251,7 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
     public async Task<WeeklyMenuDetail> DeletePortionAsync(
         long actor, long portionId, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        await scope.RequireHealthStaff(actor, ct);
         var existingInfo = await db.MenuPortions.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == portionId, ct)
             ?? throw new CareFailure(404, "Không tìm thấy món ăn trong thực đơn.");
@@ -256,6 +261,7 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
 
         await using (var tx = await scope.LockWeeklyMenu(weeklyMenuId, ct))
         {
+            RequireDraft(await db.WeeklyMenus.AsNoTracking().SingleAsync(x => x.Id == weeklyMenuId, ct));
             var oldLines = await db.MenuPortionIngredients
                 .Where(x => x.MenuPortionId == portionId)
                 .ToListAsync(ct);
@@ -274,10 +280,72 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
         return await GetWeeklyMenuDetailAsync(actor, weeklyMenuId, ct);
     }
 
+    private static void RequireDraft(WeeklyMenu menu)
+    {
+        if (menu.SubmittedAtUtc.HasValue || menu.PublishedAtUtc.HasValue)
+            throw new CareFailure(409, "Thực đơn cần được trả về bản nháp trước khi chỉnh sửa.");
+    }
+
+    public async Task<WeeklyMenuDetail> SaveStudentSubstitutionAsync(
+        long actor, long weeklyMenuId, long studentId, long portionId, string? dishName, CancellationToken ct)
+    {
+        await scope.RequireHealthStaff(actor, ct);
+        var name = CareScope.Text(dishName, 120, "Món thay thế");
+        await using (var tx = await scope.LockWeeklyMenu(weeklyMenuId, ct))
+        {
+            RequireDraft(await db.WeeklyMenus.AsNoTracking().SingleAsync(x => x.Id == weeklyMenuId, ct));
+            var detail = await GetWeeklyMenuDetailAsync(actor, weeklyMenuId, ct);
+            var matched = detail.AllergyWarnings.Where(w => w.StudentId == studentId)
+                .SelectMany(w => w.MatchedItems).FirstOrDefault(i => i.PortionId == portionId)
+                ?? throw new CareFailure(400, "Món ăn này không có cảnh báo dị ứng của học sinh đã chọn.");
+            if (string.Equals(matched.DishName, name, StringComparison.OrdinalIgnoreCase))
+                throw new CareFailure(400, "Món thay thế phải khác món chung.");
+            var existing = await db.MenuStudentSubstitutions.FindAsync([portionId, studentId], ct);
+            if (existing is null)
+                db.MenuStudentSubstitutions.Add(new() { MenuPortionId = portionId, StudentId = studentId, DishName = name });
+            else
+                existing.DishName = name;
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        return await GetWeeklyMenuDetailAsync(actor, weeklyMenuId, ct);
+    }
+
+    public async Task<WeeklyMenuDetail> SubmitForApprovalAsync(long actor, long menuId, CancellationToken ct = default)
+    {
+        await scope.RequireHealthStaff(actor, ct);
+        await using (var tx = await scope.LockWeeklyMenu(menuId, ct))
+        {
+            var menu = await db.WeeklyMenus.SingleAsync(x => x.Id == menuId, ct);
+            RequireDraft(menu);
+            await RequireReadyForApproval(actor, menuId, ct);
+            var now = scope.UtcNow;
+            menu.SubmittedAtUtc = now;
+            var recipients = await scope.UsersInRole(scope.ManagementRole, ct);
+            await scope.NotifyAsync(recipients, $"menu-submitted:{menuId}:{now.Ticks}", "Thực đơn chờ duyệt",
+                $"Dinh dưỡng đã gửi thực đơn tuần {menu.WeekStartsOn:dd/MM/yyyy}.", $"/thuc-don?menuId={menuId}", now, ct);
+            scope.Audit(actor, "care.menu.submit", "WeeklyMenu", menuId.ToString(CultureInfo.InvariantCulture), "Submitted", now);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        return await GetWeeklyMenuDetailAsync(actor, menuId, ct);
+    }
+
+    private async Task RequireReadyForApproval(long actor, long menuId, CancellationToken ct)
+    {
+        var detail = await GetWeeklyMenuDetailAsync(actor, menuId, ct);
+        if (detail.DaysWithPortionsCount == 0)
+            throw new CareFailure(400, "Thực đơn tuần cần có ít nhất một món ăn.");
+        var substitutions = detail.Substitutions.Select(x => (x.StudentId, x.PortionId)).ToHashSet();
+        if (detail.AllergyWarnings.Any(w => w.MatchedItems.Any(i => !substitutions.Contains((w.StudentId, i.PortionId)))))
+            throw new CareFailure(409, "Cần ghi món thay thế cho từng học sinh có cảnh báo dị ứng.");
+    }
+
     public async Task<WeeklyMenuDetail> SetPublishStatusAsync(
         long actor, long weeklyMenuId, bool publish, CancellationToken ct = default)
     {
-        await scope.RequireHealthOrManagement(actor, ct);
+        if (!await scope.IsManagement(actor, ct))
+            throw new CareFailure(403, "Ban giám hiệu duyệt và công bố thực đơn.");
         var now = scope.UtcNow;
 
         await using (var tx = await scope.LockWeeklyMenu(weeklyMenuId, ct))
@@ -287,11 +355,9 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
 
             if (publish)
             {
-                var hasPortions = await db.MenuPortions.AsNoTracking()
-                    .AnyAsync(x => x.WeeklyMenuId == weeklyMenuId, ct);
-                if (!hasPortions)
-                    throw new CareFailure(400, "Thực đơn tuần cần có ít nhất một món ăn trước khi công bố.");
-
+                if (!menu.SubmittedAtUtc.HasValue || menu.PublishedAtUtc.HasValue)
+                    throw new CareFailure(409, "Chỉ duyệt thực đơn đang chờ duyệt.");
+                await RequireReadyForApproval(actor, weeklyMenuId, ct);
                 menu.PublishedAtUtc = now;
                 scope.Audit(actor, AuditActionMenuPublish, "WeeklyMenu",
                     weeklyMenuId.ToString(CultureInfo.InvariantCulture), "Published", now);
@@ -302,12 +368,13 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
                     $"menu-published:{weeklyMenuId}",
                     $"Thực đơn tuần {menu.WeekStartsOn:dd/MM/yyyy} · {group.Name}",
                     $"Nhà trường đã công bố thực đơn tuần từ {menu.WeekStartsOn:dd/MM/yyyy} đến {menu.WeekStartsOn.AddDays(6):dd/MM/yyyy} cho khối {group.Name}.",
-                    "/thuc-don",
+                    $"/thuc-don?menuId={weeklyMenuId}",
                     now, ct);
             }
             else
             {
                 menu.PublishedAtUtc = null;
+                menu.SubmittedAtUtc = null;
                 scope.Audit(actor, AuditActionMenuUnpublish, "WeeklyMenu",
                     weeklyMenuId.ToString(CultureInfo.InvariantCulture), "Draft", now);
             }
@@ -522,6 +589,11 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
             .ToList();
 
         var allergyWarnings = await BuildAllergyWarningsAsync(scopedStudentsForAllergy, flatLines, ct);
+        var studentIds = scopedStudentsForAllergy.Select(x => x.StudentId).ToArray();
+        var substitutions = await db.MenuStudentSubstitutions.AsNoTracking()
+            .Where(x => portionIds.Contains(x.MenuPortionId) && studentIds.Contains(x.StudentId))
+            .Select(x => new StudentMenuSubstitution(x.MenuPortionId, x.StudentId, x.DishName))
+            .ToListAsync(ct);
 
         var unverifiedIngredients = flatLines
             .Where(line => AllergenCatalog.GetDeclarationStatus(line.DeclaredAllergens) == AllergenCatalog.StatusNeedsReview)
@@ -562,7 +634,9 @@ public sealed class MenuPlanningService(KmsDbContext db, CareScope scope, Nutrit
             AllergyWarnings: allergyWarnings,
             AllergenCheckStatus: allergenCheckStatus,
             AllergenCheckSummary: allergenCheckSummary,
-            UnverifiedAllergenIngredients: unverifiedIngredients);
+            UnverifiedAllergenIngredients: unverifiedIngredients,
+            SubmittedAtUtc: menu.SubmittedAtUtc,
+            Substitutions: substitutions);
     }
 
     public static NutritionTotals ComputeTotals(decimal kcal, decimal proteinG, decimal fatG, decimal carbG)

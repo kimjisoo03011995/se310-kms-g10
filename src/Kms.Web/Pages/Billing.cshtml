@@ -1,6 +1,7 @@
 @page "/hoc-phi"
 @model Kms.Web.Pages.BillingModel
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
+@inject SchoolNavigation Navigation
 @{
     Layout = "_SchoolLayout";
     ViewData["Title"] = "Học phí";
@@ -25,6 +26,16 @@
                 : "Tra cứu bảng kê học phí, biên lai và trạng thái thanh toán theo từng kỳ.")
         </p>
     </div>
+    @if (Navigation.ShowsNoticeCountOnlyInModule(User, "/hoc-phi"))
+    {
+        var unread = (await Navigation.UnreadAsync(User, HttpContext.RequestAborted)).GetValueOrDefault("/hoc-phi");
+        <button type="button" class="kms-dialog-secondary hide-print" data-open-module-notices="/hoc-phi"
+                data-notice-count-button-only="true" aria-haspopup="dialog">
+            Thông báo học phí
+            <span class="kms-unread" data-unread-for="/hoc-phi" hidden="@(unread == 0)"
+                  aria-label="@unread thông báo chưa đọc">@unread</span>
+        </button>
+    }
 </header>
 <div asp-validation-summary="All"></div>
 @if (Model.CanCollect)
@@ -38,7 +49,7 @@
                     <thead>
                         <tr><th>Nhóm tuổi</th><th>Áp dụng từ</th><th>Học phí / tháng</th><th>Tiền ăn / ngày</th></tr>
                     </thead>
-                    <tbody>
+                    <tbody data-paged-items="tr" data-page-label="Trang danh sách học phí">
                     @foreach (var item in Model.CurrentSchedules)
                     {
                         <tr>
@@ -94,7 +105,7 @@
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Khoản thu</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
-                <tbody>
+                <tbody data-paged-items="tr" data-page-label="Trang danh sách học phí">
                 @foreach (var line in Model.Lines)
                 {
                     <tr><td>@line.Description</td><td>@line.Quantity</td><td>@line.UnitAmount.ToString("N0") đ</td>
@@ -166,7 +177,7 @@
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Hóa đơn</th><th>Trẻ</th><th>Lớp</th><th>Tổng thu</th><th>Trạng thái</th></tr></thead>
-                <tbody>
+                <tbody data-paged-items="tr" data-page-label="Trang danh sách học phí">
                 @foreach (var statement in Model.Statements)
                 {
                     <tr><td><a asp-route-id="@statement.Invoice.Id" asp-route-Period="@Model.MonthValue">@statement.Invoice.Code</a></td>

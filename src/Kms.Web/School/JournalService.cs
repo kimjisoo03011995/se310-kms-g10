@@ -19,7 +19,7 @@ public sealed class JournalService(KmsDbContext db, AttendanceScope scope, IWebH
     public IQueryable<ClassAssignment> StaffFor(long student, DateOnly day) =>
         from placement in scope.Placements(day)
         join assignment in db.ClassAssignments.AsNoTracking() on placement.ClassroomId equals assignment.ClassroomId
-        where placement.StudentId == student && assignment.StartsOn <= day &&
+        where placement.StudentId == student && assignment.Role == ClassStaffRole.LeadTeacher && assignment.StartsOn <= day &&
               (assignment.EndsOn == null || assignment.EndsOn >= day)
         select assignment;
 

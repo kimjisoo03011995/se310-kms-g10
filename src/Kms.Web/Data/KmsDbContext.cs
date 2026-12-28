@@ -51,6 +51,7 @@ public sealed class KmsDbContext(DbContextOptions<KmsDbContext> options)
     public DbSet<NutritionTarget> NutritionTargets => Set<NutritionTarget>();
     public DbSet<MenuPortion> MenuPortions => Set<MenuPortion>();
     public DbSet<MenuPortionIngredient> MenuPortionIngredients => Set<MenuPortionIngredient>();
+    public DbSet<MenuStudentSubstitution> MenuStudentSubstitutions => Set<MenuStudentSubstitution>();
     public DbSet<DailyJournal> DailyJournals => Set<DailyJournal>();
     public DbSet<JournalPushDevice> JournalPushDevices => Set<JournalPushDevice>();
     public DbSet<JournalPushDelivery> JournalPushDeliveries => Set<JournalPushDelivery>();
@@ -361,6 +362,11 @@ public sealed class KmsDbContext(DbContextOptions<KmsDbContext> options)
         component.HasKey(x => new { x.MenuPortionId, x.IngredientId });
         Link<MenuPortionIngredient, MenuPortion>(component, x => x.MenuPortionId);
         Link<MenuPortionIngredient, Ingredient>(component, x => x.IngredientId);
+
+        var substitution = model.Entity<MenuStudentSubstitution>().ToTable("menu_student_substitutions");
+        substitution.HasKey(x => new { x.MenuPortionId, x.StudentId });
+        substitution.HasOne<MenuPortion>().WithMany().HasForeignKey(x => x.MenuPortionId).OnDelete(DeleteBehavior.Cascade);
+        Link<MenuStudentSubstitution, Student>(substitution, x => x.StudentId);
     }
 
     private static void ConfigureCommunication(ModelBuilder model)

@@ -57,7 +57,7 @@
                 <a id="nav-scan" href="#pickup"><span aria-hidden="true">▦</span> Quét mã QR</a>
                 <a id="nav-authorization" href="#delegation"><span aria-hidden="true">↗</span> Đăng ký đón hộ</a>
                 <a id="nav-leave" href="#leave"><span aria-hidden="true">≡</span> Gửi đơn nghỉ</a>
-                <a id="nav-notices" href="#notices"><span aria-hidden="true">◷</span> Thông báo</a>
+                <a id="nav-notices" href="#notices" data-open-module-notices="/attend"><span aria-hidden="true">◷</span> Thông báo <span class="kms-unread" data-unread-for="/attend" hidden></span></a>
             </div>
             <span class="subnav-status" id="subnav-class-badge" hidden></span>
         </nav>
@@ -123,7 +123,7 @@
                             <label>Thân nhiệt (°C) <input type="number" name="temperature" min="30" max="45" step="0.1" placeholder="36,5" required></label>
                             <button class="button" type="submit">Check-in</button>
                         </form>
-                        <ul id="attendance-list" class="item-list" aria-label="Danh sách điểm danh"></ul>
+                        <ul id="attendance-list" data-paged-items="li" class="item-list" aria-label="Danh sách điểm danh"></ul>
                     </section>
 
                     <section id="pickup-panel" class="panel" aria-labelledby="pickup-title">
@@ -144,12 +144,14 @@
                             </figcaption>
                         </figure>
                         <h3 class="list-heading">Yêu cầu đang chờ</h3>
-                        <ul id="pickup-list" class="item-list"></ul>
+                        <ul id="pickup-list" data-paged-items="li" class="item-list"></ul>
+                        <h3>Ủy quyền đón hộ tại cổng</h3>
+                        <ul id="gate-pickup-list" data-paged-items="li" class="item-list"></ul>
                     </section>
 
                     <section id="leave-panel" class="panel" aria-labelledby="leave-panel-title">
                         <h2 id="leave-panel-title">Đơn nghỉ chờ duyệt</h2>
-                        <ul id="leave-list" class="item-list"></ul>
+                        <ul id="leave-list" data-paged-items="li" class="item-list"></ul>
                     </section>
 
                     <section id="meal-panel" class="panel" aria-labelledby="meal-title">
@@ -204,8 +206,12 @@
                 </section>
 
                 <section id="notices" class="panel" aria-labelledby="notices-title" hidden>
-                    <h2 id="notices-title">Thông báo đón trẻ</h2>
-                    <ul id="notices-list" class="item-list"></ul>
+                    <h2 id="notices-title">Thông báo đón trẻ <span class="kms-unread" data-unread-for="/attend" hidden></span></h2>
+                    <form method="post" asp-page="/Notices" asp-page-handler="ReadModule" data-read-module="/attend" hidden>
+                        <input type="hidden" name="module" value="/attend">
+                        <button type="submit" class="button button-secondary button-sm">Đánh dấu tất cả đã đọc</button>
+                    </form>
+                    <ul id="notices-list" data-paged-items="li" class="item-list"></ul>
                 </section>
 
                 <div id="guardian" hidden>
@@ -215,7 +221,6 @@
                         <div class="fields form-grid">
                             <label>Trẻ <select name="studentId" id="delegation-children" required></select></label>
                             <label>Ngày đón <input type="date" name="day" required></label>
-                            <label>Tên tài khoản người đón <input name="account" maxlength="256" placeholder="VD: g10-don-ho" required></label>
                             <label>Họ tên <input name="name" maxlength="150" placeholder="VD: Nguyễn Văn A" required></label>
                             <label>Số điện thoại <input type="tel" name="phone" maxlength="32" placeholder="VD: 0901234567" required></label>
                             <label>CCCD <input name="identityNumber" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="12 chữ số CCCD" autocomplete="off" required></label>
@@ -245,7 +250,7 @@
                             </div>
                         </form>
                         <h3 class="list-heading">Đơn đã gửi</h3>
-                        <ul id="guardian-leave" class="item-list"></ul>
+                        <ul id="guardian-leave" data-paged-items="li" class="item-list"></ul>
                     </section>
                 </div>
             </div>

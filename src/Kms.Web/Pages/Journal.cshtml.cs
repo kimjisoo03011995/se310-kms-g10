@@ -27,7 +27,10 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
     public ILookup<long, AttachmentLink> Attachments { get; private set; } = Array.Empty<AttachmentLink>().ToLookup(x => x.JournalId);
     public DailyJournal? Current { get; private set; }
     public IReadOnlyList<ChatEntry> Messages { get; private set; } = [];
+    public int UnreadMessageCount { get; private set; }
     public IReadOnlyList<Notification> Notifications { get; private set; } = [];
+    private IQueryable<Notification> JournalInbox => db.Notifications.Where(x => x.RecipientId == Actor &&
+        (x.EventKey.StartsWith("journal.published:") || x.EventKey.StartsWith("journal.health:")));
     public sealed record ChatEntry(Message Message, string Sender, string Recipient, bool IsMine);
     public sealed record AttachmentLink(long JournalId, long FileId, string Name);
 
@@ -40,8 +43,9 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
             placements.Any(p => p.StudentId == x.Id && myRooms.Contains(p.ClassroomId)));
         Children = await eligible.OrderBy(x => x.FullName).ToListAsync(ct);
         if (StudentId.HasValue && !Children.Any(x => x.Id == StudentId.Value)) return NotFound();
+        if (Children.Count == 0 && !await myRooms.AnyAsync(ct)) return RedirectToPage("/Notices");
         Child = StudentId is null ? Children.FirstOrDefault() : Children.Single(x => x.Id == StudentId);
-        Notifications = await db.Notifications.AsNoTracking().Where(x => x.RecipientId == Actor)
+        Notifications = await JournalInbox.AsNoTracking()
             .OrderByDescending(x => x.Id).Take(30).ToListAsync(ct);
         if (Child is null) return Page();
 
@@ -67,6 +71,8 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
             Attachments = files.ToLookup(x => x.JournalId);
         }
         Current = Journals.FirstOrDefault(x => x.SchoolDate == Today);
+        UnreadMessageCount = await db.Messages.CountAsync(x =>
+            x.StudentId == id && x.RecipientId == Actor && x.ReadAtUtc == null, ct);
         Messages = await (from msg in db.Messages.AsNoTracking()
                           join sender in db.Users on msg.SenderId equals sender.Id
                           join recipient in db.Users on msg.RecipientId equals recipient.Id
@@ -80,7 +86,7 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
     public async Task<IActionResult> OnGetNewNoticesAsync(long after, CancellationToken ct)
     {
         Response.Headers.CacheControl = "no-store";
-        var notices = await db.Notifications.AsNoTracking().Where(x => x.RecipientId == Actor && x.Id > after)
+        var notices = await JournalInbox.AsNoTracking().Where(x => x.Id > after)
             .OrderBy(x => x.Id).Take(30).Select(x => new { x.Id, x.Title, x.Body }).ToListAsync(ct);
         return new JsonResult(notices);
     }
@@ -134,18 +140,22 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
     {
         var now = scope.UtcNow;
         if (notificationId is not null)
-            await db.Notifications.Where(x => x.Id == notificationId && x.RecipientId == Actor && x.ReadAtUtc == null)
+            await JournalInbox.Where(x => x.Id == notificationId && x.ReadAtUtc == null)
                 .ExecuteUpdateAsync(x => x.SetProperty(p => p.ReadAtUtc, now), ct);
         if (messageId is not null)
+        {
             await db.Messages.Where(x => x.Id == messageId && x.StudentId == StudentId && x.RecipientId == Actor && x.ReadAtUtc == null)
                 .ExecuteUpdateAsync(x => x.SetProperty(p => p.ReadAtUtc, now), ct);
+            await db.Notifications.Where(x => x.RecipientId == Actor && x.EventKey == $"journal.message:{messageId}" && x.ReadAtUtc == null)
+                .ExecuteUpdateAsync(x => x.SetProperty(p => p.ReadAtUtc, now), ct);
+        }
         return "Đã cập nhật trạng thái đọc.";
     }, ct);
 
     public Task<IActionResult> OnPostReadAllAsync(CancellationToken ct) => Save(async () =>
     {
         var now = scope.UtcNow;
-        await db.Notifications.Where(x => x.RecipientId == Actor && x.ReadAtUtc == null)
+        await JournalInbox.Where(x => x.ReadAtUtc == null)
             .ExecuteUpdateAsync(x => x.SetProperty(p => p.ReadAtUtc, now), ct);
         return "Đã đánh dấu tất cả thông báo là đã đọc.";
     }, ct);

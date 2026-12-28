@@ -76,7 +76,7 @@
                                maxlength="@SchoolAccountRules.PasswordMaxLength" autocomplete="new-password" aria-describedby="staff-password-hint">
                         <small id="staff-password-hint" class="muted">@SchoolAccountRules.PasswordHint</small>
                     </label>
-                    <label>Vai trò <select name="role"><option value="Teacher">Giáo viên</option><option value="Caregiver">Bảo mẫu</option><option value="Accountant">Kế toán</option></select></label>
+                    <label>Vai trò <select name="role"><option value="Teacher">Giáo viên</option><option value="Accountant">Kế toán</option></select></label>
                 </div>
                 <div class="actions"><button>Tạo tài khoản</button></div>
             </form>
@@ -102,9 +102,9 @@
         </section>
     </details>
 }
-<section class="school-card school-card--primary">
+<section class="school-card school-card--primary" data-paged-items="article" data-page-label="Trang hồ sơ tuyển sinh">
     <div class="school-card-head">
-        <h2>Hồ sơ tuyển sinh</h2>
+        <h2>Hồ sơ tuyển sinh <span class="kms-unread" data-unread-for="/tuyen-sinh" hidden></span></h2>
         @if (Model.Applications.Count > 0)
         {
             <span class="billing-period-pill">@Model.Applications.Count hồ sơ</span>
@@ -128,7 +128,7 @@
             AdmissionStatus.Rejected => ($"Từ chối · {application.ReviewNotes}", "danger"),
             _ => ("Chờ duyệt", "warn")
         };
-        <article>
+        <article id="ho-so-@application.Id">
             <div class="enrollment-item-head">
                 <div>
                     <strong>@application.ChildName</strong>

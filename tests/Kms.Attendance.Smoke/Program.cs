@@ -92,6 +92,8 @@ try
         "Người đón mẫu", "0900000000", "000000000000", photo, default);
     Assert((await db.PickupDelegations.AsNoTracking().SingleAsync()).IdentityNumberCiphertext != "000000000000",
         "CCCD is protected before persistence");
+    var gateAuthorization = await pickup.AuthorizeDelegate(ids.Guardian, ids.Delegated, day, null,
+        "Người đón tại cổng", "0900000000", "000000001234", photo, default);
     clock.Utc = AttendanceScope.UtcAt(day, new TimeOnly(16, 0));
     var oldSession = await pickup.OpenSession(ids.Teacher, ids.Room, default);
     var wrongRoom = await pickup.OpenSession(ids.Outsider, ids.OtherRoom, default);
@@ -116,9 +118,15 @@ try
     Assert(await db.PickupHandovers.CountAsync() == 1, "Only one handover persists");
     Assert(await db.Notifications.CountAsync(x => x.EventKey == $"pickup.released:{direct}") == 1,
         "The release notifies the guardian exactly once");
-    var retryPortrait = await pickup.Scan(ids.Delegate, ids.Delegated, qr.Token, authorization, default);
-    await pickup.Review(ids.Teacher, ids.Room, retryPortrait, true, null, default);
-    Assert(await db.PickupHandovers.AnyAsync(x => x.PickupRequestId == retryPortrait), "Authorized delegate can collect after a valid review");
+    await Expect(403, () => pickup.BeginGatePickup(ids.Outsider, ids.Room, gateAuthorization, default));
+    await pickup.BeginGatePickup(ids.Teacher, ids.Room, gateAuthorization, default);
+    await pickup.BeginGatePickup(ids.Teacher, ids.Room, gateAuthorization, default);
+    var gateRequest = await db.PickupRequests.AsNoTracking().SingleAsync(x => x.PickupDelegationId == gateAuthorization);
+    Assert(gateRequest.PickupSessionId is null && File.Exists((await pickup.ReadPortrait(ids.Teacher, ids.Room, gateRequest.Id, default)).Path),
+        "Gate pickup reuses an accountless request and shows the registered portrait");
+    await Expect(400, () => pickup.Review(ids.Teacher, ids.Room, gateRequest.Id, true, null, default, "9999"));
+    await pickup.Review(ids.Teacher, ids.Room, gateRequest.Id, true, null, default, "1234");
+    Assert(await db.PickupHandovers.AnyAsync(x => x.PickupRequestId == gateRequest.Id), "Authorized accountless pickup is recorded");
     clock.Utc = clock.Utc.AddMinutes(6);
     await Expect(409, () => pickup.Scan(ids.Guardian, ids.Present, qr.Token, null, default));
     var renewed = await pickup.RenewSession(ids.Teacher, ids.Room, qr.SessionId, default);

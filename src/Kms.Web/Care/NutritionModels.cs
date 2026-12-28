@@ -178,7 +178,10 @@ public sealed record WeeklyMenuListItem(
     DateTime? PublishedAtUtc,
     string CreatedByName,
     int PortionCount,
-    int DaysPlannedCount);
+    int DaysPlannedCount,
+    DateTime? SubmittedAtUtc = null);
+
+public sealed record StudentMenuSubstitution(long PortionId, long StudentId, string DishName);
 
 public sealed record WeeklyMenuDetail(
     long Id,
@@ -200,4 +203,6 @@ public sealed record WeeklyMenuDetail(
     IReadOnlyList<MenuAllergyWarning> AllergyWarnings,
     string AllergenCheckStatus,
     string AllergenCheckSummary,
-    IReadOnlyList<UnverifiedAllergenIngredient> UnverifiedAllergenIngredients);
+    IReadOnlyList<UnverifiedAllergenIngredient> UnverifiedAllergenIngredients,
+    DateTime? SubmittedAtUtc,
+    IReadOnlyList<StudentMenuSubstitution> Substitutions);

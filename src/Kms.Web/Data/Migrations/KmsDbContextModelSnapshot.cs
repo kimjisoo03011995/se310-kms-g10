@@ -257,6 +257,9 @@ namespace Kms.Web.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<DateTime?>("GuardianAccessApprovedAtUtc")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<DateTime>("IncidentEndsAtUtc")
                         .HasColumnType("datetime(6)");
 
@@ -1227,6 +1230,26 @@ namespace Kms.Web.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kms.Web.Data.MenuStudentSubstitution", b =>
+                {
+                    b.Property<long>("MenuPortionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DishName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.HasKey("MenuPortionId", "StudentId");
+
+                    b.HasIndex("StudentId");
+
+                    b.ToTable("menu_student_substitutions", (string)null);
+                });
+
             modelBuilder.Entity("Kms.Web.Data.Message", b =>
                 {
                     b.Property<long>("Id")
@@ -1508,7 +1531,7 @@ namespace Kms.Web.Data.Migrations
                     b.Property<long?>("PickupDelegationId")
                         .HasColumnType("bigint");
 
-                    b.Property<long>("PickupSessionId")
+                    b.Property<long?>("PickupSessionId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("RejectionReason")
@@ -1913,6 +1936,9 @@ namespace Kms.Web.Data.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("SubmittedAtUtc")
                         .HasColumnType("datetime(6)");
 
                     b.Property<DateTime>("WeekStartsOn")
@@ -2491,6 +2517,21 @@ namespace Kms.Web.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Kms.Web.Data.MenuStudentSubstitution", b =>
+                {
+                    b.HasOne("Kms.Web.Data.MenuPortion", null)
+                        .WithMany()
+                        .HasForeignKey("MenuPortionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Kms.Web.Data.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kms.Web.Data.Message", b =>
                 {
                     b.HasOne("Kms.Web.Data.KmsUser", null)
@@ -2603,8 +2644,7 @@ namespace Kms.Web.Data.Migrations
                     b.HasOne("Kms.Web.Data.PickupSession", null)
                         .WithMany()
                         .HasForeignKey("PickupSessionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Kms.Web.Data.KmsUser", null)
                         .WithMany()

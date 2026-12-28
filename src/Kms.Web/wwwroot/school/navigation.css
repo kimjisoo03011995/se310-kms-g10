@@ -126,7 +126,8 @@ body .report-filter { grid-template-columns:repeat(3,1fr) auto; align-items:end;
 .module-card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .module-card-body { display:flex; flex-direction:column; gap:6px; }
 .module-card-body strong { display:block; font-size:16px; font-weight:760; line-height:1.35; color:#132f42; }
-.module-card-body span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; color:#455d6e; font-size:13.75px; line-height:1.48; }
+.module-card-body span:not(.kms-unread) { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; color:#455d6e; font-size:13.75px; line-height:1.48; }
+.module-card-body .kms-unread { align-self: flex-start; }
 .module-arrow { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:#f1f6f8; color:#526a7b; flex:none; transition:background-color .16s ease,color .16s ease,transform .16s ease; }
 .module-arrow .kms-icon { width:16px; height:16px; stroke-width:2.1; }
 .module-card:hover .module-arrow { background:#e1f4ef; color:var(--accent); transform:translateX(3px); }
@@ -321,3 +322,71 @@ body>main .auth-submit { width:100%; min-height:44px; margin-top:4px; font-size:
     .kms-menu a[aria-current]::after { display:block; }
     body>main [id] { scroll-margin-top:128px; }
 }
+.kms-dialog {
+    box-sizing: border-box;
+    width: min(29rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: 1.4rem;
+    border: 1px solid #cbdedc;
+    border-radius: 16px;
+    background: #fff;
+    color: #17384d;
+    box-shadow: 0 20px 60px #102b4050;
+}
+.kms-dialog::backdrop { background: #102b4066; }
+.kms-dialog h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+.kms-dialog-field { display: grid; gap: .4rem; font-weight: 650; }
+.kms-dialog-field[hidden] { display: none; }
+.kms-dialog-field textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: .65rem;
+    border: 1px solid #b7cdd8;
+    border-radius: 9px;
+    font: inherit;
+    resize: vertical;
+}
+.kms-dialog-actions { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: flex-end; margin-top: 1rem; }
+.kms-dialog-actions button {
+    padding: .65rem .9rem;
+    border: 1px solid #11786e;
+    border-radius: 9px;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.kms-dialog-primary { background: #087970; color: #fff; }
+.kms-dialog-secondary { background: #fff; color: #08645b; }
+.kms-unread {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 .3rem;
+    border-radius: 999px;
+    background: #b92d39;
+    color: white;
+    font-size: .72rem;
+    font-weight: 750;
+    vertical-align: middle;
+}
+.kms-unread[hidden] { display: none; }
+.kms-menu .kms-unread { position: absolute; top: 3px; right: 6px; pointer-events: none; }
+.kms-notice-pages[hidden] { display: none; }
+@media screen { [data-page-hidden] { display: none !important; } }
+@media print { .kms-notice-pages { display: none !important; } }
+[data-paged-items="article"] > article[id] { scroll-margin-top: 7rem; }
+.kms-notice-pages { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .8rem; }
+.kms-notice-pages button { padding: .4rem .65rem; min-height: 2.15rem; border: 1px solid #a4cfc9; border-radius: .5rem; background: white; color: #08645b; cursor: pointer; }
+.kms-notice-pages button:disabled { opacity: .45; cursor: default; }
+.kms-notice-pages [aria-current="page"] { background: #087970; color: white; }
+.kms-notice-dialog { width: min(40rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; }
+.kms-notice-head { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.kms-notice-item { padding: .7rem 0; border-top: 1px solid #d3e2e8; }
+.kms-notice-item p { margin: .35rem 0; }
+.kms-notice-item button + button { margin-left: .4rem; }
+.kms-notice-dialog button { padding: .35rem .6rem; border: 1px solid #a4cfc9; border-radius: .5rem; }
+.kms-notice-dialog button:not(:disabled) { cursor: pointer; }
+.kms-notice-dialog button:not(:disabled):hover,
+.kms-notice-dialog button:not(:disabled):focus-visible { background: #086b46; border-color: #086b46; color: #fff; }

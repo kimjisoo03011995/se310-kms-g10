@@ -80,7 +80,13 @@ public sealed class CareScope(KmsDbContext db, TimeProvider clock, IConfiguratio
     public async Task RequireSchoolAlertsAccess(long actor, CancellationToken ct)
     {
         if (!await IsHealthOrManagement(actor, ct))
-            throw new CareFailure(403, "Chỉ Nhân viên Y tế/Dinh dưỡng hoặc Ban Giám Hiệu mới có quyền xem và xử lý danh sách cảnh báo toàn trường.");
+            throw new CareFailure(403, "Chỉ nhân viên y tế hoặc Ban giám hiệu mới có quyền xem cảnh báo toàn trường.");
+    }
+
+    public async Task RequireHealthStaff(long actor, CancellationToken ct)
+    {
+        if (!await IsHealthStaff(actor, ct))
+            throw new CareFailure(403, "Chỉ nhân viên y tế mới có quyền cập nhật hồ sơ hoặc xác minh cảnh báo.");
     }
 
     public async Task<CareActorCapabilities> GetActorCapabilitiesAsync(long actor, CancellationToken ct)

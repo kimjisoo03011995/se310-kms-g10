@@ -52,7 +52,7 @@ public sealed class KmsPolicyTools(ILogger<KmsPolicyTools> logger)
         return RecordAndFormat(nameof(GetMealRefundPolicy), KmsPolicyCatalog.MealRefund);
     }
 
-    [Description("Tra cứu các bước gửi yêu cầu xem camera nội bộ, hạn lưu trữ NVR, duyệt đơn và lịch hẹn xem tại trường.")]
+    [Description("Tra cứu cách gửi yêu cầu camera, giáo viên duyệt và phụ huynh xem clip trong tài khoản.")]
     public string GetCameraRequestSteps(
         [Description("Chủ đề phụ người dùng đang hỏi, ví dụ: han luu, thoi luong, lich hen.")] string topic = "")
     {
