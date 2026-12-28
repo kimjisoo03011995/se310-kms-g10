@@ -100,10 +100,8 @@ async function run(action, button) {
 }
 
 function onSubmit(id, handler) {
-    byId(id).addEventListener('submit', event => {
-        event.preventDefault();
-        run(() => handler(event.currentTarget, event.submitter), event.submitter);
-    });
+    byId(id).addEventListener('submit', event =>
+        window.kmsSubmitOnce(event, () => run(() => handler(event.currentTarget, event.submitter), event.submitter)));
 }
 
 function action(row, title, handler, variant = '') {
@@ -163,20 +161,32 @@ async function classSnapshot() {
         rowText(details, item.title, item.temperatureCelsius == null ? '' : `${item.temperatureCelsius} °C`);
         row.append(details, statusBadge(item.status));
     }, path);
-    list('pickup-list', state.waiting, 'Chưa có yêu cầu đón cần xử lý.', (row, item) => {
-        rowText(row, item.fullName, `Người đón: ${item.recipient}`);
+    function showPickupFeedback(message, failed = false) {
+        const notice = byId('pickup-feedback');
+        notice.dataset.error = failed;
+        notice.textContent = message;
+        notice.hidden = false;
+        notice.scrollIntoView({ block: 'nearest' });
+    }
+
+    function renderPickupActions(row, item) {
         const actions = document.createElement('div');
         actions.className = 'actions';
         row.append(actions);
-        const release = action(actions, 'Xác nhận bàn giao', async () => {
+        const release = action(actions, 'Xác nhận đã đón', async () => {
             const verified = item.atGate
                 ? await window.kmsActionDialog('Đối chiếu khuôn mặt, họ tên và giấy tờ gốc trước khi bàn giao', {
-                    reason: true, action: 'Xác nhận bàn giao', fieldLabel: 'Bốn số cuối trên giấy tờ gốc', digits: true
+                    reason: true, action: 'Xác nhận đã đón', fieldLabel: 'Bốn số cuối trên giấy tờ gốc', digits: true
                 })
                 : await window.kmsActionDialog('Xác nhận đã đối chiếu đúng người đón và bàn giao trẻ?');
             if (!verified) return;
-            await request(path + `/pickups/${item.id}`, { approve: true, identityLastFour: item.atGate ? verified : null });
-            feedback('Đã ghi nhận bàn giao.');
+            try {
+                await request(path + `/pickups/${item.id}`, { approve: true, identityLastFour: item.atGate ? verified : null });
+            } catch (error) {
+                showPickupFeedback(error.message, true);
+                return;
+            }
+            showPickupFeedback('Đã xác nhận bàn giao trẻ.');
             await classSnapshot();
         });
         if (item.pickupDelegationId !== null) {
@@ -184,6 +194,9 @@ async function classSnapshot() {
             const image = document.createElement('img');
             image.alt = 'Chân dung đối chiếu người đón hộ';
             image.addEventListener('load', () => { release.disabled = false; }, { once: true });
+            image.addEventListener('error', () => {
+                showPickupFeedback('Không tải được ảnh đối chiếu. Hãy tải lại trước khi bàn giao.', true);
+            }, { once: true });
             row.insertBefore(image, actions);
             image.src = api + path + `/pickups/${item.id}/portrait`;
         }
@@ -194,13 +207,35 @@ async function classSnapshot() {
             feedback('Đã từ chối bàn giao và ghi nhận cảnh báo.');
             await classSnapshot();
         }, 'danger');
+    }
+    const gateRequests = new Map(state.waiting.filter(item => item.atGate).map(item => [item.pickupDelegationId, item]));
+    list('pickup-list', state.waiting.filter(item => !item.atGate), 'Chưa có yêu cầu đón qua QR cần xử lý.', (row, item) => {
+        rowText(row, item.fullName, `Người đón: ${item.recipient}`);
+        renderPickupActions(row, item);
     }, path);
-    list('gate-pickup-list', state.gateAuthorizations || [], 'Chưa có ủy quyền đang hiệu lực cho trẻ đã check-in.', (row, item) => {
-        rowText(row, item.fullName, `Người được ủy quyền: ${item.delegateName}`);
-        action(row, 'Đối chiếu người đón', async () => {
+    const gateAuthorizations = (state.gateAuthorizations || []).map(item => ({ ...item, waiting: gateRequests.get(item.id) }));
+    list('gate-pickup-list', gateAuthorizations, 'Chưa có đăng ký đón hộ sắp tới của lớp.', (row, item) => {
+        rowText(row, item.fullName, `${dateRange(item.day, item.day)} · Người đón: ${item.delegateName}`);
+        if (item.waiting && item.canCheckAtGate) {
+            renderPickupActions(row, item.waiting);
+            return;
+        }
+        const checkAtGate = action(row, 'Đối chiếu người đón', async () => {
             await request(path + `/gate-pickup/${item.id}`, {});
             await classSnapshot();
         });
+        checkAtGate.disabled = !item.canCheckAtGate;
+        if (checkAtGate.disabled) {
+            const note = document.createElement('small');
+            note.className = 'row-detail';
+            note.id = `gate-availability-${item.id}`;
+            note.textContent = item.alreadyReleased ? 'Trẻ đã được bàn giao.'
+                : item.day === snapshot.today && !item.hasCheckedIn
+                    ? 'Trẻ chưa check-in. Có thể đối chiếu sau khi trẻ đã đến lớp.'
+                    : `Có thể đối chiếu vào ngày ${dateRange(item.day, item.day)} khi trẻ đã check-in.`;
+            checkAtGate.setAttribute('aria-describedby', note.id);
+            row.append(note);
+        }
     }, path);
     list('leave-list', state.pending, 'Chưa có đơn nghỉ chờ duyệt.', (row, item) => {
         rowText(row, item.fullName, `${dateRange(item.startsOn, item.endsOn)} · ${item.reason}`);
@@ -255,7 +290,14 @@ async function dashboard() {
     }
     const direct = snapshot.children.filter(child => child.canPickUp);
     byId('delegation').hidden = direct.length === 0;
-    const notices = guardian || snapshot.notices.length > 0;
+    const notices = teacher || guardian || snapshot.notices.length > 0;
+    for (const badge of document.querySelectorAll('[data-menu-unread="/attend"], [data-unread-for="/attend"]')) {
+        badge.textContent = snapshot.unreadCount;
+        badge.hidden = snapshot.unreadCount === 0;
+        badge.setAttribute('aria-label', snapshot.unreadCount + ' thông báo chưa đọc');
+    }
+    const markAll = document.querySelector('[data-read-module="/attend"]');
+    if (markAll) markAll.hidden = snapshot.unreadCount === 0;
     byId('family-nav').hidden = !(guardian || delegate || notices);
     byId('nav-scan').hidden = pickups.length === 0;
     byId('nav-authorization').hidden = direct.length === 0;
@@ -279,6 +321,12 @@ async function dashboard() {
         : 'Theo dõi điểm danh lớp, quét mã QR đón trẻ và quản lý ủy quyền đón hộ.';
     optionsFor(byId('delegation-children'), direct.map(child => ({ key: child.id, name: child.fullName })));
     optionsFor(byId('leave-children'), children);
+    const delegationDay = byId('delegation').elements.day;
+    delegationDay.min = snapshot.firstDelegationDay;
+    delegationDay.max = snapshot.lastDelegationDay;
+    if (!delegationDay.value || delegationDay.value < delegationDay.min)
+        delegationDay.value = delegationDay.min;
+    byId('delegation-deadline').hidden = snapshot.firstDelegationDay === snapshot.today;
     for (const date of document.querySelectorAll('input[type=date]')) if (!date.value) date.value = snapshot.today;
     const childNames = new Map(snapshot.children.map(child => [child.id, child.fullName]));
     const leave = snapshot.leave.map(item => ({ ...item, title: childNames.get(item.studentId) ?? item.studentId }));
@@ -512,12 +560,28 @@ onSubmit('scan', async form => {
 });
 
 onSubmit('delegation', async form => {
-    const data = new FormData(form);
-    await request('/delegations', data);
-    form.elements.identityNumber.value = '';
-    form.elements.photo.value = '';
-    form.elements.photo.dispatchEvent(new Event('change', { bubbles: true }));
-    feedback('Đã đăng ký người đón hộ.');
+    const notice = byId('delegation-feedback');
+    const showResult = (message, failed) => {
+        notice.textContent = message;
+        notice.dataset.error = failed;
+        notice.hidden = !message;
+    };
+    const photo = form.elements.photo.files[0];
+    if (!photo || photo.size < 12 || photo.size > 2 * 1024 * 1024) {
+        showResult('Hãy chọn ảnh JPEG hoặc PNG dung lượng tối đa 2 MB.', true);
+        byId('delegation-photo').focus();
+        return;
+    }
+    showResult('', false);
+    try {
+        await request('/delegations', new FormData(form));
+        form.elements.identityNumber.value = '';
+        form.elements.photo.value = '';
+        form.elements.photo.dispatchEvent(new Event('change', { bubbles: true }));
+        showResult('Đã đăng ký đón hộ. Người đón mang theo CCCD để giáo viên đối chiếu tại cổng.', false);
+    } catch (error) {
+        showResult(error.message, true);
+    }
 });
 onSubmit('leave', async form => {
     const data = Object.fromEntries(new FormData(form));

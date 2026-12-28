@@ -14,6 +14,7 @@ public sealed class Pickup(
     IDataProtectionProvider dataProtection, IConfiguration configuration)
 {
     private const int MaxPhotoBytes = 2 * 1024 * 1024;
+    internal const int MaxDelegationDaysAhead = 31;
     private static readonly TimeSpan ScanReviewWindow = TimeSpan.FromMinutes(10);
     private readonly string photoDirectory = Path.Combine(environment.ContentRootPath, "App_Data", "pickup-photos");
 
@@ -63,14 +64,14 @@ public sealed class Pickup(
         if (cccd.Length != 12 || !cccd.All(char.IsAsciiDigit))
             throw new AttendanceFailure(400, "CCCD phải gồm 12 chữ số.");
         var now = scope.UtcNow;
-        if (day < scope.Today || day.DayNumber - scope.Today.DayNumber > 31)
+        if (day < scope.Today || day.DayNumber - scope.Today.DayNumber > MaxDelegationDaysAhead)
             throw new AttendanceFailure(400, "Chọn ngày đón hộ trong vòng 31 ngày tới.");
-        var starts = scope.DismissalUtc(day);
         var ends = AttendanceScope.UtcAt(day.AddDays(1), TimeOnly.MinValue);
-        if (now > starts.AddMinutes(-30))
-            throw new AttendanceFailure(400, "Hãy đăng ký tối thiểu 30 phút trước giờ tan học, trong vòng 31 ngày tới.");
-        if (!await scope.Placements(day).AnyAsync(x => x.StudentId == student, ct))
-            throw new AttendanceFailure(409, "Trẻ chưa có lớp vào ngày đã chọn.");
+        if (now > scope.DelegationCutoffUtc(day))
+            throw new AttendanceFailure(400, "Đã qua hạn đăng ký cho ngày này. Vui lòng chọn ngày đón khác.");
+        var classroom = await scope.Placements(day).Where(x => x.StudentId == student)
+            .OrderByDescending(x => x.StartsOn).Select(x => (long?)x.ClassroomId).FirstOrDefaultAsync(ct)
+            ?? throw new AttendanceFailure(409, "Trẻ chưa có lớp vào ngày đã chọn.");
         long? userId = null;
         if (!string.IsNullOrWhiteSpace(account))
         {
@@ -83,12 +84,23 @@ public sealed class Pickup(
                 throw new AttendanceFailure(400, "Tài khoản này đã có quyền đón trẻ trực tiếp.");
         }
 
+        var starts = userId is null ? AttendanceScope.UtcAt(day, TimeOnly.MinValue) : scope.DismissalUtc(day);
         if (photo is null || photo.Length is < 12 or > MaxPhotoBytes)
             throw new AttendanceFailure(400, "Cần ảnh JPEG hoặc PNG từ 12 byte đến 2 MB.");
         using var stream = new MemoryStream((int)photo.Length);
         await photo.CopyToAsync(stream, ct);
         var bytes = stream.ToArray();
         var mime = ImageType(bytes) ?? throw new AttendanceFailure(400, "Ảnh cần đúng định dạng JPEG hoặc PNG.");
+        var protector = dataProtection.CreateProtector("Kms.Pickup.IdentityNumber.v1");
+        await using var tx = await scope.LockClass(classroom, ct);
+        var existing = await db.PickupDelegations.AsNoTracking().Where(x =>
+                x.StudentId == student && x.GuardianUserId == actor && x.DelegateUserId == userId &&
+                x.ValidUntilUtc == ends && x.RevokedAtUtc == null &&
+                x.DelegateName == delegateName && x.DelegatePhone == delegatePhone)
+            .OrderBy(x => x.Id).Select(x => new { x.Id, x.IdentityNumberCiphertext }).ToListAsync(ct);
+        foreach (var candidate in existing)
+            if (ReadGateIdentity(candidate.IdentityNumberCiphertext) == cccd) return candidate.Id;
+
         var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         var file = new StoredFile
         {
@@ -96,13 +108,12 @@ public sealed class Pickup(
             ContentType = mime, Sha256 = Convert.ToHexString(SHA256.HashData(bytes)),
             SizeBytes = bytes.Length, UploadedById = actor, UploadedAtUtc = now
         };
-        var ciphertext = dataProtection.CreateProtector("Kms.Pickup.IdentityNumber.v1").Protect(cccd);
+        var ciphertext = protector.Protect(cccd);
         Directory.CreateDirectory(photoDirectory);
         var path = Path.Combine(photoDirectory, key);
-        await File.WriteAllBytesAsync(path, bytes, ct);
         try
         {
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await File.WriteAllBytesAsync(path, bytes, ct);
             db.StoredFiles.Add(file);
             await db.SaveChangesAsync(ct);
             var delegation = new PickupDelegation
@@ -113,6 +124,16 @@ public sealed class Pickup(
             };
             db.PickupDelegations.Add(delegation);
             await db.SaveChangesAsync(ct);
+            if (userId is null)
+            {
+                var teachers = await db.ClassAssignments.AsNoTracking().Where(x => x.ClassroomId == classroom &&
+                    x.Role == ClassStaffRole.LeadTeacher && x.StartsOn <= day && (x.EndsOn == null || x.EndsOn >= day))
+                    .Select(x => x.StaffUserId).ToListAsync(ct);
+                var childName = await db.Students.Where(x => x.Id == student).Select(x => x.FullName).SingleAsync(ct);
+                Notify(teachers, delegation.Id, "pickup.delegated", "Có đăng ký đón hộ",
+                    $"Phụ huynh của {childName} đã đăng ký đón hộ ngày {day:dd/MM/yyyy}.", now, "/attend#gate-pickup-list");
+                await db.SaveChangesAsync(ct);
+            }
             await tx.CommitAsync(ct);
             return delegation.Id;
         }
@@ -120,6 +141,18 @@ public sealed class Pickup(
         {
             File.Delete(path);
             throw;
+        }
+    }
+
+    private string? ReadGateIdentity(string protectedIdentity)
+    {
+        try
+        {
+            return dataProtection.CreateProtector("Kms.Pickup.IdentityNumber.v1").Unprotect(protectedIdentity);
+        }
+        catch (CryptographicException)
+        {
+            return null;
         }
     }
 
@@ -266,9 +299,10 @@ public sealed class Pickup(
 
     private async Task<PickupDelegation> RequireGateAuthorization(long delegationId, long studentId, DateTime now, CancellationToken ct)
     {
+        var tomorrow = AttendanceScope.UtcAt(AttendanceScope.LocalDate(now).AddDays(1), TimeOnly.MinValue);
         var authorization = await db.PickupDelegations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == delegationId &&
             x.StudentId == studentId && x.DelegateUserId == null && x.RevokedAtUtc == null &&
-            x.ValidFromUtc <= now && x.ValidUntilUtc > now, ct)
+            x.ValidFromUtc < tomorrow && x.ValidUntilUtc > now, ct)
             ?? throw new AttendanceFailure(409, "Ủy quyền đón hộ chưa có hiệu lực hoặc đã hết hạn.");
         await scope.RequireGuardian(authorization.GuardianUserId, studentId, true, ct);
         return authorization;
@@ -321,11 +355,11 @@ public sealed class Pickup(
         file.ContentType is "image/jpeg" or "image/png" && File.Exists(Path.Combine(photoDirectory, file.StorageKey));
 
     private void Notify(IEnumerable<long> recipients, long requestId, string eventName,
-        string title, string body, DateTime now) =>
+        string title, string body, DateTime now, string relativeUrl = "/attend") =>
         db.Notifications.AddRange(recipients.Distinct().Select(id => new Notification
         {
             RecipientId = id, EventKey = $"{eventName}:{requestId}", Title = title, Body = body,
-            RelativeUrl = "/attend", CreatedAtUtc = now
+            RelativeUrl = relativeUrl, CreatedAtUtc = now
         }));
 
     private static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));

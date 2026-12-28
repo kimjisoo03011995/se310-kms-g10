@@ -158,6 +158,15 @@ public sealed class CameraService(
         var writtenPaths = new List<string>();
         try
         {
+            await using var tx = await scope.LockClass(device.ClassroomId, ct);
+            var duplicate = await db.CameraRequests.AsNoTracking().Where(x =>
+                    x.RequestedById == actor && x.StudentId == studentId && x.CameraDeviceId == cameraDeviceId &&
+                    x.IncidentStartsAtUtc == startsUtc && x.IncidentEndsAtUtc == endsUtc &&
+                    (x.ReviewNotes == null || x.ReviewNotes != CameraScope.DuplicateRequestNote))
+                .OrderBy(x => x.Id).Select(x => new { x.Id, x.Code }).FirstOrDefaultAsync(ct);
+            if (duplicate is not null)
+                return (duplicate.Id, duplicate.Code);
+
             if (filesToSave.Count > 0)
             {
                 Directory.CreateDirectory(evidenceDirectory);
@@ -168,13 +177,6 @@ public sealed class CameraService(
                 }
             }
 
-            await using var tx = await scope.LockClass(device.ClassroomId, ct);
-            var duplicate = await db.CameraRequests.AsNoTracking().FirstOrDefaultAsync(x =>
-                x.RequestedById == actor && x.StudentId == studentId && x.CameraDeviceId == cameraDeviceId &&
-                x.IncidentStartsAtUtc == startsUtc && x.IncidentEndsAtUtc == endsUtc &&
-                x.Status == CameraReviewStatus.PendingReview, ct);
-            if (duplicate is not null)
-                return (duplicate.Id, duplicate.Code);
             var classroom = await db.Classrooms.AsNoTracking().SingleAsync(x => x.Id == device.ClassroomId, ct);
             var dateStamp = CameraScope.LocalDate(now).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
             var prefix = $"CAM-REQ-{classroom.Code.ToUpperInvariant()}-{dateStamp}-";

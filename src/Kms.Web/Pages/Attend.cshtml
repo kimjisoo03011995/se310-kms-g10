@@ -144,9 +144,11 @@
                             </figcaption>
                         </figure>
                         <h3 class="list-heading">Yêu cầu đang chờ</h3>
+                        <p id="pickup-feedback" class="feedback" role="status" aria-live="polite" hidden></p>
                         <ul id="pickup-list" data-paged-items="li" class="item-list"></ul>
                         <h3>Ủy quyền đón hộ tại cổng</h3>
-                        <ul id="gate-pickup-list" data-paged-items="li" class="item-list"></ul>
+                        <ul id="gate-pickup-list" data-paged-items="li" data-page-size="3"
+                            data-page-label="Trang danh sách đăng ký đón hộ" class="item-list"></ul>
                     </section>
 
                     <section id="leave-panel" class="panel" aria-labelledby="leave-panel-title">
@@ -218,6 +220,7 @@
                     <form id="delegation" class="panel" enctype="multipart/form-data" aria-labelledby="delegation-title">
                         <h2 id="delegation-title">Đăng ký người đón hộ</h2>
                         <p class="panel-note">Gửi trước giờ tan học ít nhất 30 phút. Giáo viên dùng ảnh để đối chiếu khi bàn giao.</p>
+                        <p id="delegation-deadline" class="panel-note" hidden>Hôm nay đã qua hạn đăng ký. Hãy chọn ngày đón khác.</p>
                         <div class="fields form-grid">
                             <label>Trẻ <select name="studentId" id="delegation-children" required></select></label>
                             <label>Ngày đón <input type="date" name="day" required></label>
@@ -227,13 +230,14 @@
                             <div class="full-width">
                                 <span style="display:block;color:#223e50;font-weight:700;font-size:13.5px;margin-bottom:6px;">Ảnh đối chiếu (JPEG hoặc PNG, tối đa 2 MB)</span>
                                 <div class="kms-file-picker" data-file-picker data-empty-text="Chưa chọn ảnh chân dung">
-                                    <input id="delegation-photo" type="file" name="photo" accept="image/jpeg,image/png" required>
+                                    <input id="delegation-photo" type="file" name="photo" accept="image/jpeg,image/png" aria-describedby="delegation-feedback">
                                     <label for="delegation-photo" class="kms-file-btn">Chọn ảnh từ máy</label>
                                     <span class="kms-file-name" data-file-name>Chưa chọn ảnh chân dung</span>
                                     <button type="button" class="kms-file-clear" data-file-clear hidden>Xóa</button>
                                 </div>
                             </div>
                             <div class="full-width"><button class="button" type="submit">Đăng ký đón hộ</button></div>
+                            <p id="delegation-feedback" class="feedback full-width" role="status" aria-live="polite" hidden></p>
                         </div>
                     </form>
 

@@ -107,6 +107,10 @@ try
     await Expect(403, () => service.ApproveRequest(principal.Id, reqId, null, default));
     await Expect(403, () => service.ApproveRequest(outsider.Id, reqId, null, default));
     var jobId = await service.ApproveRequest(teacher.Id, reqId, "Đồng ý chia sẻ clip qua KMS.", default);
+    var (repeatedId, repeatedCode) = await service.SubmitRequest(guardian.Id, child.Id, failOnceDeviceId,
+        validStart, validEnd, "Phát hiện vết trầy xước sau giờ tan học", [evidenceFile], default);
+    Assert(repeatedId == reqId && repeatedCode == reqCode, "Resubmitting an approved time range returns the original request");
+    Assert(await db.CameraEvidence.CountAsync(x => x.CameraRequestId == reqId) == 1, "Resubmission creates no duplicate attachment");
     await Expect(409, () => service.ApproveRequest(teacher.Id, reqId, "Duyệt trùng", default));
     await Expect(404, () => service.ReadExportedClip(guardian.Id, reqId, default));
 

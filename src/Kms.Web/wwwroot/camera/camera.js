@@ -455,7 +455,7 @@
             } catch (err) { showFeedback(err.message, true); }
         });
 
-        $("minutes-form")?.addEventListener("submit", async (e) => {
+        $("minutes-form")?.addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
             e.preventDefault();
             try {
                 const form = new FormData();
@@ -466,7 +466,7 @@
                 showFeedback("Đã lưu biên bản và đóng hồ sơ sự cố.");
                 await refreshAll();
             } catch (err) { showFeedback(err.message, true); }
-        });
+        }));
 
         panel.querySelectorAll("[data-cancel-appt]").forEach((btn) => {
             btn.addEventListener("click", async () => {
@@ -562,7 +562,7 @@
     $("request-student").addEventListener("change", syncCamerasForStudent);
     $("refresh").addEventListener("click", () => refreshAll().catch((err) => showFeedback(err.message, true)));
 
-    $("submit-form").addEventListener("submit", async (e) => {
+    $("submit-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         const submitForm = e.currentTarget;
         const submitButton = submitForm.querySelector("[type=submit]");
@@ -583,7 +583,7 @@
         } finally {
             submitButton.disabled = false;
         }
-    });
+    }));
 
     function resetDeviceForm(closeForm = true) {
         $("device-id").value = "";
@@ -607,7 +607,7 @@
         }
     });
 
-    $("device-form").addEventListener("submit", async (e) => {
+    $("device-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         try {
             const id = $("device-id").value;
@@ -630,7 +630,7 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
 
     $("device-reset").addEventListener("click", () => resetDeviceForm(true));
 

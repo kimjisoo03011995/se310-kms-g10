@@ -94,6 +94,36 @@ try
         "CCCD is protected before persistence");
     var gateAuthorization = await pickup.AuthorizeDelegate(ids.Guardian, ids.Delegated, day, null,
         "Người đón tại cổng", "0900000000", "000000001234", photo, default);
+    var repeatedAuthorization = await pickup.AuthorizeDelegate(ids.Guardian, ids.Delegated, day, null,
+        "Người đón tại cổng", "0900000000", "000000001234", photo, default);
+    Assert(repeatedAuthorization == gateAuthorization, "Submitting the same gate authorization returns the original record");
+    var delegationNotices = await db.Notifications.AsNoTracking()
+        .Where(x => x.EventKey == $"pickup.delegated:{gateAuthorization}").ToListAsync();
+    Assert(delegationNotices.Count == 1 && delegationNotices[0].RecipientId == ids.Teacher &&
+           delegationNotices[0].ReadAtUtc == null, "Only the assigned teacher receives the new delegation notice");
+
+    var earlyPickupChild = Child("ATT-GATE-EARLY");
+    db.Students.Add(earlyPickupChild);
+    await Flush();
+    db.StudentPlacements.Add(new StudentPlacement { StudentId = earlyPickupChild.Id, ClassroomId = ids.Room,
+        StartsOn = day, ApprovedById = ids.Principal });
+    db.GuardianStudents.Add(new GuardianStudent { StudentId = earlyPickupChild.Id, GuardianUserId = ids.Guardian,
+        Relationship = "Phụ huynh giả lập", CanPickUp = true });
+    await Flush();
+    var tomorrowAuthorization = await pickup.AuthorizeDelegate(ids.Guardian, earlyPickupChild.Id, day.AddDays(1), null,
+        "Người đón tại cổng", "0900000000", "000000001234", photo, default);
+    var earlyGateAuthorization = await pickup.AuthorizeDelegate(ids.Guardian, earlyPickupChild.Id, day, null,
+        "Người đón tại cổng", "0900000000", "000000001234", photo, default);
+    // Existing accountless authorizations can still carry the former 16:00 start time.
+    await db.PickupDelegations.Where(x => x.Id == earlyGateAuthorization)
+        .ExecuteUpdateAsync(x => x.SetProperty(row => row.ValidFromUtc, AttendanceScope.UtcAt(day, new TimeOnly(16, 0))));
+    await Expect(404, () => pickup.BeginGatePickup(ids.Teacher, ids.Room, earlyGateAuthorization, default));
+    await arrival.CheckIn(ids.Teacher, ids.Room, earlyPickupChild.Id, 36.6m, default);
+    await Expect(409, () => pickup.BeginGatePickup(ids.Teacher, ids.Room, tomorrowAuthorization, default));
+    await pickup.BeginGatePickup(ids.Teacher, ids.Room, earlyGateAuthorization, default);
+    var earlyGateRequest = await db.PickupRequests.AsNoTracking().SingleAsync(x => x.PickupDelegationId == earlyGateAuthorization);
+    await pickup.Review(ids.Teacher, ids.Room, earlyGateRequest.Id, true, null, default, "1234");
+    Assert(await db.PickupHandovers.AnyAsync(x => x.PickupRequestId == earlyGateRequest.Id), "Gate handover before 16:00 is recorded");
     clock.Utc = AttendanceScope.UtcAt(day, new TimeOnly(16, 0));
     var oldSession = await pickup.OpenSession(ids.Teacher, ids.Room, default);
     var wrongRoom = await pickup.OpenSession(ids.Outsider, ids.OtherRoom, default);
@@ -115,7 +145,7 @@ try
 
     var approvals = await Task.WhenAll(ApproveOnce(), ApproveOnce());
     Assert(approvals.Count(x => x) == 1, "Exactly one concurrent pickup may succeed");
-    Assert(await db.PickupHandovers.CountAsync() == 1, "Only one handover persists");
+    Assert(await db.PickupHandovers.CountAsync() == 2, "Exactly one of the concurrent handovers persists alongside the early gate handover");
     Assert(await db.Notifications.CountAsync(x => x.EventKey == $"pickup.released:{direct}") == 1,
         "The release notifies the guardian exactly once");
     await Expect(403, () => pickup.BeginGatePickup(ids.Outsider, ids.Room, gateAuthorization, default));

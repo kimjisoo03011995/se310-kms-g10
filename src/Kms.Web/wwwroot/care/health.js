@@ -1158,7 +1158,7 @@
     });
 
     // Growth form submit
-    $("growth-form").addEventListener("submit", async (e) => {
+    $("growth-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         if (!state.selectedStudentId) return;
         const editId = $("growth-edit-id").value;
@@ -1186,11 +1186,11 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
     $("growth-cancel-btn").addEventListener("click", () => resetGrowthForm(true));
 
     // Health exam form submit
-    $("exam-form").addEventListener("submit", async (e) => {
+    $("exam-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         if (!state.selectedStudentId) return;
         const editId = $("exam-edit-id").value;
@@ -1219,11 +1219,11 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
     $("exam-cancel-btn").addEventListener("click", () => resetExamForm(true));
 
     // Allergy form submit
-    $("allergy-form").addEventListener("submit", async (e) => {
+    $("allergy-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         if (!state.selectedStudentId) return;
         const editId = $("allergy-edit-id").value;
@@ -1251,11 +1251,11 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
     $("allergy-cancel-btn").addEventListener("click", () => resetAllergyForm(true));
 
     // Vaccination form submit
-    $("vaccination-form").addEventListener("submit", async (e) => {
+    $("vaccination-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         if (!state.selectedStudentId) return;
         const editId = $("vaccination-edit-id").value;
@@ -1284,7 +1284,7 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
     $("vaccination-cancel-btn").addEventListener("click", () => resetVaccinationForm(true));
 
     // Delegated click handlers for edit/delete actions and student jump links
@@ -1385,29 +1385,30 @@
     });
 
     // Delegated submit for alert verification forms
-    document.addEventListener("submit", async (e) => {
+    document.addEventListener("submit", (e) => {
         const form = e.target.closest("[data-verify-record]");
         if (!form) return;
-        e.preventDefault();
-        const recordId = Number(form.dataset.verifyRecord);
-        const indicator = form.dataset.verifyIndicator;
-        const payload = {
-            indicator,
-            resolutionStatus: form.querySelector('[name="resolutionStatus"]').value,
-            resolutionNote: form.querySelector('[name="resolutionNote"]').value,
-            createFollowUpHealthRecord: form.querySelector('[name="createFollowUp"]').checked
-        };
-        try {
-            await api(`/api/care/health/alerts/${recordId}/verify`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload)
-            });
-            showFeedback("Đã xác minh cảnh báo tăng trưởng và ghi nhận nhật ký kiểm toán.");
-            await Promise.all([loadAlertQueue(), loadSelectedStudent(false)]);
-        } catch (err) {
-            showFeedback(err.message, true);
-        }
+        return window.kmsSubmitOnce(e, async () => {
+            const recordId = Number(form.dataset.verifyRecord);
+            const indicator = form.dataset.verifyIndicator;
+            const payload = {
+                indicator,
+                resolutionStatus: form.querySelector('[name="resolutionStatus"]').value,
+                resolutionNote: form.querySelector('[name="resolutionNote"]').value,
+                createFollowUpHealthRecord: form.querySelector('[name="createFollowUp"]').checked
+            };
+            try {
+                await api(`/api/care/health/alerts/${recordId}/verify`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                showFeedback("Đã xác minh cảnh báo tăng trưởng và ghi nhận nhật ký kiểm toán.");
+                await Promise.all([loadAlertQueue(), loadSelectedStudent(false)]);
+            } catch (err) {
+                showFeedback(err.message, true);
+            }
+        });
     });
 
     // Initial bootstrap

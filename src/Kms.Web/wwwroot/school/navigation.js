@@ -1,4 +1,27 @@
 (() => {
+    const pendingForms = new WeakSet();
+    window.kmsSubmitOnce = async (event, submit) => {
+        const form = event.target;
+        event.preventDefault();
+        if (pendingForms.has(form)) return;
+        pendingForms.add(form);
+        try { await submit(); }
+        finally { pendingForms.delete(form); }
+    };
+    let navigatingForms = new WeakSet();
+    document.addEventListener("submit", event => {
+        if (navigatingForms.has(event.target)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }, true);
+    window.addEventListener("submit", event => {
+        const form = event.target;
+        const method = event.submitter?.getAttribute("formmethod") || form.getAttribute("method");
+        if (!event.defaultPrevented && method?.toLowerCase() === "post")
+            navigatingForms.add(form);
+    });
+    window.addEventListener("pageshow", () => { navigatingForms = new WeakSet(); });
     document.addEventListener("click", event => {
         const trigger = event.target.closest("[data-open-local-dialog]");
         if (!trigger) return;
@@ -174,7 +197,7 @@
         const table = list.closest("table");
         if (list.matches("section")) list.append(pager);
         else (table || list).after(pager);
-        const size = 5;
+        const size = Number(list.dataset.pageSize) || 5;
         let current = 1;
 
         const entries = () => [...list.children].filter(row => row.matches(list.dataset.pagedItems || "li"));
