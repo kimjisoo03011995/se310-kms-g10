@@ -27,8 +27,10 @@ Mở [trang chủ KMS](http://localhost:5080) hoặc [endpoint kiểm tra hoạt
 ## Các luồng đã tích hợp
 
 - BGH xử lý hồ sơ tuyển sinh, xếp lớp, cấp tài khoản phụ huynh và giao việc nội bộ. Các bộ lọc có cả khối tuổi và lớp chỉ liệt kê lớp thuộc khối đã chọn.
-- Phụ huynh đăng ký đón hộ trong KMS. Giáo viên đối chiếu người đón tại cổng và xác nhận bàn giao. Đơn nghỉ và các thao tác cần nhập lý do dùng biểu mẫu trong trang.
+- Phụ huynh đăng ký đón hộ trước giờ tan học ít nhất 30 phút. Giáo viên đúng lớp nhận thông báo trong **Điểm danh** và xem danh sách đón hộ theo trang. Trong ngày ghi trên đơn, khi trẻ đã check-in và người đón có mặt, giáo viên đối chiếu CCCD rồi bấm **Xác nhận đã đón**, kể cả trước 16:00.
+- **Sổ liên lạc** mở hồ sơ trẻ có tin nhắn đến mới nhất chưa đọc khi người dùng chưa chọn trẻ. Mỗi học sinh có số tin chưa đọc trong danh sách chọn. Giáo viên bấm **Đánh dấu đã đọc** ngay dưới tin nhắn phụ huynh gửi.
 - Phụ huynh gửi yêu cầu xem Camera theo khung giờ trong hạn lưu. Giáo viên lớp duyệt hoặc từ chối. Khi trích xuất xong, phụ huynh mở clip đã chia sẻ trong tài khoản. BGH theo dõi yêu cầu và kho clip nội bộ. Bản demo dùng NVR giả lập.
+- Biểu mẫu chặn bấm gửi lặp trong lúc xử lý. Đăng ký đón hộ trùng dùng lại đơn đã lưu. Camera dùng lại mã yêu cầu của cùng tài khoản, trẻ, camera và khung giờ, kể cả khi đơn đã được duyệt.
 - Nhân viên dinh dưỡng soạn thực đơn tuần theo khối, gửi BGH duyệt và ghi món thay thế theo từng học sinh có cảnh báo dị ứng. Bộ dữ liệu demo có số đo tăng trưởng, thực đơn cả tháng và camera cho ba lớp.
 - Báo cáo lọc theo kỳ, khối và lớp. Bảng theo lớp và bản xuất Excel/PDF trình bày sĩ số và chỉ tiêu lớp ở hai cột riêng.
 - Thanh công cụ hiển thị mục theo quyền của tài khoản. Kế toán mở thông báo trong **Học phí**, y tế trong **Sức khỏe** và kỹ thuật trong **Camera**. Với các vai trò này, số chưa đọc nằm cạnh nút thông báo của phân hệ và tự ẩn khi về 0. Giáo viên thấy số Camera cần xem trên thanh công cụ và ở **Danh sách đơn**.
