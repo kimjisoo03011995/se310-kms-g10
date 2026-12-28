@@ -932,7 +932,7 @@
         if (state.menuDetail) renderDailyNutritionTable(state.menuDetail);
     });
 
-    $("create-menu-form").addEventListener("submit", async (e) => {
+    $("create-menu-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         try {
             const created = await api("/api/care/nutrition/menus", {
@@ -950,7 +950,7 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
 
     function renderStudentSubstitutions(detail, editable) {
         const panel = $("menu-substitutions");
@@ -975,7 +975,7 @@
             </div>`).join("")}`;
     }
 
-    $("menu-substitutions").addEventListener("submit", async (event) => {
+    $("menu-substitutions").addEventListener("submit", (event) => window.kmsSubmitOnce(event, async () => {
         const form = event.target.closest("[data-substitution]");
         if (!form) return;
         event.preventDefault();
@@ -994,7 +994,7 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
 
     $("menu-submit-btn").addEventListener("click", async () => {
         if (!state.selectedMenuId) return;
@@ -1065,7 +1065,7 @@
         updatePortionLivePreview();
     });
 
-    $("portion-form").addEventListener("submit", async (e) => {
+    $("portion-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         if (!state.selectedMenuId) return;
         const editId = $("portion-edit-id").value;
@@ -1103,7 +1103,7 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
     $("portion-cancel-btn").addEventListener("click", () => resetPortionForm(true));
 
     // Tab 2 forms
@@ -1113,7 +1113,7 @@
         loadIngredients().catch((err) => showFeedback(err.message, true));
     });
 
-    $("ingredient-form").addEventListener("submit", async (e) => {
+    $("ingredient-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         const editId = $("ing-edit-id").value;
         const allergenRes = readDeclaredAllergensFromForm();
@@ -1150,10 +1150,10 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
     $("ing-cancel-btn").addEventListener("click", resetIngredientForm);
 
-    $("movement-form").addEventListener("submit", async (e) => {
+    $("movement-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         const ingredientId = Number($("mov-ingredient").value);
         const type = $("mov-type").value;
@@ -1175,10 +1175,10 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
 
     // Tab 3 form
-    $("target-form").addEventListener("submit", async (e) => {
+    $("target-form").addEventListener("submit", (e) => window.kmsSubmitOnce(e, async () => {
         e.preventDefault();
         const editId = $("target-edit-id").value;
         const payload = {
@@ -1206,7 +1206,7 @@
         } catch (err) {
             showFeedback(err.message, true);
         }
-    });
+    }));
     $("target-cancel-btn").addEventListener("click", resetTargetForm);
 
     // Delegated actions

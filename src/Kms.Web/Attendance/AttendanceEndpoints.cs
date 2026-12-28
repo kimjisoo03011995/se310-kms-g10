@@ -156,16 +156,28 @@ internal static class AttendanceEndpoints
                                       select new { child.Id, child.FullName, DelegationId = delegation.Id }).ToListAsync(ct);
         var leave = await arrival.GuardianLeaves(actor, ct);
         var notices = await db.Notifications.AsNoTracking().Where(x => x.RecipientId == actor &&
-                (x.EventKey.StartsWith("pickup.released:") || x.EventKey.StartsWith("pickup.rejected:")))
+                (x.EventKey.StartsWith("pickup.released:") || x.EventKey.StartsWith("pickup.rejected:") ||
+                 x.EventKey.StartsWith("pickup.delegated:")))
             .OrderByDescending(x => x.Id).Take(15).Select(x => new { x.Title, x.Body, x.CreatedAtUtc }).ToListAsync(ct);
-        return Results.Ok(new { Today = scope.Today, Classes = classes, Children = children, DelegateChildren = delegateChildren, Leave = leave, Notices = notices });
+        var unreadCount = await db.Notifications.AsNoTracking().CountAsync(x => x.RecipientId == actor &&
+            x.ReadAtUtc == null && x.RelativeUrl != null && (x.RelativeUrl == "/attend" || x.RelativeUrl.StartsWith("/attend#") ||
+                x.RelativeUrl.StartsWith("/attend?")), ct);
+        var today = scope.Today;
+        var firstDelegationDay = now > scope.DelegationCutoffUtc(today) ? today.AddDays(1) : today;
+        return Results.Ok(new
+        {
+            Today = today, Classes = classes, Children = children, DelegateChildren = delegateChildren, Leave = leave,
+            Notices = notices, UnreadCount = unreadCount, FirstDelegationDay = firstDelegationDay,
+            LastDelegationDay = today.AddDays(Pickup.MaxDelegationDaysAhead)
+        });
     }
 
     private static async Task<IResult> ClassDashboard(long classroom, HttpContext http, KmsDbContext db,
         AttendanceScope scope, CancellationToken ct)
     {
         var day = scope.Today;
-        await scope.RequireTeacher(Actor(http), classroom, day, ct);
+        var actor = Actor(http);
+        await scope.RequireTeacher(actor, classroom, day, ct);
         var students = await (from placement in scope.Placements(day)
                               join student in db.Students on placement.StudentId equals student.Id
                               where placement.ClassroomId == classroom
@@ -198,13 +210,42 @@ internal static class AttendanceEndpoints
                              orderby leave.SubmittedAtUtc
                              select new { leave.Id, student.FullName, leave.StartsOn, leave.EndsOn, leave.Reason }).ToListAsync(ct);
         var now = scope.UtcNow;
-        var gateAuthorizations = await (from authorization in db.PickupDelegations.AsNoTracking()
-            join record in db.AttendanceRecords.AsNoTracking() on authorization.StudentId equals record.StudentId
+        var end = AttendanceScope.UtcAt(day.AddDays(Pickup.MaxDelegationDaysAhead + 1), TimeOnly.MinValue);
+        var assignments = await db.ClassAssignments.AsNoTracking().Where(x => x.ClassroomId == classroom &&
+            x.StaffUserId == actor).Select(x => new { x.StartsOn, x.EndsOn }).ToListAsync(ct);
+        var upcoming = await (from authorization in db.PickupDelegations.AsNoTracking()
+            join placement in db.StudentPlacements.AsNoTracking() on authorization.StudentId equals placement.StudentId
             join child in db.Students.AsNoTracking() on authorization.StudentId equals child.Id
-            where record.ClassroomId == classroom && record.SchoolDate == day && record.Status == AttendanceStatus.CheckedIn &&
+            join photo in db.StoredFiles.AsNoTracking() on authorization.PhotoFileId equals photo.Id
+            where placement.ClassroomId == classroom &&
                 authorization.DelegateUserId == null && authorization.RevokedAtUtc == null &&
-                authorization.ValidFromUtc <= now && authorization.ValidUntilUtc > now
-            select new { authorization.Id, child.FullName, authorization.DelegateName }).ToListAsync(ct);
+                authorization.ValidFromUtc < end && authorization.ValidUntilUtc > now &&
+                !db.PickupHandovers.Any(h => db.PickupRequests.Any(r => r.Id == h.PickupRequestId &&
+                    r.PickupDelegationId == authorization.Id))
+            orderby authorization.ValidFromUtc, authorization.Id
+            select new { authorization.Id, authorization.StudentId, child.FullName, authorization.DelegateName,
+                authorization.GuardianUserId, authorization.DelegatePhone, PhotoHash = photo.Sha256,
+                authorization.ValidFromUtc, placement.StartsOn, placement.EndsOn }).ToListAsync(ct);
+        var checkedIn = attendance.Where(x => x.Status == nameof(AttendanceStatus.CheckedIn))
+            .Select(x => x.StudentId).ToHashSet();
+        var checkedOut = attendance.Where(x => x.Status == nameof(AttendanceStatus.CheckedOut))
+            .Select(x => x.StudentId).ToHashSet();
+        var pendingGateIds = waiting.Where(x => x.AtGate).Select(x => x.PickupDelegationId).ToHashSet();
+        var gateAuthorizations = upcoming.Select(x => new { Entry = x, Day = AttendanceScope.LocalDate(x.ValidFromUtc) })
+            .Where(x => x.Entry.StartsOn <= x.Day && (x.Entry.EndsOn == null || x.Entry.EndsOn >= x.Day) &&
+                assignments.Any(a => a.StartsOn <= x.Day && (a.EndsOn == null || a.EndsOn >= x.Day)))
+            .DistinctBy(x => x.Entry.Id)
+            .GroupBy(x => (x.Day, x.Entry.StudentId, x.Entry.GuardianUserId,
+                Name: x.Entry.DelegateName.ToUpperInvariant(), Phone: x.Entry.DelegatePhone, x.Entry.PhotoHash))
+            .Select(group => group.OrderByDescending(x => x.Entry.Id)
+                .FirstOrDefault(x => pendingGateIds.Contains(x.Entry.Id)) ?? group.MaxBy(x => x.Entry.Id)!)
+            .Select(x => new
+            {
+                x.Entry.Id, x.Entry.FullName, x.Entry.DelegateName, x.Day,
+                CanCheckAtGate = x.Day == day && checkedIn.Contains(x.Entry.StudentId),
+                AlreadyReleased = x.Day == day && checkedOut.Contains(x.Entry.StudentId),
+                HasCheckedIn = x.Day == day && checkedIn.Contains(x.Entry.StudentId)
+            });
         return Results.Ok(new { Students = students, Attendance = attendance, Waiting = waiting, Pending = pending, GateAuthorizations = gateAuthorizations });
     }
 

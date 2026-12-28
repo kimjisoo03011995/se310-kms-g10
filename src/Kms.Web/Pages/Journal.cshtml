@@ -36,7 +36,8 @@
                     <select name="StudentId" onchange="this.form.submit()">
                         @foreach (var student in Model.Children)
                         {
-                            <option value="@student.Id" selected="@(student.Id == headerChild.Id)">@student.FullName</option>
+                            var count = Model.UnreadMessagesByStudent.GetValueOrDefault(student.Id);
+                            <option value="@student.Id" selected="@(student.Id == headerChild.Id)">@(count > 0 ? $"{student.FullName} ({count} chưa đọc)" : student.FullName)</option>
                         }
                     </select>
                 </label>
@@ -187,8 +188,12 @@
                     <form method="post" asp-page-handler="Read">
                         <input name="StudentId" type="hidden" value="@child.Id">
                         <input name="messageId" type="hidden" value="@item.Message.Id">
-                        <button class="secondary btn-sm">Đánh dấu đã đọc</button>
+                        <button type="submit" class="secondary btn-sm">Đánh dấu đã đọc</button>
                     </form>
+                }
+                else if (!item.IsMine)
+                {
+                    <p class="muted">Đã đọc</p>
                 }
             </article>
         }

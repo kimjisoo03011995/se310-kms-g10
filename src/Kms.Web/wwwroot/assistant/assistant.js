@@ -90,7 +90,7 @@
         });
     });
 
-    form.addEventListener('submit', async (event) => {
+    form.addEventListener('submit', (event) => window.kmsSubmitOnce(event, async () => {
         event.preventDefault();
         const message = input.value.trim();
         if (!message) {
@@ -150,7 +150,7 @@
             setBusy(false, '');
             input.focus();
         }
-    });
+    }));
 
     resetBtn.addEventListener('click', async () => {
         setBusy(true, 'Đang tạo phiên mới...');

@@ -27,6 +27,7 @@ public sealed class AttendanceScope(KmsDbContext db, TimeProvider clock, IConfig
     public static DateTime MealCutoffUtc(DateOnly day) => UtcAt(day, MealCutoff);
     public DateTime DismissalUtc(DateOnly day) => UtcAt(day, configuration.GetValue(
         "Attendance:DismissalTime", new TimeOnly(16, 0)));
+    internal DateTime DelegationCutoffUtc(DateOnly day) => DismissalUtc(day).AddMinutes(-30);
 
     public IQueryable<ClassAssignment> Assignments(long actor, DateOnly day) =>
         db.ClassAssignments.AsNoTracking().Where(x =>

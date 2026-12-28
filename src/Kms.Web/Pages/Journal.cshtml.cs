@@ -28,6 +28,7 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
     public DailyJournal? Current { get; private set; }
     public IReadOnlyList<ChatEntry> Messages { get; private set; } = [];
     public int UnreadMessageCount { get; private set; }
+    public IReadOnlyDictionary<long, int> UnreadMessagesByStudent { get; private set; } = new Dictionary<long, int>();
     public IReadOnlyList<Notification> Notifications { get; private set; } = [];
     private IQueryable<Notification> JournalInbox => db.Notifications.Where(x => x.RecipientId == Actor &&
         (x.EventKey.StartsWith("journal.published:") || x.EventKey.StartsWith("journal.health:")));
@@ -44,7 +45,16 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
         Children = await eligible.OrderBy(x => x.FullName).ToListAsync(ct);
         if (StudentId.HasValue && !Children.Any(x => x.Id == StudentId.Value)) return NotFound();
         if (Children.Count == 0 && !await myRooms.AnyAsync(ct)) return RedirectToPage("/Notices");
-        Child = StudentId is null ? Children.FirstOrDefault() : Children.Single(x => x.Id == StudentId);
+        var childIds = Children.Select(x => x.Id).ToArray();
+        var unreadThreads = await db.Messages.AsNoTracking()
+            .Where(x => x.RecipientId == Actor && x.ReadAtUtc == null && childIds.Contains(x.StudentId))
+            .GroupBy(x => x.StudentId)
+            .Select(group => new { StudentId = group.Key, Count = group.Count(), Latest = group.Max(x => x.Id) })
+            .OrderByDescending(x => x.Latest).ToListAsync(ct);
+        UnreadMessagesByStudent = unreadThreads.ToDictionary(x => x.StudentId, x => x.Count);
+        Child = StudentId is null
+            ? Children.FirstOrDefault(x => x.Id == unreadThreads.FirstOrDefault()?.StudentId) ?? Children.FirstOrDefault()
+            : Children.Single(x => x.Id == StudentId);
         Notifications = await JournalInbox.AsNoTracking()
             .OrderByDescending(x => x.Id).Take(30).ToListAsync(ct);
         if (Child is null) return Page();
@@ -71,13 +81,12 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
             Attachments = files.ToLookup(x => x.JournalId);
         }
         Current = Journals.FirstOrDefault(x => x.SchoolDate == Today);
-        UnreadMessageCount = await db.Messages.CountAsync(x =>
-            x.StudentId == id && x.RecipientId == Actor && x.ReadAtUtc == null, ct);
+        UnreadMessageCount = UnreadMessagesByStudent.GetValueOrDefault(id);
         Messages = await (from msg in db.Messages.AsNoTracking()
                           join sender in db.Users on msg.SenderId equals sender.Id
                           join recipient in db.Users on msg.RecipientId equals recipient.Id
                           where msg.StudentId == id && (msg.SenderId == Actor || msg.RecipientId == Actor)
-                          orderby msg.Id descending
+                          orderby (msg.RecipientId == Actor && msg.ReadAtUtc == null) descending, msg.Id descending
                           select new ChatEntry(msg, sender.DisplayName, recipient.DisplayName, msg.SenderId == Actor))
             .Take(40).ToListAsync(ct);
         return Page();
@@ -102,7 +111,7 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
     {
         await journal.Send(Actor, RequiredChild(), recipient, body, ct);
         return "Đã gửi tin nhắn.";
-    }, ct);
+    }, ct, "messages-section");
 
     public Task<IActionResult> OnPostAttachmentAsync(long journalId, IFormFile? attachment, CancellationToken ct) =>
         Save(async () =>
@@ -150,7 +159,7 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
                 .ExecuteUpdateAsync(x => x.SetProperty(p => p.ReadAtUtc, now), ct);
         }
         return "Đã cập nhật trạng thái đọc.";
-    }, ct);
+    }, ct, messageId is not null ? "messages-section" : null);
 
     public Task<IActionResult> OnPostReadAllAsync(CancellationToken ct) => Save(async () =>
     {
@@ -162,14 +171,14 @@ public sealed class JournalModel(KmsDbContext db, AttendanceScope scope, Journal
 
     private long RequiredChild() => StudentId ?? throw new AttendanceFailure(400, "Hãy chọn trẻ.");
 
-    private async Task<IActionResult> Save(Func<Task<string>> action, CancellationToken ct)
+    private async Task<IActionResult> Save(Func<Task<string>> action, CancellationToken ct, string? fragment = null)
     {
         if (ModelState.IsValid)
         {
             try
             {
                 TempData["Success"] = await action();
-                return RedirectToPage(new { StudentId });
+                return RedirectToPage("/Journal", pageHandler: null, routeValues: new { StudentId }, fragment: fragment);
             }
             catch (AttendanceFailure ex) when (ex.Status == 403) { return Forbid(); }
             catch (AttendanceFailure ex) when (ex.Status == 404) { return NotFound(); }
