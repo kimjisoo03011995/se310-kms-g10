@@ -10,16 +10,16 @@ Tài liệu BA G10, chương 1 và 2, là cơ sở nghiệm thu. Tiến độ v�
 
 ## Phạm vi đã tích hợp
 
-Các thay đổi đã vào `main` qua [PR #32](https://github.com/kimjisoo03011995/se310-kms-g10/pull/32). Job build và job migration, bao gồm smoke test và kiểm tra chạy lại dữ liệu demo, đã đạt trước khi merge.
+Các luồng chính đã vào `main` qua [PR #32](https://github.com/kimjisoo03011995/se310-kms-g10/pull/32). Bản cập nhật đón hộ, trạng thái đọc tin nhắn và chống gửi trùng đã vào `main` qua [PR #34](https://github.com/kimjisoo03011995/se310-kms-g10/pull/34). Build, migration, smoke test và kiểm tra tạo lại dữ liệu demo đã đạt trước khi merge.
 
 | Hạng mục | Phụ trách bàn giao | Ca nghiệm thu |
 |---|---|---|
 | KMS-01 · Tuyển sinh và phân quyền | Phát | Nhập hồ sơ tại trường hoặc tiếp nhận hồ sơ phụ huynh, duyệt, xếp lớp và cấp tài khoản. Kiểm giới hạn sĩ số và danh sách lớp khi đổi khối tuổi. Kiểm thanh công cụ theo vai trò. |
-| KMS-02 · Điểm danh và đón trả | Phát | Xin nghỉ, duyệt hoặc nhập lý do từ chối trong trang, chốt suất ăn và đón trẻ bằng QR. Phụ huynh đăng ký người đón hộ, giáo viên đối chiếu danh tính tại cổng và xác nhận bàn giao. Người đón hộ dùng giấy tờ để đối chiếu, không cần tài khoản. |
-| KMS-03 · Camera | Vinh | Phụ huynh gửi yêu cầu theo khung giờ và giáo viên đúng lớp xử lý. Hộp chi tiết hiển thị thông tin đơn. Nút xem clip mở riêng. Kỹ thuật kiểm kho clip, thiết bị và thông báo trong trang. BGH theo dõi và quản lý kho nội bộ. Chạy lại tác vụ mô phỏng khi trích xuất lỗi. |
+| KMS-02 · Điểm danh và đón trả | Phát | Kiểm đơn nghỉ, chốt suất ăn và đón bằng QR. Phụ huynh gửi đơn đón hộ và giáo viên đúng lớp nhận thông báo tại **Điểm danh**. Gửi lại cùng đơn và kiểm hệ thống dùng lại hồ sơ. Danh sách đón hộ chuyển trang khi vượt 3 dòng. Trong ngày ghi trên đơn, check-in cho trẻ, đối chiếu CCCD và nhập 4 số cuối để **Xác nhận đã đón** trước 16:00. Kiểm trường hợp chưa check-in, sai ngày hoặc sai thông tin đối chiếu. |
+| KMS-03 · Camera | Vinh | Phụ huynh gửi yêu cầu theo khung giờ và giáo viên đúng lớp xử lý. Gửi lại cùng khung giờ của cùng trẻ và camera trước và sau khi duyệt. Kiểm mã yêu cầu giữ nguyên và chỉ có một tác vụ trích xuất khi duyệt. Mở chi tiết và clip qua hai thao tác riêng. Kiểm kho clip, thiết bị, thông báo trong trang và thử lại khi NVR giả lập báo lỗi. |
 | KMS-04 · Học phí | Phát | Lập hóa đơn từ dữ liệu suất ăn, ghi nhận thanh toán và mở biên lai. Tài khoản kế toán xem thông báo học phí trong phân hệ, đánh dấu đã đọc và kiểm số đỏ tự ẩn khi về 0. |
 | KMS-05 · Sức khỏe và dinh dưỡng | Vinh | Mở hồ sơ và lịch sử đo của trẻ, đối chiếu biểu đồ WHO, kiểm cảnh báo tăng trưởng. Duyệt thực đơn theo tuần trong bộ dữ liệu một tháng. Kiểm món thay thế riêng khi món chung có thành phần trùng dị ứng. Thông báo sức khỏe của y tế nằm trong phân hệ. |
-| KMS-06 · Sổ liên lạc và công việc | Phát | Kiểm nhật ký và tin nhắn theo lớp, thông báo đúng phân hệ, luồng BGH giao việc và nhân viên gửi tin cho BGH. Kiểm số chưa đọc của tin nhắn đến. |
+| KMS-06 · Sổ liên lạc và công việc | Phát | Phụ huynh nhắn cho giáo viên ở hồ sơ trẻ. Giáo viên mở **Sổ liên lạc**, kiểm hồ sơ có tin mới nhất được chọn khi chưa chọn trẻ và kiểm số chưa đọc theo từng trẻ. Bấm **Đánh dấu đã đọc** rồi kiểm số giảm và trang vẫn ở phần **Tin nhắn**. Kiểm nhật ký đúng lớp, BGH giao việc và nhân viên gửi tin cho BGH. |
 | KMS-07 · Báo cáo | Vinh | Lọc kỳ, khối, lớp và đối chiếu sĩ số, chỉ tiêu lớp, chuyên cần, doanh thu và thể lực giữa giao diện, Excel và PDF. |
 | KMS-08 · Trợ lý | Vinh | Kiểm quyền phụ huynh, câu hỏi thường gặp khi chưa cấu hình model và câu trả lời theo chính sách khi dịch vụ đã được cấu hình. |
 
